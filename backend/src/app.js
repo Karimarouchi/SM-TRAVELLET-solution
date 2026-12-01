@@ -210,7 +210,7 @@ app.get("/api/students/:id/university-choices", requireAuth, requireRoles("SALES
 app.post("/api/students/:id/university-choices", requireAuth, requireRoles("SALES", "ADMIN", "RDV"), universityChoiceController.addForStudent);
 app.delete("/api/university-choices/:id", requireAuth, requireRoles("STUDENT", "SALES", "ADMIN", "RDV"), universityChoiceController.remove);
 app.get("/api/students/me/interviews", requireAuth, requireRoles("STUDENT"), universityChoiceController.listInterviewsMine);
-app.get("/api/students/:id/interviews", requireAuth, requireRoles("SALES", "ADMIN"), universityChoiceController.listInterviewsForStaff);
+app.get("/api/students/:id/interviews", requireAuth, requireRoles("SALES", "ADMIN", "RDV"), universityChoiceController.listInterviewsForStaff);
 app.patch("/api/interviews/:id/assign", requireAuth, requireRoles("SALES", "ADMIN"), universityChoiceController.assignInterviewRdv);
 app.get("/api/rdv/me/interviews", requireAuth, requireRoles("RDV", "ADMIN"), universityChoiceController.listInterviewsForRdv);
 app.patch("/api/interviews/:id/schedule", requireAuth, requireRoles("RDV", "ADMIN"), universityChoiceController.scheduleInterview);
@@ -241,7 +241,7 @@ app.get("/api/students/:id/applications/history", requireAuth, requireRoles("SAL
 app.patch("/api/applications/:id/translation-done", requireAuth, requireRoles("SALES", "ADMIN"), universityApplicationController.markTranslationDone);
 app.get("/api/applications/:id/deposit-recap", requireAuth, requireRoles("SALES", "RDV", "ADMIN"), universityApplicationController.depositRecap);
 app.patch("/api/applications/:id/apply", requireAuth, requireRoles("RDV", "ADMIN"), universityApplicationController.markApplied);
-// Compte créé sur la plateforme de l'université : corrigeable après le dépôt (Responsable Dossier ou admin).
+// Compte créé sur la plateforme de l'université : corrigeable après le dépôt (Gestionnaire de dossiers ou admin).
 app.patch("/api/applications/:id/portal-account", requireAuth, requireRoles("RDV", "ADMIN"), universityApplicationController.updatePortalAccount);
 // Correction silencieuse d'une candidature déjà déposée : ni e-mail, ni notification.
 app.patch("/api/applications/:id/university", requireAuth, requireRoles("RDV", "ADMIN"), universityApplicationController.correctUniversity);

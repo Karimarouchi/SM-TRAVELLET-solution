@@ -338,7 +338,7 @@ export default function ArchivePage() {
                   <th className="px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-muted">{t("Étudiant", "Student")}</th>
                   <th className="px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-muted">{t("Destination", "Destination")}</th>
                   <th className="px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-muted">{t("Conseiller(ère) commercial(e)", "Advisor")}</th>
-                  <th className="px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-muted">{t("RDV", "RDV")}</th>
+                  <th className="px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-muted">{t("Gestionnaire de dossiers", "File manager")}</th>
                   <th className="px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-muted">{t("Statut", "Status")}</th>
                   <th className="px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-muted">{t("Date", "Date")}</th>
                   {(role === "ADMIN" || role === "SALES") && (

@@ -141,7 +141,7 @@ async function syncProgrammeCountries() {
     }
   }
   // Un pays n'existe dans l'application (Tarifs, commissions, listes de choix, pays des
-  // Responsables Dossier...) que s'il a au moins un programme : sans programme il est masqué.
+  // Gestionnaires de dossiers...) que s'il a au moins un programme : sans programme il est masqué.
   // Garde-fou : tant qu'il n'y a aucun programme (installation neuve avant le seed), rien n'est masqué.
   let hidden = 0;
   if (rows.length > 0) {

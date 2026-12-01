@@ -185,14 +185,14 @@ async function enrichAddresses(groups) {
 }
 
 // Étudiants à qui l'utilisateur peut écrire : tous pour l'admin ; le conseiller, ses étudiants assignés ;
-// le Responsable Dossier, les étudiants dont une candidature lui est affectée.
+// le Gestionnaire de dossiers, les étudiants dont une candidature lui est affectée.
 function recipientsFilterSql(auth) {
   const roles = authRoles(auth);
   if (roles.includes("ADMIN")) return { where: "TRUE", params: [] };
   const clauses = [];
   // Remplaçant pendant un congé : aussi les étudiants qui lui sont confiés.
   if (roles.includes("SALES")) clauses.push("(sp.assigned_sales_id = $1 OR leave_handler(sp.assigned_sales_id, u.id, 'SALES') = $1)");
-  if (roles.includes("RDV")) clauses.push("EXISTS (SELECT 1 FROM university_applications ua WHERE ua.student_id = u.id AND (ua.assigned_rdv_id = $1 OR leave_handler(ua.assigned_rdv_id, ua.student_id, 'RDV') = $1))");
+  if (roles.includes("RDV")) clauses.push("EXISTS (SELECT 1 FROM university_applications ua WHERE ua.student_id = u.id AND (ua.assigned_rdv_id = $1 OR leave_handler(ua.assigned_rdv_id, ua.student_id, 'RDV') = $1)) OR EXISTS (SELECT 1 FROM student_interviews si WHERE si.student_id = u.id AND si.confirmed_at IS NOT NULL AND (si.rdv_id = $1 OR leave_handler(si.rdv_id, si.student_id, 'RDV') = $1))");
   if (!clauses.length) return { where: "FALSE", params: [] };
   return { where: `(${clauses.join(" OR ")})`, params: [auth.sub] };
 }
@@ -525,7 +525,7 @@ async function send(auth, payload) {
   if (!to.length) throw fail("Indiquez au moins un destinataire.", 400);
   if (to.length + cc.length > 20) throw fail("Trop de destinataires (20 maximum).", 400);
   const cfg = await resolveMailbox(auth, payload.mailbox);
-  // Boîte commune : le conseiller n'écrit qu'à ses étudiants, le Responsable Dossier qu'aux étudiants de ses
+  // Boîte commune : le conseiller n'écrit qu'à ses étudiants, le Gestionnaire de dossiers qu'aux étudiants de ses
   // candidatures ; l'admin à tous. Dans sa propre boîte, chacun écrit librement.
   if (cfg.shared) await assertCanWriteTo(auth, [...to, ...cc]);
   const subject = String(payload.subject || "").trim().slice(0, 300);

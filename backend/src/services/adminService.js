@@ -783,7 +783,7 @@ async function deleteStudent(adminId, studentId) {
   const linked = await users.countStudentLinkedData(studentId);
   if (linked.commissions > 0) {
     throw fail(
-      `Cet étudiant a généré ${linked.commissions} commission${linked.commissions > 1 ? "s" : ""} pour des conseillers ou des Responsables Dossier : le supprimer effacerait ces gains. Bloquez son compte à la place.`,
+      `Cet étudiant a généré ${linked.commissions} commission${linked.commissions > 1 ? "s" : ""} pour des conseillers ou des Gestionnaires de dossiers : le supprimer effacerait ces gains. Bloquez son compte à la place.`,
       409
     );
   }
@@ -953,7 +953,7 @@ async function setRdvCountries(rdvUserId, countryIds) {
   const user = await users.findById(rdvUserId);
   if (!user) throw fail("Utilisateur introuvable.", 404);
   const effective = await userRoles.getEffectiveRoles(user);
-  if (!effective.includes("RDV")) throw fail("Cet utilisateur n'a pas le rôle Responsable Dossier.", 400);
+  if (!effective.includes("RDV")) throw fail("Cet utilisateur n'a pas le rôle Gestionnaire de dossiers.", 400);
 
   const ids = Array.isArray(countryIds) ? countryIds : [];
   for (const id of ids) {

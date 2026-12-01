@@ -7,7 +7,7 @@ const logger = require("../logger");
 const plural = (n, word) => `${n} ${word}${n > 1 ? "s" : ""}`;
 
 // Pourquoi un étudiant dont l'onboarding est terminé n'a pas encore de candidature ? Une candidature naît
-// quand un vœu d'université existe (choisi par le Responsable Dossier lors de l'entretien) ET que tous les documents obligatoires (du pays et de l'université) sont validés.
+// quand un vœu d'université existe (choisi par le Gestionnaire de dossiers lors de l'entretien) ET que tous les documents obligatoires (du pays et de l'université) sont validés.
 async function reasonsFor(studentId) {
   const [checklist, choices, legacy, interviews] = await Promise.all([
     studentDocumentService.getChecklist(studentId),
@@ -35,15 +35,15 @@ async function reasonsFor(studentId) {
         key: "interview",
         tone: interview.confirmed_at ? "info" : "warning",
         text: !interview.confirmed_at
-          ? `Documents validés : le conseiller doit confirmer le RDV qui prend le dossier${who ? ` (proposé : ${who})` : " (aucun RDV disponible)"}.`
+          ? `Documents validés : le conseiller doit choisir le Gestionnaire de dossiers${who ? ` (proposé : ${who})` : " (aucun disponible)"}.`
           : !who
-          ? "Documents validés, mais aucun Responsable Dossier n'est disponible pour l'entretien d'orientation : assignez-en un."
+          ? "Documents validés, mais aucun Gestionnaire de dossiers n'est disponible pour l'entretien d'orientation : assignez-en un."
           : interview.status === "SCHEDULED" && interview.scheduled_at
             ? `Entretien d'orientation avec ${who} prévu le ${new Date(interview.scheduled_at).toLocaleString("fr-FR")} : il choisira l'université avec l'étudiant.`
             : `Documents validés : en attente de l'entretien d'orientation avec ${who}, qui choisira l'université avec l'étudiant.`
       });
     } else if (docsPending) {
-      reasons.push({ key: "interview-later", tone: "info", text: "L'université sera choisie par un Responsable Dossier lors d'un entretien, dès que tous les documents du pays seront validés." });
+      reasons.push({ key: "interview-later", tone: "info", text: "L'université sera choisie par un Gestionnaire de dossiers lors d'un entretien, dès que tous les documents du pays seront validés." });
     }
   }
   if (!required.length) {

@@ -5,6 +5,7 @@ const countryUniversityService = require("./countryUniversityService");
 const choiceRepo = require("../repositories/universityChoiceRepository");
 const choiceService = require("./universityChoiceService");
 const interviewService = require("./studentInterviewService");
+const interviewRepo = require("../repositories/studentInterviewRepository");
 const paymentService = require("./paymentService");
 const paymentRepo = require("../repositories/paymentRepository");
 const studentDocRepo = require("../repositories/studentDocumentRepository");
@@ -217,7 +218,7 @@ async function checkAndAdvanceReadyToApply(studentId) {
           await notificationService.notify(profile.assigned_sales_id, {
             type: "APPLICATION_UPDATE",
             title: "Documents à faire traduire",
-            body: `${await studentDisplayName(studentId)} : tous les documents sont validés (${label}). Confirmez la fin de la traduction pour transmettre le dossier au Responsable Dossier.`,
+            body: `${await studentDisplayName(studentId)} : tous les documents sont validés (${label}). Confirmez la fin de la traduction pour transmettre le dossier au Gestionnaire de dossiers.`,
             link: `/conseiller/etudiants/${studentId}`
           });
         }
@@ -272,14 +273,14 @@ function assertRdvOrAdmin(auth, application) {
   const roles = authRoles(auth);
   if (roles.includes("ADMIN")) return;
   if (handlesApplication(auth, application, "RDV")) return;
-  throw fail("Action réservée au Responsable Dossier Visa assigné ou à l’administrateur.", 403);
+  throw fail("Action réservée au Gestionnaire de dossiers assigné ou à l’administrateur.", 403);
 }
 
 function assertUniversityActor(auth, application) {
   const roles = authRoles(auth);
   if (roles.includes("ADMIN")) return;
   if (handlesApplication(auth, application, "RDV")) return;
-  throw fail("Le dépôt et le suivi universitaire sont gérés par le Responsable Dossier assigné.", 403);
+  throw fail("Le dépôt et le suivi universitaire sont gérés par le Gestionnaire de dossiers assigné.", 403);
 }
 
 function assertSalesAdminOrOwnerStudent(auth, application) {
@@ -340,6 +341,13 @@ async function applyRdvAssignment(application, pick, { visaPreparation, actorId,
 //     vœux en cours et celui de cette candidature), le moins chargé en cas d'égalité ;
 //  3. à défaut de spécialiste, le RDV actif le moins chargé.
 async function pickRdvForStudent(application) {
+  // Le RDV confirmé par le conseiller accompagne l'étudiant : il passe avant toute répartition automatique.
+  const confirmedId = await interviewRepo.findConfirmedRdvId(application.student_id, application.country_id);
+  if (confirmedId && (await isActiveRdv(confirmedId))) {
+    const user = await userRepo.findById(confirmedId);
+    return { rdvUserId: confirmedId, rdvName: `${user.prenom} ${user.nom}`.trim(), fallback: false, confirmed: true, covered: null };
+  }
+
   const others = (await appRepo.listForStudent(application.student_id)).filter(
     (a) => a.id !== application.id && a.assigned_rdv_id && !["CLOSED", "REJECTED", "POSTPONED"].includes(a.status)
   );
@@ -364,24 +372,27 @@ async function pickRdvForStudent(application) {
 async function autoAssignRdvForApply(application) {
   const pick = await pickRdvForStudent(application);
   if (!pick.rdvUserId) return application;
-  const comment = pick.sameStudent
-    ? `Responsable Dossier attribué à ${pick.rdvName} (déjà le Responsable Dossier de cet étudiant : un seul Responsable Dossier par étudiant).`
+  const comment = pick.confirmed
+    ? `Gestionnaire de dossiers attribué à ${pick.rdvName} (confirmé par le conseiller pour cet étudiant).`
+    : pick.sameStudent
+    ? `Gestionnaire de dossiers attribué à ${pick.rdvName} (déjà le Gestionnaire de dossiers de cet étudiant : un seul Gestionnaire de dossiers par étudiant).`
     : pick.fallback
-      ? `Responsable Dossier attribué à ${pick.rdvName} (répartition équitable, aucun spécialiste pour ce pays).`
+      ? `Gestionnaire de dossiers attribué à ${pick.rdvName} (répartition équitable, aucun spécialiste pour ce pays).`
       : pick.covered && pick.wanted > 1
-        ? `Responsable Dossier attribué à ${pick.rdvName} (spécialiste de ${pick.covered} des ${pick.wanted} pays visés par l'étudiant).`
-        : `Responsable Dossier attribué à ${pick.rdvName} pour le dépôt de candidature.`;
+        ? `Gestionnaire de dossiers attribué à ${pick.rdvName} (spécialiste de ${pick.covered} des ${pick.wanted} pays visés par l'étudiant).`
+        : `Gestionnaire de dossiers attribué à ${pick.rdvName} pour le dépôt de candidature.`;
   return applyRdvAssignment(application, pick, { visaPreparation: false, comment });
 }
 
 async function autoAssignRdvForVisa(application) {
-  const pick = await pickRdv({ countryId: application.country_id, preferredUserId: application.assigned_rdv_id });
+  const preferredUserId = application.assigned_rdv_id || (await interviewRepo.findConfirmedRdvId(application.student_id, application.country_id));
+  const pick = await pickRdv({ countryId: application.country_id, preferredUserId });
   if (!pick.rdvUserId) {
-    throw fail("Aucun Responsable Dossier Visa actif n'existe pour reprendre ce dossier.", 409);
+    throw fail("Aucun Gestionnaire de dossiers actif n'existe pour reprendre ce dossier.", 409);
   }
   const comment = pick.sameAsPart1
-    ? `Documents visa validés — le dossier revient à ${pick.rdvName} (même Responsable Dossier qu'en partie 1).`
-    : `Documents visa validés — ${pick.rdvName} reprend le dossier (Responsable Dossier de la partie 1 inactif, moins chargé).`;
+    ? `Documents visa validés — le dossier revient à ${pick.rdvName} (même Gestionnaire de dossiers qu'en partie 1).`
+    : `Documents visa validés — ${pick.rdvName} reprend le dossier (Gestionnaire de dossiers de la partie 1 inactif, moins chargé).`;
   const updated = await applyRdvAssignment(application, pick, { visaPreparation: true, comment });
   if (!application.visa_docs_validated_at) {
     await appRepo.update(application.id, { visa_docs_validated_at: new Date() });
@@ -415,7 +426,7 @@ async function maybeAdvanceVisaAfterDocs(applicationId) {
     return;
   }
 
-  // Le dossier reste chez le Responsable Dossier. Un document obligatoire refusé
+  // Le dossier reste chez le Gestionnaire de dossiers. Un document obligatoire refusé
   // retire la validation et la commission impayée. Quand le conseiller a tout
   // revalidé, la validation et la commission reviennent, sans changer de responsable.
   if (application.visa_status !== "PREPARATION") return;
@@ -504,7 +515,7 @@ async function markApplied(auth, applicationId, payload) {
     throw fail(`Traduction à valider avant le dépôt : ${pendingTranslations.join(", ")}.`, 409);
   }
 
-  // Un document refusé (par le Responsable Dossier) doit être redéposé puis revalidé par le conseiller.
+  // Un document refusé (par le Gestionnaire de dossiers) doit être redéposé puis revalidé par le conseiller.
   const requiredStatuses = [
     ...(await studentDocRepo.findRequiredActiveStatusesForCountry(application.country_id, application.student_id)),
     ...(await studentDocRepo.findRequiredActiveStatusesForUniversity(application.university_id, application.student_id))
@@ -560,7 +571,7 @@ async function markApplied(auth, applicationId, payload) {
   return dto({ ...updated, country_name: (await countryRepo.findById(updated.country_id))?.name });
 }
 
-// Le Responsable Dossier qui suit la candidature (ou l'admin) corrige le compte créé sur la plateforme
+// Le Gestionnaire de dossiers qui suit la candidature (ou l'admin) corrige le compte créé sur la plateforme
 // de l'université après le dépôt : lien, identifiant, mot de passe (laissé vide = inchangé).
 async function updatePortalAccount(auth, applicationId, payload) {
   const application = await appRepo.findById(applicationId);
@@ -700,7 +711,7 @@ async function announceDecision(application, { accepted, reason }) {
     type: accepted ? "APPLICATION_ACCEPTED" : "APPLICATION_REJECTED",
     title: `${who} ${verdict} : ${target}`,
     body: accepted
-      ? `L'université a accepté l'étudiant${country?.name ? ` (${country.name})` : ""}. Validez les documents visa, puis le dossier reviendra au Responsable Dossier.`
+      ? `L'université a accepté l'étudiant${country?.name ? ` (${country.name})` : ""}. Validez les documents visa, puis le dossier reviendra au Gestionnaire de dossiers.`
       : `L'université a refusé la candidature${country?.name ? ` (${country.name})` : ""}.${reason ? ` Motif : ${reason}.` : ""}`
   };
   const salesId = application.sales_id || profile?.assigned_sales_id || null;
@@ -710,8 +721,8 @@ async function announceDecision(application, { accepted, reason }) {
       type: "APPLICATION_ACCEPTED",
       title: `${who} est accepté(e) : ${target}`,
       body: visaDocs.length
-        ? "À vous : demandez les documents visa à l'étudiant et validez-les. Le dossier passe ensuite au Responsable Dossier pour le dépôt du visa."
-        : `Aucun document visa n'est demandé${country?.name ? ` pour ${country.name}` : ""} : confirmez dans la fiche pour transmettre le dossier au Responsable Dossier.`
+        ? "À vous : demandez les documents visa à l'étudiant et validez-les. Le dossier passe ensuite au Gestionnaire de dossiers pour le dépôt du visa."
+        : `Aucun document visa n'est demandé${country?.name ? ` pour ${country.name}` : ""} : confirmez dans la fiche pour transmettre le dossier au Gestionnaire de dossiers.`
     };
     if (salesId) await notificationService.notify(salesId, { ...salesPayload, link: `/conseiller/etudiants/${application.student_id}` });
     if (application.assigned_rdv_id) {
@@ -1006,7 +1017,7 @@ async function reapply(auth, applicationId, payload) {
   return dto({ ...created, country_name: (await countryRepo.findById(created.country_id))?.name, university_name: university.name });
 }
 
-// §10/§16 — Transfert au Responsable Dossier Visa. Le Sales reste associé au
+// §10/§16 — Transfert au Gestionnaire de dossiers. Le Sales reste associé au
 // dossier (jamais retiré) ; le RDV devient responsable des étapes visa.
 // Calcule quel RDV recevrait le dossier si on lance le transfert automatique
 // maintenant : RDV spécialisé sur ce pays le moins chargé, ou à défaut (aucun
@@ -1035,7 +1046,7 @@ async function suggestRdv(auth, applicationId) {
 async function assignRdv(auth, applicationId, payload) {
   const roles = authRoles(auth);
   if (!roles.includes("ADMIN")) {
-    throw fail("La réattribution manuelle d'un Responsable Dossier est réservée à l'administrateur.", 403);
+    throw fail("La réattribution manuelle d'un Gestionnaire de dossiers est réservée à l'administrateur.", 403);
   }
   const application = await appRepo.findById(applicationId);
   if (!application) throw fail("Candidature introuvable.", 404);
@@ -1045,12 +1056,12 @@ async function assignRdv(auth, applicationId, payload) {
   if (!rdvUserId) {
     const suggestion = await computeRdvSuggestion(application.country_id);
     if (!suggestion.rdvUserId) {
-      throw fail("Aucun Responsable Dossier Visa actif n'existe. Créez-en un ou choisissez-en un manuellement.", 409);
+      throw fail("Aucun Gestionnaire de dossiers actif n'existe. Créez-en un ou choisissez-en un manuellement.", 409);
     }
     rdvUserId = suggestion.rdvUserId;
     fallback = suggestion.fallback;
   } else if (!(await isActiveRdv(rdvUserId))) {
-    throw fail("Ce compte n'est pas un Responsable Dossier Visa actif.", 400);
+    throw fail("Ce compte n'est pas un Gestionnaire de dossiers actif.", 400);
   }
 
   const wasAlreadyAssigned = Boolean(application.assigned_rdv_id);
@@ -1059,19 +1070,20 @@ async function assignRdv(auth, applicationId, payload) {
     fields.visa_status = "PREPARATION";
   }
   const updated = await appRepo.update(applicationId, fields);
+  await interviewRepo.followRdvChange(application.student_id, application.country_id, rdvUserId, auth.sub);
   const rdvUser = await userRepo.findById(rdvUserId);
   const rdvName = rdvUser ? `${rdvUser.prenom} ${rdvUser.nom}`.trim() : "Gestionnaire de dossiers";
   const comment = wasAlreadyAssigned
     ? `Dossier réattribué à ${rdvName}.`
     : fallback
-      ? `Dossier transféré à ${rdvName} — attribution équitable parmi tous les Responsables Dossier actifs.`
+      ? `Dossier transféré à ${rdvName} — attribution équitable parmi tous les Gestionnaires de dossiers actifs.`
       : `Dossier transféré à ${rdvName}.`;
   await recordHistory(applicationId, application.student_id, application.status, application.status, auth.sub, comment);
   return dto({ ...updated, country_name: (await countryRepo.findById(updated.country_id))?.name, university_name: (await universityRepo.findById(updated.university_id))?.name });
 }
 
 // Le conseiller confirme que les documents d'études sont traduits : la candidature
-// passe « À déposer » chez le Responsable Dossier (attribué à ce moment-là).
+// passe « À déposer » chez le Gestionnaire de dossiers (attribué à ce moment-là).
 async function markTranslationDone(auth, applicationId) {
   const application = await appRepo.findById(applicationId);
   if (!application) throw fail("Candidature introuvable.", 404);
@@ -1084,9 +1096,9 @@ async function markTranslationDone(auth, applicationId) {
   }
 
   let updated = await appRepo.update(applicationId, { translation_done_at: new Date(), translation_done_by: auth.sub });
-  await recordHistory(applicationId, application.student_id, application.status, application.status, auth.sub, "Traduction des documents terminée — dossier transmis au Responsable Dossier pour le dépôt.");
+  await recordHistory(applicationId, application.student_id, application.status, application.status, auth.sub, "Traduction des documents terminée — dossier transmis au Gestionnaire de dossiers pour le dépôt.");
   if (!updated.assigned_rdv_id) updated = await autoAssignRdvForApply(updated);
-  await notifyStudent(updated, "Vos documents sont traduits. Votre Responsable Dossier va maintenant déposer votre candidature.");
+  await notifyStudent(updated, "Vos documents sont traduits. Votre Gestionnaire de dossiers va maintenant déposer votre candidature.");
   return dto({ ...updated, country_name: (await countryRepo.findById(updated.country_id))?.name, university_name: (await universityRepo.findById(updated.university_id))?.name });
 }
 
@@ -1298,7 +1310,7 @@ async function markVisaRejected(auth, applicationId, reason) {
   return dto({ ...updated, country_name: (await countryRepo.findById(updated.country_id))?.name, university_name: (await universityRepo.findById(updated.university_id))?.name });
 }
 
-// Les créneaux d'ambassade se réservent souvent des semaines à l'avance : le Responsable Dossier
+// Les créneaux d'ambassade se réservent souvent des semaines à l'avance : le Gestionnaire de dossiers
 // (ou l'admin, jamais le conseiller) peut planifier réunion et rendez-vous dès que l'université a
 // accepté l'étudiant, même si les documents visa ne sont pas encore déposés ni validés.
 function assertVisaSchedulable(application) {
@@ -1366,7 +1378,7 @@ async function scheduleVisaPrepMeeting(auth, applicationId, payload) {
   return dto({ ...updated, country_name: (await countryRepo.findById(updated.country_id))?.name, university_name: (await universityRepo.findById(updated.university_id))?.name });
 }
 
-// Dès l'acceptation : le Responsable Dossier lance un Meet tout de suite
+// Dès l'acceptation : le Gestionnaire de dossiers lance un Meet tout de suite
 // pour expliquer les documents visa. Le lien est enregistré comme réunion
 // de préparation, l'étudiant est invité, et le dépôt des documents s'ouvre.
 async function launchVisaExplainMeet(auth, applicationId) {
@@ -1488,7 +1500,7 @@ async function markCelebrated(auth, applicationId, kind) {
 async function listMineForRdv(auth) {
   const roles = authRoles(auth);
   if (!roles.includes("RDV") && !roles.includes("ADMIN")) {
-    throw fail("Action réservée au Responsable Dossier Visa.", 403);
+    throw fail("Action réservée au Gestionnaire de dossiers.", 403);
   }
   const rows = await appRepo.listForRdv(auth.sub);
   return Promise.all(
@@ -1614,7 +1626,7 @@ function daysUntilTunis(date) {
 
 // Chaque jour, durant les 7 jours qui précèdent le rendez-vous visa, si les
 // documents visa obligatoires ne sont pas tous déposés : notification au
-// Responsable Dossier, au conseiller, à l'étudiant et aux administrateurs,
+// Gestionnaire de dossiers, au conseiller, à l'étudiant et aux administrateurs,
 // plus un WhatsApp à l'étudiant quand sa fenêtre de 24 h est ouverte.
 async function sendVisaDocumentReminders() {
   const settingsRepo = require("../repositories/settingsRepository");

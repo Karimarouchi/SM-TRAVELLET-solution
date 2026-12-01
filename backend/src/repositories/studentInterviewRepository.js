@@ -1,11 +1,12 @@
 const { query } = require("../../db");
 
 const SELECT = `
-  SELECT si.*, c.name AS country_name, u.prenom, u.nom, u.email, r.prenom AS rdv_prenom, r.nom AS rdv_nom
+  SELECT si.*, c.name AS country_name, u.prenom, u.nom, u.email, r.prenom AS rdv_prenom, r.nom AS rdv_nom, r.email AS rdv_email, rp.phone AS rdv_phone
   FROM student_interviews si
   JOIN countries c ON c.id = si.country_id
   JOIN users u ON u.id = si.student_id
-  LEFT JOIN users r ON r.id = si.rdv_id`;
+  LEFT JOIN users r ON r.id = si.rdv_id
+  LEFT JOIN sales_profiles rp ON rp.user_id = si.rdv_id`;
 
 async function createIfMissing({ studentId, countryId, rdvId }) {
   const result = await query(
@@ -63,4 +64,23 @@ async function completeOpenForStudentCountry(studentId, countryId) {
   );
 }
 
-module.exports = { completeOpenForStudentCountry, createIfMissing, findById, listForStudent, listForRdv, listAllPending, rdvHasStudent, update };
+// Le RDV confirmé pour accompagner l'étudiant : celui de l'entretien de ce pays, sinon le dernier confirmé.
+async function findConfirmedRdvId(studentId, countryId) {
+  const result = await query(
+    `SELECT rdv_id FROM student_interviews
+     WHERE student_id = $1 AND rdv_id IS NOT NULL AND confirmed_at IS NOT NULL
+     ORDER BY (country_id = $2) DESC, confirmed_at DESC LIMIT 1`,
+    [studentId, countryId || null]
+  );
+  return result.rows[0]?.rdv_id || null;
+}
+
+// Réattribution par l'administrateur : l'entretien suit, pour que la fiche et les prochaines candidatures restent cohérentes.
+async function followRdvChange(studentId, countryId, rdvId, changedBy) {
+  await query(
+    "UPDATE student_interviews SET rdv_id = $3, confirmed_at = NOW(), confirmed_by = $4 WHERE student_id = $1 AND country_id = $2",
+    [studentId, countryId, rdvId, changedBy]
+  );
+}
+
+module.exports = { findConfirmedRdvId, followRdvChange, completeOpenForStudentCountry, createIfMissing, findById, listForStudent, listForRdv, listAllPending, rdvHasStudent, update };

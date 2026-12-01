@@ -39,7 +39,7 @@ async function findActiveForStudent(studentId) {
 }
 
 // translationPending : la candidature attend la fin de la traduction des documents
-// (translation_done_at vide) avant de partir chez le Responsable Dossier.
+// (translation_done_at vide) avant de partir chez le Gestionnaire de dossiers.
 async function create({ studentId, countryId, universityId, programmeId, salesId, choiceId, fieldOfStudy, translationPending = false }) {
   const result = await query(
     `INSERT INTO university_applications (student_id, country_id, university_id, programme_id, sales_id, choice_id, field_of_study, status, translation_done_at, updated_at)
@@ -90,7 +90,7 @@ async function listForRdv(rdvUserId) {
   const result = await query(
     `SELECT ua.*, c.name AS country_name, cu.name AS university_name, p.title AS programme_title,
             u.prenom AS student_prenom, u.nom AS student_nom, u.email AS student_email,
-            -- Dossier d'un Responsable Dossier en congé, confié à $1 en remplacement.
+            -- Dossier d'un Gestionnaire de dossiers en congé, confié à $1 en remplacement.
             CASE WHEN ua.assigned_rdv_id IS DISTINCT FROM $1 THEN TRIM(ro.prenom || ' ' || ro.nom) END AS cover_owner_name
      FROM university_applications ua
      JOIN countries c ON c.id = ua.country_id
@@ -299,7 +299,7 @@ async function findAcceptedWithoutRdv() {
   return result.rows;
 }
 
-// Candidatures « prêtes à postuler » (pas encore déposées) d'un étudiant, affectées à ce Responsable Dossier.
+// Candidatures « prêtes à postuler » (pas encore déposées) d'un étudiant, affectées à ce Gestionnaire de dossiers.
 async function listReadyForRdv(rdvUserId, studentId) {
   const result = await query(
     `SELECT * FROM university_applications

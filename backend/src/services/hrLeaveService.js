@@ -382,7 +382,7 @@ async function decide(auth, id, body) {
     // Accepter au-delà du solde est permis à l'admin, mais il doit le confirmer : le solde devient négatif.
     if (negativeAfter < 0 && body.allowNegative !== true) throw negativeBalance(employee, balance.remaining, Number(request.days), negativeAfter);
     decidedEmployee = employee;
-    // Conseiller / Responsable Dossier : ses dossiers et conversations sont confiés aux remplaçants choisis.
+    // Conseiller / Gestionnaire de dossiers : ses dossiers et conversations sont confiés aux remplaçants choisis.
     await leaveCovers.assertNotCovering(request.user_id, request.start_on, request.end_on);
     plan = await leaveCovers.preparePlan({ userId: request.user_id, startOn: request.start_on, endOn: request.end_on, leaveId: request.id, cover: body.cover });
   }

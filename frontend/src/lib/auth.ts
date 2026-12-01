@@ -1951,6 +1951,8 @@ export type StudentInterview = {
   countryName: string;
   rdvId: string | null;
   rdvName: string | null;
+  rdvEmail: string | null;
+  rdvPhone: string | null;
   confirmedAt: string | null;
   status: "PENDING" | "SCHEDULED" | "COMPLETED";
   scheduledAt: string | null;

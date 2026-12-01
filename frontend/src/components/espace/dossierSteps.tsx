@@ -36,7 +36,7 @@ export function buildSteps({
   interviewAction?: ReactNode;
   /** Plans de paiement de l'étudiant : la tranche inscription non réglée bloque le dépôt. */
   plans?: PaymentPlan[];
-  /** Entretien d'orientation avec le Responsable Dossier (choix de l'université). */
+  /** Entretien d'orientation avec le Gestionnaire de dossiers (choix de l'université). */
   interview?: StudentInterview | null;
 }): StepsResult {
   const documentsDone = dossierStage !== "DOCUMENTS";
@@ -58,10 +58,10 @@ export function buildSteps({
         !readyDone && documentsDone ? (
           <p className="mt-0.5 text-xs text-mid">
             {interview?.status === "SCHEDULED" && interview.scheduledAt
-              ? t(`Entretien prévu le ${new Date(interview.scheduledAt).toLocaleString("fr-FR")} avec votre Responsable Dossier.`, `Interview on ${new Date(interview.scheduledAt).toLocaleString("fr-FR")} with your file officer.`)
+              ? t(`Entretien prévu le ${new Date(interview.scheduledAt).toLocaleString("fr-FR")} avec ${interview.rdvName || "votre Gestionnaire de dossiers"}.`, `Interview on ${new Date(interview.scheduledAt).toLocaleString("fr-FR")} with your file manager.`)
               : interview?.confirmedAt
-                ? t("Un Responsable Dossier va vous contacter pour choisir ensemble votre université.", "A file officer will contact you to choose your university together.")
-                : t("Votre conseiller(ère) désigne le Responsable Dossier qui prendra votre dossier.", "Your advisor is appointing the file officer who will take your file.")}
+                ? t(`${interview.rdvName || "Votre Gestionnaire de dossiers"} va vous contacter pour choisir ensemble votre université.`, `${interview.rdvName || "Your file manager"} will contact you to choose your university together.`)
+                : t("Votre conseiller(ère) désigne le Gestionnaire de dossiers qui prendra votre dossier.", "Your advisor is appointing the file manager who will take your file.")}
           </p>
         ) : undefined
     },

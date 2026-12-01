@@ -68,7 +68,7 @@ function canAccessApplication(auth, assignedSalesId, assignedRdvId, studentId) {
   return false;
 }
 
-// Le conseiller (SALES) ou le Responsable Dossier (RDV) de cette candidature, ou son remplaçant.
+// Le conseiller (SALES) ou le Gestionnaire de dossiers (RDV) de cette candidature, ou son remplaçant.
 function handlesApplication(auth, application, scope) {
   if (!application) return false;
   const owner = scope === "RDV" ? application.assigned_rdv_id : application.sales_id;

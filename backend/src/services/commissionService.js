@@ -179,7 +179,7 @@ async function voidUnpaidAppliedForStudent(application, otherApplications) {
 
 // La candidature disparaît : les commissions gagnées grâce à elle
 // (dépôt, acceptation, visa) sont retirées pour le conseiller et le
-// Responsable Dossier. Pas de notification. Une commission déjà versée reste.
+// Gestionnaire de dossiers. Pas de notification. Une commission déjà versée reste.
 // « Documents validés » et « code utilisé » restent : les documents restent.
 async function voidForRemovedApplication(application, otherApplications) {
   const others = (otherApplications || []).filter((row) => row.country_id === application.country_id);
@@ -222,7 +222,7 @@ async function voidForRemovedApplication(application, otherApplications) {
   return removed;
 }
 
-// Le Responsable Dossier a refusé un document visa déjà validé.
+// Le Gestionnaire de dossiers a refusé un document visa déjà validé.
 // La commission « documents visa validés » du conseiller est retirée si elle
 // n'est pas encore versée. Une autre candidature du même pays qui justifie
 // encore l'étape conserve la ligne (elle est seulement rattachée à ce dossier).
@@ -248,7 +248,7 @@ async function voidUnpaidVisaDocumentsCommission(application) {
     if (gone) removed.push(gone);
   }
   if (removed.length) {
-    logger.info("Commission documents visa retirée après refus du Responsable Dossier", {
+    logger.info("Commission documents visa retirée après refus du Gestionnaire de dossiers", {
       applicationId: application.id,
       amount: removed.map((row) => row.amount_dinar)
     });

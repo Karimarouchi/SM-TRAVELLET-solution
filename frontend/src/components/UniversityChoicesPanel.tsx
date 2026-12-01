@@ -80,7 +80,7 @@ export default function UniversityChoicesPanel({ studentId, onChanged, readOnly 
   }, [countryId]);
 
   const full = summary ? summary.used >= summary.limit : false;
-  // Nouveau parcours : seul le Responsable Dossier (ou l'admin) ajoute les universités ; les anciens dossiers gardent l'ajout.
+  // Nouveau parcours : seul le Gestionnaire de dossiers (ou l'admin) ajoute les universités ; les anciens dossiers gardent l'ajout.
   const isAdmin = getSession()?.user.role === "ADMIN";
   const canAdd = !readOnly && Boolean(summary?.legacy || isAdmin);
   const interview = interviews[0];
@@ -234,14 +234,14 @@ export default function UniversityChoicesPanel({ studentId, onChanged, readOnly 
             {canAdd
               ? t("Aucune candidature en cours. Ajoutez l'université et la filière que vous visez.", "No application in progress. Add the university and field you are aiming for.")
               : staff
-                ? t("Aucune université choisie pour l'instant : elles sont choisies par le Responsable Dossier lors de l'entretien, une fois les documents du pays validés.", "No university chosen yet: the file officer chooses them during the interview, once the country documents are approved.")
+                ? t("Aucune université choisie pour l'instant : elles sont choisies par le Gestionnaire de dossiers lors de l'entretien, une fois les documents du pays validés.", "No university chosen yet: the file manager chooses them during the interview, once the country documents are approved.")
                 : interview?.status === "SCHEDULED" && interview.scheduledAt
-                  ? t(`Votre entretien avec le Responsable Dossier est prévu le ${new Date(interview.scheduledAt).toLocaleString("fr-FR")}. Il choisira avec vous votre université.`, `Your interview with the file officer is on ${new Date(interview.scheduledAt).toLocaleString("fr-FR")}. They will choose your university with you.`)
+                  ? t(`Votre entretien avec le Gestionnaire de dossiers est prévu le ${new Date(interview.scheduledAt).toLocaleString("fr-FR")}. Il choisira avec vous votre université.`, `Your interview with the file manager is on ${new Date(interview.scheduledAt).toLocaleString("fr-FR")}. They will choose your university with you.`)
                   : interview && !interview.confirmedAt
-                    ? t("Vos documents sont validés : votre conseiller(ère) désigne le Responsable Dossier qui choisira avec vous votre université.", "Your documents are approved: your advisor is appointing the file officer who will choose your university with you.")
+                    ? t("Vos documents sont validés : votre conseiller(ère) désigne le Gestionnaire de dossiers qui choisira avec vous votre université.", "Your documents are approved: your advisor is appointing the file manager who will choose your university with you.")
                     : interview
-                    ? t("Vos documents sont validés : un Responsable Dossier va vous contacter pour un entretien et choisir avec vous votre université.", "Your documents are approved: a file officer will contact you for an interview and choose your university with you.")
-                    : t("Déposez et faites valider les documents de votre pays : ensuite, un Responsable Dossier choisira avec vous votre université lors d'un entretien.", "Upload your country documents and get them approved: then a file officer will choose your university with you during an interview.")}
+                    ? t("Vos documents sont validés : un Gestionnaire de dossiers va vous contacter pour un entretien et choisir avec vous votre université.", "Your documents are approved: a file manager will contact you for an interview and choose your university with you.")
+                    : t("Déposez et faites valider les documents de votre pays : ensuite, un Gestionnaire de dossiers choisira avec vous votre université lors d'un entretien.", "Upload your country documents and get them approved: then a file manager will choose your university with you during an interview.")}
           </p>
         ) : (
           summary.choices.map((choice) => {

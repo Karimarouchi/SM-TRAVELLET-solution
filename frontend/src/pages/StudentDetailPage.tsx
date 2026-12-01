@@ -36,6 +36,7 @@ import ApplicationTimeline from "@/components/admin/ApplicationTimeline";
 import StudentDestinationForm from "@/components/admin/StudentDestinationForm";
 import UniversityChoicesPanel from "@/components/UniversityChoicesPanel";
 import InterviewConfirmCard from "@/components/InterviewConfirmCard";
+import { fetchStudentInterviews, type StaffInterview } from "@/lib/auth";
 import ApplicationBlockers from "@/components/ApplicationBlockers";
 import StudentNotes from "@/components/StudentNotes";
 import StudentMailLog from "@/components/StudentMailLog";
@@ -275,6 +276,14 @@ export default function StudentDetailPage() {
     setDocuments((prev) => prev.map((d) => (d.name === updated.name && (d.universityId || null) === (updated.universityId || null) ? updated : d)));
   };
 
+  // Entretiens d'orientation : portent le Gestionnaire de dossiers choisi, dès avant la première candidature.
+  const [interviews, setInterviews] = useState<StaffInterview[]>([]);
+  const documentStatuses = documents.map((d) => d.status).join("");
+  const loadInterviews = () => {
+    if (id) fetchStudentInterviews(id).then(setInterviews).catch(() => setInterviews([]));
+  };
+  useEffect(loadInterviews, [id, documentStatuses]);
+
   // Un vœu ajouté ou retiré change la checklist et les candidatures.
   const [choicesVersion, setChoicesVersion] = useState(0);
   const reloadAfterChoice = () => {
@@ -357,6 +366,11 @@ export default function StudentDetailPage() {
       entry.universities.push(app.universityName);
       map.set(app.assignedRdvId, entry);
     }
+    // Choisi par le conseiller : il suit le dossier même avant qu'une candidature lui soit transmise.
+    for (const item of interviews) {
+      if (!item.confirmedAt || !item.rdvId || !item.rdvName || map.has(item.rdvId)) continue;
+      map.set(item.rdvId, { id: item.rdvId, name: item.rdvName, email: item.rdvEmail, phone: item.rdvPhone, universities: [item.countryName] });
+    }
     return [...map.values()];
   })();
   const openApplications = applications.filter((a) => a.status !== "CLOSED");
@@ -425,7 +439,7 @@ export default function StudentDetailPage() {
                 name={null}
                 empty={openApplications.length
                   ? t("Pas encore assigné : choisi automatiquement dès que les documents sont validés et traduits.", "Not assigned yet: picked automatically once documents are approved and translated.")
-                  : t("Assigné dès la première candidature.", "Assigned with the first application.")}
+                  : t("Choisi par le conseiller(ère) commercial(e) dès que les documents du pays sont validés.", "Chosen by the advisor once the country documents are approved.")}
               />
             ) : (
               rdvContacts.map((rdv) => (
@@ -497,7 +511,7 @@ export default function StudentDetailPage() {
           <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
             {/* Colonne de travail */}
             <div className="min-w-0 space-y-6">
-              {id && isReviewer && <InterviewConfirmCard studentId={id} refreshKey={documents.map((d) => d.status).join("")} />}
+              {isReviewer && <InterviewConfirmCard interviews={interviews} onChanged={loadInterviews} />}
 
               {id && <StudentNotes studentId={id} />}
               {id && <StudentMailLog studentId={id} />}

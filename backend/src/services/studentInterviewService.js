@@ -4,6 +4,7 @@ const userRepo = require("../repositories/userRepository");
 const studentRepo = require("../repositories/studentRepository");
 const notificationService = require("./notificationService");
 const { authRoles, canAccessStudent } = require("../security/rbac");
+const { canViewStudent } = require("../security/studentView");
 const logger = require("../logger");
 
 // Entretien d'orientation : déclenché quand les documents du pays sont validés pour un étudiant
@@ -28,6 +29,8 @@ function dto(row) {
     countryName: row.country_name,
     rdvId: row.rdv_id,
     rdvName: row.rdv_prenom ? `${row.rdv_prenom} ${row.rdv_nom || ""}`.trim() : null,
+    rdvEmail: row.rdv_email || null,
+    rdvPhone: row.rdv_phone || null,
     confirmedAt: row.confirmed_at,
     status: row.status,
     scheduledAt: row.scheduled_at,
@@ -44,47 +47,78 @@ async function pickRdv(countryId) {
   return anyRdv[0] || null;
 }
 
-async function notifySalesToConfirm(studentId, country, rdvName, reopened) {
+async function notifySalesToConfirm(studentId, country, rdvName) {
   const profile = await studentRepo.ensureProfile(studentId);
   const student = await userRepo.findById(studentId);
   const name = student ? `${student.prenom} ${student.nom}`.trim() : "Un étudiant";
   const payload = {
     type: "INTERVIEW_TO_CONFIRM",
-    title: reopened ? "Confirmer le RDV pour de nouvelles universités" : "Confirmer le RDV qui prend le dossier",
-    body: `${name} : documents ${country.name} validés. ${rdvName ? `RDV proposé : ${rdvName}.` : "Aucun RDV disponible pour l'instant."} Confirmez ou changez-le pour transmettre le dossier.`,
+    title: "Choisir le Gestionnaire de dossiers",
+    body: `${name} : documents ${country.name} validés. ${rdvName ? `Proposé : ${rdvName}.` : "Aucun Gestionnaire de dossiers disponible pour l'instant."} Choisissez-le pour lui transmettre le dossier.`,
     link: `/conseiller/etudiants/${studentId}`
   };
   if (profile.assigned_sales_id) await notificationService.notify(profile.assigned_sales_id, payload).catch(() => {});
   else await notificationService.notifyAdmins(payload).catch(() => {});
 }
 
+// Le Gestionnaire de dossiers déjà choisi pour cet étudiant (et toujours actif) : il le suit jusqu'à la fin.
+async function chosenManager(studentId, countryId) {
+  const id = await interviewRepo.findConfirmedRdvId(studentId, countryId);
+  if (!id) return null;
+  const user = await userRepo.findById(id);
+  if (!user || user.is_active === false) return null;
+  return (await userRoleRepo.getEffectiveRoles(user)).includes("RDV") ? user : null;
+}
+
+async function notifyManager(rdvId, studentId, countryName) {
+  const student = await userRepo.findById(studentId);
+  const name = student ? `${student.prenom} ${student.nom}`.trim() : "Un étudiant";
+  await notificationService.notify(rdvId, {
+    type: "INTERVIEW_ASSIGNED",
+    title: "Entretien à organiser",
+    body: `${name} : documents ${countryName} validés. Organisez l'entretien puis choisissez avec lui les universités.`,
+    link: "/rdv",
+    coverItem: studentId,
+    coverScope: "RDV"
+  }).catch((err) => logger.error("Notification d'entretien échouée", { message: err.message }));
+}
+
 // Appelé quand les documents d'un pays sont tous validés et que l'étudiant n'a aucun vœu.
-// Un RDV est proposé automatiquement ; le dossier ne lui est transmis qu'une fois confirmé par le conseiller.
+// Le conseiller choisit le Gestionnaire de dossiers une seule fois ; ensuite la même personne est reprise
+// automatiquement (nouvel entretien, autre pays, candidatures, visa).
 async function requestInterview(studentId, country) {
   const existing = (await interviewRepo.listForStudent(studentId)).find((i) => i.country_id === country.id);
   if (existing && existing.status !== "COMPLETED") {
-    // Aucun RDV n'était proposé à la création : on réessaie dès qu'il y en a un.
+    // Personne n'était disponible à la création : on réessaie dès que possible.
     if (!existing.rdv_id) {
       const rdv = await pickRdv(country.id);
       if (rdv) {
         await interviewRepo.update(existing.id, { rdv_id: rdv.id });
-        await notifySalesToConfirm(studentId, country, `${rdv.prenom} ${rdv.nom}`.trim(), false);
+        await notifySalesToConfirm(studentId, country, `${rdv.prenom} ${rdv.nom}`.trim());
       }
     }
     return existing;
   }
-  // Toutes ses candidatures ont été refusées ou retirées : l'entretien est rouvert, à confirmer de nouveau.
+
+  const manager = await chosenManager(studentId, country.id);
+  const proposed = manager || (await pickRdv(country.id));
+  const proposedName = proposed ? `${proposed.prenom} ${proposed.nom}`.trim() : null;
+  let interview = existing;
   if (existing) {
-    const rdv = existing.rdv_id ? { id: existing.rdv_id, prenom: existing.rdv_prenom, nom: existing.rdv_nom } : await pickRdv(country.id);
-    await interviewRepo.update(existing.id, { status: "PENDING", completed_at: null, scheduled_at: null, meet_link: null, rdv_id: rdv?.id || null, confirmed_at: null, confirmed_by: null });
-    await notifySalesToConfirm(studentId, country, rdv ? `${rdv.prenom} ${rdv.nom}`.trim() : null, true);
-    return existing;
+    // Toutes ses candidatures ont été refusées ou retirées : l'entretien est rouvert.
+    await interviewRepo.update(existing.id, {
+      status: "PENDING", completed_at: null, scheduled_at: null, meet_link: null,
+      rdv_id: proposed?.id || null, confirmed_at: manager ? new Date() : null, confirmed_by: manager ? existing.confirmed_by : null
+    });
+  } else {
+    interview = await interviewRepo.createIfMissing({ studentId, countryId: country.id, rdvId: proposed?.id });
+    if (!interview) return null;
+    if (manager) await interviewRepo.update(interview.id, { confirmed_at: new Date() });
   }
-  const rdv = await pickRdv(country.id);
-  const created = await interviewRepo.createIfMissing({ studentId, countryId: country.id, rdvId: rdv?.id });
-  if (!created) return null;
-  await notifySalesToConfirm(studentId, country, rdv ? `${rdv.prenom} ${rdv.nom}`.trim() : null, false);
-  return created;
+
+  if (manager) await notifyManager(manager.id, studentId, country.name);
+  else await notifySalesToConfirm(studentId, country, proposedName);
+  return interview;
 }
 
 async function accessibleToSales(auth, studentId) {
@@ -94,9 +128,10 @@ async function accessibleToSales(auth, studentId) {
   if (!canAccessStudent(auth, studentId, profile.assigned_sales_id)) throw fail("Vous n'avez pas accès à ce dossier.", 403);
 }
 
-// Entretiens du dossier + RDV possibles pour le pays (spécialistes d'abord), pour la carte de confirmation du conseiller.
+// Entretiens du dossier : le Gestionnaire de dossiers choisi, et les choix possibles pour le pays (spécialistes d'abord).
 async function listForStaff(auth, studentId) {
-  await accessibleToSales(auth, studentId);
+  const profile = await studentRepo.ensureProfile(studentId);
+  if (!(await canViewStudent(auth, studentId, profile.assigned_sales_id))) throw fail("Vous n'avez pas accès à ce dossier.", 403);
   const rows = await interviewRepo.listForStudent(studentId);
   const result = [];
   for (const row of rows) {
@@ -114,12 +149,16 @@ async function assignRdv(auth, id, payload) {
   const interview = await interviewRepo.findById(id);
   if (!interview) throw fail("Entretien introuvable.", 404);
   await accessibleToSales(auth, interview.student_id);
-  if (interview.status === "COMPLETED") throw fail("Les universités ont déjà été choisies : le RDV ne peut plus être changé ici.", 400);
+  if (interview.status === "COMPLETED") throw fail("Les universités ont déjà été choisies pour cet étudiant.", 400);
+  // Le conseiller choisit une seule fois ; seul un administrateur peut ensuite changer.
+  if (interview.confirmed_at && !authRoles(auth).includes("ADMIN")) {
+    throw fail("Le Gestionnaire de dossiers a déjà été choisi pour cet étudiant.", 403);
+  }
   const rdvId = payload.rdvId || interview.rdv_id;
-  if (!rdvId) throw fail("Choisissez un RDV.", 400);
+  if (!rdvId) throw fail("Choisissez un Gestionnaire de dossiers.", 400);
   const rdvUser = await userRepo.findById(rdvId);
   if (!rdvUser || rdvUser.is_active === false || !(await userRoleRepo.getEffectiveRoles(rdvUser)).includes("RDV")) {
-    throw fail("Ce RDV n'est pas disponible.", 400);
+    throw fail("Ce Gestionnaire de dossiers n'est pas disponible.", 400);
   }
   const changed = rdvId !== interview.rdv_id;
   const firstConfirmation = !interview.confirmed_at;
@@ -142,7 +181,7 @@ async function assignRdv(auth, id, payload) {
     await notificationService.notify(interview.rdv_id, {
       type: "INTERVIEW_REASSIGNED",
       title: "Dossier réattribué",
-      body: `${name} (${interview.country_name}) a été confié à un autre RDV.`,
+      body: `${name} (${interview.country_name}) a été confié à un autre Gestionnaire de dossiers.`,
       link: "/rdv"
     }).catch(() => {});
   }
@@ -150,7 +189,7 @@ async function assignRdv(auth, id, payload) {
     await notificationService.notify(interview.student_id, {
       type: "INTERVIEW_ASSIGNED",
       title: "Vos documents sont validés",
-      body: `Votre Responsable Dossier ${rdvUser.prenom} ${rdvUser.nom} va vous contacter pour un entretien afin de choisir ensemble votre université en ${interview.country_name}.`,
+      body: `Votre Gestionnaire de dossiers ${rdvUser.prenom} ${rdvUser.nom} va vous contacter pour un entretien afin de choisir ensemble votre université en ${interview.country_name}.`,
       link: "/espace"
     }).catch(() => {});
   }

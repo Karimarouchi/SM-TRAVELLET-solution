@@ -54,7 +54,7 @@ async function markRead(studentId, mailId) {
   return { id: mailId };
 }
 
-// Pour l'équipe : mails envoyés à un étudiant (conseiller assigné, Responsable Dossier concerné, admin).
+// Pour l'équipe : mails envoyés à un étudiant (conseiller assigné, Gestionnaire de dossiers concerné, admin).
 async function listForStaff(auth, studentId) {
   const profile = await studentRepo.ensureProfile(studentId);
   if (!(await canViewStudent(auth, studentId, profile.assigned_sales_id))) {

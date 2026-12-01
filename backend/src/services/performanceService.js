@@ -449,7 +449,7 @@ async function buildUserDetail(user) {
     detail.handoff = sortDesc(
       students
         .filter((s) => s.sales_id === user.id && s.handed_off_at && s.started_at)
-        .map((s) => event(fullName(s.prenom, s.nom), "Inscription → transmis au Responsable Dossier", s.started_at, s.handed_off_at))
+        .map((s) => event(fullName(s.prenom, s.nom), "Inscription → transmis au Gestionnaire de dossiers", s.started_at, s.handed_off_at))
     );
     detail.visaDocs = sortDesc(
       applications
@@ -481,7 +481,7 @@ async function getUserPerformance(userId, period) {
   if (!/^[0-9a-f-]{36}$/i.test(String(userId))) throw fail("Employé introuvable.", 404);
   const report = await computeReport(period);
   const user = report.staff.find((s) => s.id === userId);
-  if (!user) throw fail("Employé introuvable (ni conseiller ni Responsable Visa).", 404);
+  if (!user) throw fail("Employé introuvable (ni conseiller ni Gestionnaire de dossiers).", 404);
   return { period: report.period, workHours: report.workHours, user, detail: await buildUserDetail(user) };
 }
 

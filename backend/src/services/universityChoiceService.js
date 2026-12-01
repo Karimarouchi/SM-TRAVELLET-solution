@@ -121,7 +121,7 @@ async function notifyAdvisorOfNewChoice({ studentId, profile, university, countr
   const payload = {
     type: "UNIVERSITY_CHOICE_ADDED",
     title: `${who} vise aussi : ${university.name}`,
-    body: `Nouvelle candidature ${target} en ${country.name}${actor === "STUDENT" ? " ajoutée par l'étudiant" : actor === "RDV" ? " choisie lors de l'entretien avec le Responsable Dossier" : ""}.${missingDocs ? " Cette université est hors conventions : définissez ses documents spécifiques." : ""}`,
+    body: `Nouvelle candidature ${target} en ${country.name}${actor === "STUDENT" ? " ajoutée par l'étudiant" : actor === "RDV" ? " choisie lors de l'entretien avec le Gestionnaire de dossiers" : ""}.${missingDocs ? " Cette université est hors conventions : définissez ses documents spécifiques." : ""}`,
     link: `/conseiller/etudiants/${studentId}`
   };
   if (profile.assigned_sales_id) await notificationService.notify(profile.assigned_sales_id, payload);
@@ -134,10 +134,10 @@ async function addChoice(auth, studentId, payload) {
   const actorRole = roles.includes("ADMIN") ? "ADMIN" : roles.includes("RDV") ? "RDV" : roles.includes("SALES") ? "SALES" : "STUDENT";
   if (actorRole === "STUDENT" && auth.sub !== studentId) throw fail("Accès refusé.", 403);
   const profile = actorRole === "RDV" ? await assertRdvAccess(auth, studentId) : await assertStudentAccess(auth, studentId);
-  // Nouveau parcours : seul le Responsable Dossier (lors de l'entretien) ou l'admin choisit les universités.
+  // Nouveau parcours : seul le Gestionnaire de dossiers (lors de l'entretien) ou l'admin choisit les universités.
   // Les étudiants qui avaient déjà des vœux avant ce changement gardent l'ancien fonctionnement.
   if ((actorRole === "STUDENT" || actorRole === "SALES") && !(await choiceRepo.hasLegacyChoice(studentId))) {
-    throw fail("Les universités sont choisies avec le Responsable Dossier lors de l'entretien.", 403);
+    throw fail("Les universités sont choisies avec le Gestionnaire de dossiers lors de l'entretien.", 403);
   }
 
   const country = await countryRepo.findById(payload.countryId);
@@ -187,7 +187,7 @@ async function removeChoice(auth, choiceId) {
   if (!choice) throw fail("Candidature introuvable.", 404);
   const roles = authRoles(auth);
   if (roles.includes("STUDENT") && auth.sub !== choice.student_id) throw fail("Accès refusé.", 403);
-  if (roles.includes("STUDENT") && choice.added_by_role === "RDV") throw fail("Cette université a été choisie avec votre Responsable Dossier : contactez-le pour la modifier.", 403);
+  if (roles.includes("STUDENT") && choice.added_by_role === "RDV") throw fail("Cette université a été choisie avec votre Gestionnaire de dossiers : contactez-le pour la modifier.", 403);
   if (roles.includes("RDV") && !roles.includes("ADMIN")) await assertRdvAccess(auth, choice.student_id);
   else await assertStudentAccess(auth, choice.student_id);
   if (choice.withdrawn_at) throw fail("Cette candidature est déjà retirée.", 400);

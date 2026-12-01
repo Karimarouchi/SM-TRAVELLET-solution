@@ -182,6 +182,10 @@ async function findFileForAccess(storedFilename, userId) {
               SELECT 1 FROM university_applications ua
               WHERE ua.student_id = sd.student_id
                 AND (ua.assigned_rdv_id = $2 OR leave_handler(ua.assigned_rdv_id, ua.student_id, 'RDV') = $2)
+            ) OR EXISTS (
+              SELECT 1 FROM student_interviews si
+              WHERE si.student_id = sd.student_id AND si.confirmed_at IS NOT NULL
+                AND (si.rdv_id = $2 OR leave_handler(si.rdv_id, si.student_id, 'RDV') = $2)
             ) AS rdv_assigned
      FROM (
        SELECT student_id, stored_filename, mime_type, original_filename FROM student_documents

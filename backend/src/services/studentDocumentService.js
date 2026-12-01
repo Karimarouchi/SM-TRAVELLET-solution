@@ -328,11 +328,11 @@ async function reviewDocument(auth, studentId, name, status, reason, universityI
   return findItem(checklist, trimmedName, universityId);
 }
 
-// Le Responsable Dossier peut refuser un document déjà validé par le conseiller, tant que la
+// Le Gestionnaire de dossiers peut refuser un document déjà validé par le conseiller, tant que la
 // candidature n'est pas déposée : le document repasse « refusé » avec son motif, l'étudiant et le
 // conseiller sont prévenus, et le conseiller fait redéposer un autre document.
 async function rejectDocumentAsRdv(auth, studentId, name, reason, universityId = null) {
-  if (!authRoles(auth).includes("RDV")) throw fail("Action réservée au Responsable Dossier.", 403);
+  if (!authRoles(auth).includes("RDV")) throw fail("Action réservée au Gestionnaire de dossiers.", 403);
   const trimmedReason = String(reason || "").trim();
   if (!trimmedReason) throw fail("Indiquez le motif du refus.", 400);
   if (trimmedReason.length > 500) throw fail("Le motif est trop long (500 caractères maximum).", 400);
@@ -354,7 +354,7 @@ async function rejectDocumentAsRdv(auth, studentId, name, reason, universityId =
 
   const [student, rdv] = await Promise.all([userRepo.findById(studentId), userRepo.findById(auth.sub)]);
   const studentName = student ? `${student.prenom} ${student.nom}`.trim() : "L'étudiant";
-  const rdvName = rdv ? `${rdv.prenom} ${rdv.nom}`.trim() : "Le Responsable Dossier";
+  const rdvName = rdv ? `${rdv.prenom} ${rdv.nom}`.trim() : "Le Gestionnaire de dossiers";
   const label = `${trimmedName}${group[0].university_name ? ` (${group[0].university_name})` : ""}`;
 
   for (const app of readyApps) {
@@ -364,7 +364,7 @@ async function rejectDocumentAsRdv(auth, studentId, name, reason, universityId =
       oldStatus: app.status,
       newStatus: app.status,
       changedBy: auth.sub,
-      comment: `Document refusé par le Responsable Dossier : ${label} — ${trimmedReason}`
+      comment: `Document refusé par le Gestionnaire de dossiers : ${label} — ${trimmedReason}`
     });
   }
 
@@ -377,7 +377,7 @@ async function rejectDocumentAsRdv(auth, studentId, name, reason, universityId =
   if (profile.assigned_sales_id) {
     await notificationService.notify(profile.assigned_sales_id, {
       type: "DOCUMENT_REJECTED_BY_RDV",
-      title: `Document refusé par le Responsable Dossier : ${label}`,
+      title: `Document refusé par le Gestionnaire de dossiers : ${label}`,
       body: `${studentName} : ${rdvName} a refusé ce document (${trimmedReason}). Faites redéposer un autre document ; le dossier sera à revalider.`,
       link: `/conseiller/etudiants/${studentId}`
     });
@@ -388,9 +388,9 @@ async function rejectDocumentAsRdv(auth, studentId, name, reason, universityId =
 }
 
 // -------------------------------------------------------------------------
-// Documents VISA — une liste par pays, fixée par le Responsable Dossier.
+// Documents VISA — une liste par pays, fixée par le Gestionnaire de dossiers.
 // Le conseiller ou l'étudiant dépose le PDF. Le conseiller valide.
-// Ensuite seulement, le Responsable Dossier peut refuser un document déjà
+// Ensuite seulement, le Gestionnaire de dossiers peut refuser un document déjà
 // validé, avec un motif. Le dossier reste chez lui.
 // -------------------------------------------------------------------------
 
@@ -429,7 +429,7 @@ async function findActiveVisaApplicationForStudent(studentId) {
 function assertVisaDocAccess(auth, application) {
   const roles = authRoles(auth);
   if (roles.includes("ADMIN")) return;
-  // Le conseiller qui a déposé le dossier et le Responsable Dossier qui le reprend
+  // Le conseiller qui a déposé le dossier et le Gestionnaire de dossiers qui le reprend
   // voient tous les deux les documents visa, y compris après l'acceptation.
   if (handlesApplication(auth, application, "SALES")) return;
   if (handlesApplication(auth, application, "RDV")) return;
@@ -449,14 +449,14 @@ function assertVisaFileStillOpen(application) {
   }
 }
 
-// Une fois le dossier chez le Responsable Dossier, un fichier déjà validé
+// Une fois le dossier chez le Gestionnaire de dossiers, un fichier déjà validé
 // ne se remplace qu'après son refus.
 async function assertReplacementAllowed(application, requirementId) {
   if (!application.visa_status) return;
   const existing = await studentDocRepo.findStudentDocumentsByRequirementIds(application.student_id, [requirementId]);
   const current = existing.find((d) => d.file_url);
   if (current && current.status === "VALIDATED") {
-    throw fail("Ce document est déjà validé. Le Responsable Dossier peut le refuser s'il ne convient pas.", 409);
+    throw fail("Ce document est déjà validé. Le Gestionnaire de dossiers peut le refuser s'il ne convient pas.", 409);
   }
 }
 
@@ -468,7 +468,7 @@ function visaAppointmentAt(application) {
 
 function assertVisaAppointment(application) {
   if (!visaAppointmentAt(application)) {
-    throw fail("Les documents visa se déposent une fois le rendez-vous fixé par le Responsable Dossier.", 409);
+    throw fail("Les documents visa se déposent une fois le rendez-vous fixé par le Gestionnaire de dossiers.", 409);
   }
 }
 
@@ -549,7 +549,7 @@ async function uploadVisaDocument(studentUserId, requirementId, fileBase64, orig
 }
 
 // Le conseiller dépose un document visa à la place de l'étudiant : validé directement.
-// Le Responsable Dossier ne dépose pas de fichier.
+// Le Gestionnaire de dossiers ne dépose pas de fichier.
 async function uploadVisaDocumentForStudent(auth, applicationId, requirementId, fileBase64, originalFilename) {
   const application = await appRepo.findById(applicationId);
   if (!application) throw fail("Candidature introuvable.", 404);
@@ -632,8 +632,8 @@ async function getVisaChecklistForApplication(auth, applicationId) {
 }
 
 // Le conseiller valide (ou refuse) un fichier déposé par l'étudiant, y compris
-// quand le dossier est déjà chez le Responsable Dossier.
-// Le Responsable Dossier, une fois le dossier chez lui, refuse seulement un
+// quand le dossier est déjà chez le Gestionnaire de dossiers.
+// Le Gestionnaire de dossiers, une fois le dossier chez lui, refuse seulement un
 // document déjà validé, avec un motif. L'étudiant n'est pas notifié : le
 // conseiller le contacte et redépose le fichier.
 async function reviewVisaDocument(auth, applicationId, requirementId, status, reason) {
@@ -667,12 +667,12 @@ async function reviewVisaDocument(auth, applicationId, requirementId, status, re
 
   if (status === "REJECTED" && current.status === "VALIDATED") {
     if (!officerReject) {
-      throw fail("Seul le Responsable Dossier peut refuser un document visa déjà validé, pendant la préparation du visa.", 403);
+      throw fail("Seul le Gestionnaire de dossiers peut refuser un document visa déjà validé, pendant la préparation du visa.", 403);
     }
   } else if (!(isSales || isAdmin)) {
     throw fail("La validation des documents visa est réservée au conseiller.", 403);
   } else if (status === "REJECTED" && application.visa_status && current.status !== "SUBMITTED") {
-    throw fail("Une fois le dossier chez le Responsable Dossier, seul lui peut refuser un document déjà validé.", 403);
+    throw fail("Une fois le dossier chez le Gestionnaire de dossiers, seul lui peut refuser un document déjà validé.", 403);
   } else if (status === "VALIDATED" && !["SUBMITTED", "REJECTED", "VALIDATED"].includes(current.status)) {
     throw fail("Ce document n'est pas en attente de validation.", 409);
   }
@@ -692,13 +692,13 @@ async function reviewVisaDocument(auth, applicationId, requirementId, status, re
       oldStatus: application.status,
       newStatus: application.status,
       changedBy: auth.sub,
-      comment: `Document visa refusé par le Responsable Dossier : ${requirement.name} — ${trimmedReason}`
+      comment: `Document visa refusé par le Gestionnaire de dossiers : ${requirement.name} — ${trimmedReason}`
     });
     if (application.sales_id) {
       await notificationService.notify(application.sales_id, {
         type: "VISA_DOCUMENT_REJECTED_BY_RDV",
         title: `Document visa refusé : ${requirement.name}`,
-        body: `${await studentName(application.student_id)} : le Responsable Dossier a refusé ce document (${trimmedReason}). Contactez l'étudiant et déposez le nouveau fichier. Le dossier reste chez le Responsable Dossier.`,
+        body: `${await studentName(application.student_id)} : le Gestionnaire de dossiers a refusé ce document (${trimmedReason}). Contactez l'étudiant et déposez le nouveau fichier. Le dossier reste chez le Gestionnaire de dossiers.`,
         link: `/conseiller/etudiants/${application.student_id}`
       });
     }
