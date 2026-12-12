@@ -7,7 +7,7 @@ async function listStudents(salesId) {
   const result = await query(
     `SELECT u.id, u.prenom, u.nom, u.email, u.created_at, u.avatar_url, u.is_active,
             sp.onboarding_completed, sp.onboarding_completed_at, sp.dossier_stage, sp.phone, sp.city,
-            sp.preferred_countries, sp.target_field, sp.has_passport, sp.passport_expires_on,
+            sp.preferred_countries, sp.target_field, sp.has_passport, sp.passport_expires_on, sp.target_intake,
             -- Étudiant d'un conseiller en congé, confié à $1 en remplacement.
             CASE WHEN sp.assigned_sales_id IS DISTINCT FROM $1 THEN TRIM(so.prenom || ' ' || so.nom) END AS cover_owner_name
      FROM student_profiles sp
@@ -40,8 +40,9 @@ async function documentCounts(salesId) {
 // Candidatures non clôturées, la plus récente d'abord.
 async function activeApplications(salesId) {
   const result = await query(
-    `SELECT ua.id, ua.student_id, ua.status, ua.visa_status, ua.updated_at, ua.interview_date, ua.translation_done_at,
-            ua.field_of_study, c.name AS country_name, cu.name AS university_name
+    `SELECT ua.id, ua.student_id, ua.country_id, ua.status, ua.visa_status, ua.updated_at, ua.interview_date, ua.translation_done_at,
+            ua.field_of_study, ua.visa_docs_validated_at, ua.payment_contacted_at, ua.payment_followup_on,
+            c.name AS country_name, cu.name AS university_name
      FROM university_applications ua
      JOIN student_profiles sp ON sp.user_id = ua.student_id
      JOIN countries c ON c.id = ua.country_id

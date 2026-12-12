@@ -53,6 +53,8 @@ function contactLabel(c) {
 // Découpe chaque conversation en « tours » : du premier message de l'étudiant
 // resté sans réponse jusqu'à la première réponse. Plusieurs messages d'affilée
 // de l'étudiant = un seul tour (sinon ils fausseraient la moyenne).
+const { isCourtesyOnly } = require("./whatsappCourtesy");
+
 function buildTurns(messages) {
   const turns = [];
   let open = null;
@@ -66,6 +68,8 @@ function buildTurns(messages) {
       firstTurnDone = false;
     }
     if (m.direction === "in") {
+      // « Merci », « ok », 👍 : pas une question, donc pas d'attente (une vraie phrase, elle, en ouvre une).
+      if (!open && isCourtesyOnly(m.type, m.body)) continue;
       if (!open) open = { contactId: m.contact_id, startedAt: m.created_at, repliedAt: null, repliedBy: null, first: !firstTurnDone };
     } else if (open) {
       open.repliedAt = m.created_at;
@@ -86,15 +90,24 @@ function buildTurns(messages) {
 function whatsappFunnel(conversations) {
   const answered = conversations.filter((c) => c.answered);
   const converted = answered.filter((c) => c.code_sent || c.student_id);
+  // Conversations terminées, par motif. « Hors cible » (spam, mauvais numéro…) n'a jamais pu aboutir :
+  // elle sort du calcul du taux ; les autres motifs (pas intéressé, trop cher, sans suite…) restent comptés.
+  const closedByReason = {};
+  for (const c of conversations) if (c.closed_at && c.closed_reason) closedByReason[c.closed_reason] = (closedByReason[c.closed_reason] || 0) + 1;
+  const offTarget = answered.filter((c) => c.closed_reason === "OFF_TARGET" && c.closed_at && !(c.code_sent || c.student_id)).length;
+  const base = answered.length - offTarget;
+  const notConverted = answered.filter((c) => !(c.code_sent || c.student_id) && !c.closed_at).length;
   return {
     conversations: conversations.length,
     answered: answered.length,
-    unanswered: conversations.length - answered.length,
+    unanswered: conversations.filter((c) => !c.answered && !c.closed_at).length,
     codeSent: answered.filter((c) => c.code_sent).length,
     registered: answered.filter((c) => c.student_id).length,
     converted: converted.length,
-    notConverted: answered.length - converted.length,
-    conversionRate: rate(converted.length, answered.length)
+    notConverted,
+    closed: conversations.filter((c) => c.closed_at).length,
+    closedByReason,
+    conversionRate: rate(converted.length, base)
   };
 }
 
@@ -156,6 +169,8 @@ async function computeReportUncached(period) {
     if (conversation?.blocked_at) continue;
     if (!turn.repliedAt) {
       if (conversation?.muted_at) continue;
+      // Conversation terminée : plus rien à répondre (elle se rouvre seule si le client pose une vraie question).
+      if (conversation?.closed_at) continue;
       // En attente de réponse maintenant (quelle que soit la période).
       // Un message reçu un férié payé n'est pas une attente tant que l'agence n'a pas rouvert.
       const waiting = minutes(turn.startedAt, now);
@@ -342,10 +357,10 @@ async function computeReportUncached(period) {
         codes: codesBySales.get(u.id) || { created: 0, used: 0, sentOnWhatsapp: 0 },
         lists: {
           notConverted: mine
-            .filter((c) => c.answered && !c.code_sent && !c.student_id)
+            .filter((c) => c.answered && !c.code_sent && !c.student_id && !c.closed_at)
             .map((c) => ({ contactId: c.id, name: contactLabel(c), phone: c.phone, lastMessageAt: c.last_message_at })),
           unanswered: mine
-            .filter((c) => !c.answered)
+            .filter((c) => !c.answered && !c.closed_at)
             .map((c) => ({ contactId: c.id, name: contactLabel(c), phone: c.phone, lastMessageAt: c.last_message_at })),
           pending: byWaiting(pendingByOwner.get(u.id)),
           halfway: byWaiting(halfwaySales.get(u.id))

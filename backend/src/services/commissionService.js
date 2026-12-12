@@ -50,6 +50,7 @@ function earningDto(row) {
     stage: row.stage,
     amountDinar: Number(row.amount_dinar),
     earnedAt: row.earned_at,
+    cycle: require("./commissionCycle").cycleKey(row.earned_at),
     paidAt: row.paid_at || null,
     payoutNumber: row.payout_number || null
   };
@@ -134,7 +135,7 @@ async function awardCommission({ userId, studentId, countryId, role, stage, appl
         type: "COMMISSION_EARNED",
         title: `Commission gagnée : ${Number(rule.amount_dinar)} DT`,
         body: `${STAGE_LABELS[stage] || stage}${student ? ` — ${student.prenom} ${student.nom}` : ""}.`,
-        link: role === "RDV" ? (stage.startsWith("VISA") ? "/rdv/visas" : "/rdv") : "/conseiller"
+        link: notificationService.focusLink(role === "RDV" ? `/rdv/etudiants/${studentId}` : `/conseiller/etudiants/${studentId}`, stage.startsWith("VISA") ? "section:visa-documents" : "section:candidatures")
       });
     }
   } catch (err) {

@@ -1,4 +1,6 @@
 import { HashRouter, Navigate, Route, Routes } from "react-router-dom";
+import IdleLogout from "@/components/IdleLogout";
+import MyCommissionsPage from "@/pages/MyCommissionsPage";
 import { LanguageProvider } from "@/lib/i18n";
 import { AuthSwitch } from "@/components/ui/auth-switch";
 import AppLayout from "@/pages/AppLayout";
@@ -33,6 +35,7 @@ import SalesEspacePage from "@/pages/SalesEspacePage";
 import SalesCodesPage from "@/pages/SalesCodesPage";
 import StudentDetailPage from "@/pages/StudentDetailPage";
 import RdvDossiersPage, { RdvVisasPage } from "@/pages/RdvDossiersPage";
+import WhatsAppClosuresPage from "@/pages/WhatsAppClosuresPage";
 import WhatsAppPage from "@/pages/WhatsAppPage";
 import MailPage from "@/pages/MailPage";
 import StudentMailsPage from "@/pages/StudentMailsPage";
@@ -43,6 +46,7 @@ export default function App() {
   return (
     <LanguageProvider>
     <HashRouter>
+      <IdleLogout />
       <DialogHost />
       <Routes>
         <Route path="/" element={<Navigate to="/login" replace />} />
@@ -77,6 +81,8 @@ export default function App() {
           <Route path="/rh" element={<MyRhPage />} />
           <Route path="/compte" element={<AccountPage />} />
           <Route path="/conseiller" element={<SalesEspacePage />} />
+          <Route path="/conseiller/commissions" element={<MyCommissionsPage />} />
+          <Route path="/rdv/commissions" element={<MyCommissionsPage />} />
           <Route path="/conseiller/codes" element={<SalesCodesPage />} />
           <Route path="/conseiller/etudiants/:id" element={<StudentDetailPage />} />
           <Route path="/rdv" element={<RdvDossiersPage />} />
@@ -84,6 +90,7 @@ export default function App() {
           <Route path="/rdv/visas" element={<RdvVisasPage />} />
           {/* /whatsapp seul (anciens liens, notifications) ouvre la messagerie des non inscrits. */}
           <Route path="/whatsapp" element={<Navigate to="/whatsapp/prospects" replace />} />
+          <Route path="/whatsapp/terminees" element={<WhatsAppClosuresPage />} />
           <Route path="/whatsapp/:segment" element={<WhatsAppPage />} />
           <Route path="/mail" element={<MailPage />} />
           <Route path="/mes-mails" element={<StudentMailsPage />} />

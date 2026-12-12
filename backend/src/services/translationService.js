@@ -73,7 +73,7 @@ async function request(auth, studentId, name, universityId) {
     type: "TRANSLATION_REQUESTED",
     title: `Traduction demandée : ${item.name}`,
     body: "Votre conseiller demande aussi la version traduite de ce document. Déposez-la dans votre espace Documents.",
-    link: "/documents"
+    link: notificationService.focusLink("/documents", `doc:${item.universityId || "pays"}:${item.name}`)
   });
   return view(created);
 }
@@ -101,7 +101,7 @@ async function uploadByStudent(studentId, translationId, fileBase64, originalFil
       type: "TRANSLATION_UPLOADED",
       title: "Traduction déposée à vérifier",
       body: `${await studentLabel(studentId)} a déposé la traduction de « ${row.doc_name} ».`,
-      link: `/conseiller/etudiants/${studentId}`
+      link: notificationService.focusLink(`/conseiller/etudiants/${studentId}`, `doc:${row.university_id || "pays"}:${row.doc_name}`)
     });
   }
   return view(updated);
@@ -119,7 +119,7 @@ async function uploadByStaff(auth, translationId, fileBase64, originalFilename) 
     type: "TRANSLATION_VALIDATED",
     title: `Traduction ajoutée et validée : ${row.doc_name}`,
     body: "Votre conseiller a ajouté la traduction de ce document à votre dossier.",
-    link: "/documents"
+    link: notificationService.focusLink("/documents", `doc:${row.university_id || "pays"}:${row.doc_name}`)
   });
   return view(updated);
 }
@@ -136,8 +136,8 @@ async function review(auth, translationId, status, reason) {
   if (!row.file_url) throw fail("Aucun fichier n'a encore été déposé pour cette traduction.", 400);
   const updated = await translationRepo.review(translationId, { status, reviewedBy: auth.sub, reason: status === "REJECTED" ? trimmed : null });
   await notificationService.notify(row.student_id, status === "REJECTED"
-    ? { type: "TRANSLATION_REJECTED", title: `Traduction refusée : ${row.doc_name}`, body: `${trimmed}. Merci de la redéposer dans votre espace Documents.`, link: "/documents" }
-    : { type: "TRANSLATION_VALIDATED", title: `Traduction validée : ${row.doc_name}`, body: "Votre traduction a été vérifiée et acceptée.", link: "/documents" });
+    ? { type: "TRANSLATION_REJECTED", title: `Traduction refusée : ${row.doc_name}`, body: `${trimmed}. Merci de la redéposer dans votre espace Documents.`, link: notificationService.focusLink("/documents", `doc:${row.university_id || "pays"}:${row.doc_name}`) }
+    : { type: "TRANSLATION_VALIDATED", title: `Traduction validée : ${row.doc_name}`, body: "Votre traduction a été vérifiée et acceptée.", link: notificationService.focusLink("/documents", `doc:${row.university_id || "pays"}:${row.doc_name}`) });
   return view(updated);
 }
 

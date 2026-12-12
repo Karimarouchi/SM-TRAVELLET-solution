@@ -4,7 +4,6 @@ import { normalizePassportNumber, validatePassportExpiry, validatePassportNumber
 export const COUNTRIES = ["Tunisie", "Algérie", "Maroc", "France", "Allemagne", "Espagne", "Italie", "Hongrie", "Lituanie", "Canada", "Belgique", "Suisse"];
 export const LEVELS = ["Baccalauréat", "Licence", "Master", "Doctorat", "Autre"];
 export const TARGET_LEVELS = ["Licence", "Master", "Doctorat", "Prépa / Foundation", "Autre"];
-export const INTAKES = ["Septembre 2026", "Février 2027", "Septembre 2027", "Février 2028"];
 export const FUNDING = ["Personnel", "Parents", "Bourse", "Prêt étudiant", "Mixte"];
 export const LANG_LEVELS = ["A1", "A2", "B1", "B2", "C1", "C2"];
 
@@ -305,7 +304,7 @@ export function validateField(key: ProfileField, form: ProfileForm): string {
       if (!TEXT_LIKE.test(text)) return "La formation contient des caractères non autorisés.";
       return "";
     case "targetIntake":
-      return text ? "" : "Choisissez la rentrée souhaitée.";
+      return ""; // fixée par le conseiller / l'admin
     case "targetUniversity":
       if (!text) return "";
       if (!TEXT_LIKE.test(text)) return "L’université contient des caractères non autorisés.";
@@ -360,7 +359,7 @@ export function validateField(key: ProfileField, form: ProfileForm): string {
 export const SECTION_FIELDS: Record<string, ProfileField[]> = {
   identity: ["phone", "nationality", "residenceCountry", "city"],
   school: ["currentStudyLevel", "lastDiploma", "studyField", "currentInstitution", "diplomaYear"],
-  project: ["preferredCountries", "preferredCity", "targetLevel", "targetField", "targetIntake", "targetUniversity"],
+  project: ["preferredCountries", "preferredCity", "targetLevel", "targetField", "targetUniversity"],
   budget: [
     "annualBudget",
     "fundingMode",

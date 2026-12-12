@@ -9,8 +9,33 @@ const pool = new Pool({
   max: 10
 });
 
+// Erreur PostgreSQL → message neutre pour le navigateur (jamais de nom de table, de colonne ni de
+// contrainte). Le code SQLSTATE (error.code) est conservé pour les services qui le testent (23505, 23503…),
+// et le message d'origine reste dans error.dbMessage et dans la pile (error.stack) pour les journaux.
+function sanitizeDbError(error) {
+  if (!error || typeof error.code !== "string" || !/^[0-9A-Z]{5}$/.test(error.code) || error.dbMessage) return error;
+  error.dbMessage = error.message;
+  const family = error.code.slice(0, 2);
+  if (family === "22") {
+    // Identifiant mal formé, date ou nombre invalide, texte trop long…
+    error.status = 400;
+    error.message = "Valeur invalide dans la requête.";
+  } else if (family === "23") {
+    error.status = 409;
+    error.message = "Cette opération entre en conflit avec des données existantes.";
+  } else {
+    error.status = 500;
+    error.message = "Erreur serveur.";
+  }
+  return error;
+}
+
 async function query(text, params) {
-  return pool.query(text, params);
+  try {
+    return await pool.query(text, params);
+  } catch (error) {
+    throw sanitizeDbError(error);
+  }
 }
 
 // Exécute fn(client) dans une transaction : tout est validé, ou rien.
@@ -23,7 +48,7 @@ async function transaction(fn) {
     return result;
   } catch (error) {
     await client.query("ROLLBACK").catch(() => undefined);
-    throw error;
+    throw sanitizeDbError(error);
   } finally {
     client.release();
   }
@@ -41,7 +66,9 @@ async function ensureDatabase() {
   try {
     const existing = await admin.query("SELECT 1 FROM pg_database WHERE datname = $1", [dbName]);
     if (!existing.rowCount) {
-      await admin.query(`CREATE DATABASE ${dbName}`);
+      // Nom issu de DATABASE_URL : on refuse tout caractère qui sortirait d'un identifiant SQL.
+      if (!/^[A-Za-z0-9_]+$/.test(dbName)) throw new Error("Nom de base de données invalide dans DATABASE_URL.");
+      await admin.query(`CREATE DATABASE "${dbName}"`);
     }
   } finally {
     await admin.end();
@@ -63,4 +90,4 @@ async function ensureUsersTable() {
   `);
 }
 
-module.exports = { pool, query, transaction, ensureDatabase, ensureUsersTable };
+module.exports = { pool, query, transaction, ensureDatabase, ensureUsersTable, sanitizeDbError };

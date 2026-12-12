@@ -1,3 +1,4 @@
+import { CLOSURE_REASONS } from "@/lib/whatsapp";
 import type { PerfDuration, PerformancePeriod, PerfWorkHours, WhatsAppFunnel } from "@/lib/auth";
 import { useAmountBlur } from "@/components/ui/hidden-amounts";
 import { cn } from "@/lib/utils";
@@ -137,6 +138,18 @@ export function WhatsAppFunnelBars({ funnel }: { funnel: WhatsAppFunnel }) {
         <StatusChip count={funnel.unanswered} label="sans réponse" />
         <StatusChip count={funnel.notConverted} label={funnel.notConverted > 1 ? "répondues mais non abouties" : "répondue mais non aboutie"} />
       </div>
+      {!!funnel.closed && (
+        <div className="rounded-xl bg-slate-50 p-3">
+          <p className="text-[11px] font-bold text-slate-600">{funnel.closed} conversation{funnel.closed > 1 ? "s" : ""} terminée{funnel.closed > 1 ? "s" : ""} (hors « sans réponse » et « non abouties »)</p>
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {CLOSURE_REASONS.filter((reason) => funnel.closedByReason?.[reason.id]).map((reason) => (
+              <span key={reason.id} title={reason.hint} className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${reason.tone}`}>
+                {reason.icon} {reason.label} · {funnel.closedByReason?.[reason.id]}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import { GOVERNORATES } from "@/lib/governorates";
 import { EMPTY_EXTRA_TESTS, EXTRA_LANGUAGES, OPTIONAL_LANG_LEVELS, TEST_LANG_CHOICES, extraTestsError, isExtraTestLang, type ExtraTest, type ExtraTestLang, type TestLang } from "@/lib/student-profile-form";
 import ExtraTestFields from "@/components/ExtraTestFields";
 import { FancySelect } from "@/components/ui/fancy-select";
@@ -13,7 +14,6 @@ import { normalizePassportNumber, validatePassportExpiry, validatePassportNumber
 
 const COUNTRIES = ["Tunisie", "Algérie", "Maroc", "France", "Allemagne", "Espagne", "Italie", "Hongrie", "Lituanie", "Canada", "Belgique", "Suisse"];
 const LEVELS = ["Baccalauréat", "Licence", "Master", "Doctorat", "Autre"];
-const INTAKES = ["Septembre 2026", "Février 2027", "Septembre 2027", "Février 2028"];
 const FUNDING = ["Personnel", "Parents", "Bourse", "Prêt étudiant", "Mixte"];
 const LANG_LEVELS = ["A1", "A2", "B1", "B2", "C1", "C2"];
 const FRENCH_TESTS = [
@@ -60,6 +60,8 @@ const TEXT_LIKE = /^[\p{L}0-9][\p{L}0-9 .,'/()+-]{1,79}$/u;
 const MAX_YEAR = new Date().getFullYear() + 1;
 
 type FormState = {
+  gender: "" | "MALE" | "FEMALE";
+  governorate: string;
   phone: string;
   nationality: string;
   residenceCountry: string;
@@ -100,6 +102,8 @@ type FieldKey = keyof FormState;
 type FieldErrors = Partial<Record<FieldKey, string>>;
 
 const EMPTY: FormState = {
+  gender: "",
+  governorate: "",
   phone: "",
   nationality: "Tunisie",
   residenceCountry: "Tunisie",
@@ -141,6 +145,10 @@ function validateField(key: FieldKey, form: FormState): string {
   const text = typeof value === "string" ? value.trim() : "";
 
   switch (key) {
+    case "gender":
+      return text ? "" : "Choisissez Homme ou Femme.";
+    case "governorate":
+      return form.residenceCountry.trim().toLowerCase() !== "tunisie" || text ? "" : "Choisissez votre gouvernorat.";
     case "nationality":
       return text ? "" : "La nationalité est obligatoire.";
     case "residenceCountry":
@@ -184,7 +192,7 @@ function validateField(key: FieldKey, form: FormState): string {
     case "targetField":
       return "";
     case "targetIntake":
-      return text ? "" : "Choisissez la rentrée souhaitée.";
+      return ""; // fixée par le conseiller / l'admin
     case "targetUniversity":
       if (!text) return "";
       if (text.length < 2) return "L’université doit contenir au moins 2 caractères.";
@@ -244,9 +252,9 @@ function validateField(key: FieldKey, form: FormState): string {
 }
 
 const STEP_FIELDS: FieldKey[][] = [
-  ["nationality", "residenceCountry", "city"],
+  ["gender", "nationality", "residenceCountry", "governorate", "city"],
   ["currentStudyLevel", "lastDiploma", "studyField", "currentInstitution", "diplomaYear"],
-  ["preferredCountries", "preferredCity", "targetLevel", "targetIntake"],
+  ["preferredCountries", "preferredCity", "targetLevel"],
   ["annualBudget", "fundingMode", "languageLevelFrench", "languageLevelEnglish", "languageLevelGerman", "languageLevelItalian", "languageLevelSpanish", "hasLanguageTest", "languageTestLangs", "languageTestFrench", "languageTestEnglish", "languageTestFrenchOther", "languageTestEnglishOther", "languageTestsExtra", "hasPassport", "passportNumber", "passportExpiresOn", "visaAlreadyRequested", "availableDocuments"]
 ];
 
@@ -588,12 +596,27 @@ export default function OnboardingPage() {
             >
               {step === 0 && (
                 <div className="grid gap-3 sm:grid-cols-2">
+                  <Field label="Genre" required error={errors.gender}>
+                    <div className="flex gap-2">
+                      {([["MALE", "Homme"], ["FEMALE", "Femme"]] as const).map(([value, label]) => (
+                        <button key={value} type="button" onClick={() => set("gender", value)} aria-pressed={form.gender === value}
+                          className={cn("flex-1 rounded-xl border px-4 py-2.5 text-sm font-semibold transition", form.gender === value ? "border-brand bg-brand/10 text-brand" : errors.gender ? "border-red-300 text-dark" : "border-line bg-white text-dark hover:border-brand/40")}>
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  </Field>
                   <Field label="Nationalité" required error={errors.nationality}>
                     <FancySelect invalid={Boolean(errors.nationality)} value={form.nationality} onChange={(value) => set("nationality", value)} options={COUNTRIES} />
                   </Field>
                   <Field label="Pays de résidence" required error={errors.residenceCountry}>
                     <FancySelect invalid={Boolean(errors.residenceCountry)} value={form.residenceCountry} onChange={(value) => set("residenceCountry", value)} options={COUNTRIES} />
                   </Field>
+                  {form.residenceCountry.trim().toLowerCase() === "tunisie" && (
+                    <Field label="Gouvernorat" required error={errors.governorate}>
+                      <FancySelect invalid={Boolean(errors.governorate)} value={form.governorate} onChange={(value) => set("governorate", value)} options={GOVERNORATES} />
+                    </Field>
+                  )}
                   <Field label="Ville" required error={errors.city}>
                     <input
                       className={fieldInputClass(Boolean(errors.city))}
@@ -672,9 +695,6 @@ export default function OnboardingPage() {
                           placeholder="Choisir un niveau"
                         />
                       )}
-                    </Field>
-                    <Field label="Rentrée souhaitée" required error={errors.targetIntake}>
-                      <FancySelect invalid={Boolean(errors.targetIntake)} value={form.targetIntake} onChange={(value) => set("targetIntake", value)} options={INTAKES} placeholder="Choisir une rentrée" />
                     </Field>
                   </div>
                   {countryName && (

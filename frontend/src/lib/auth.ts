@@ -27,6 +27,9 @@ export type AuthUser = {
   mustChangePassword?: boolean;
   // Présent quand l'admin a ouvert ce compte via « Se connecter en tant que ».
   impersonatedBy?: string;
+  /** Compte Manager : rôle ADMIN restreint aux pages cochées par l'admin. */
+  isManager?: boolean;
+  managerPages?: string[];
 };
 
 export type AuthSession = {
@@ -36,6 +39,8 @@ export type AuthSession = {
 };
 
 export type StudentProfile = {
+  gender?: "MALE" | "FEMALE" | "";
+  governorate?: string;
   phone: string;
   nationality: string;
   residenceCountry: string;
@@ -221,8 +226,14 @@ export type AdminDashboard = {
     // Page où régler l'alerte et libellé du bouton d'action.
     link?: string;
     actionLabel?: string;
+    // Alerte « prioritaire » : peut être reportée ou terminée.
+    actionKey?: string;
+    signature?: number;
+    countdown?: number | null;
   }>;
   destinations: Array<{ name: string; count: number; percent: number }>;
+  regionStats: { regions: Array<{ name: string; count: number; percent: number }>; withRegion: number; total: number };
+  genderStats: { genders: Array<{ name: string; count: number; percent: number }>; withGender: number; total: number };
   salesPerformance: Array<{
     id: string;
     prenom: string;
@@ -253,12 +264,15 @@ export async function fetchAssignmentBoard() {
 
 export type PipelineStageKey =
   | "onboarding"
+  | "orientation"
   | "in_translation"
+  | "registration_blocked"
   | "ready_to_apply"
   | "applied"
   | "waiting_response"
   | "interview"
   | "accepted"
+  | "visa_payment_blocked"
   | "visa_preparation"
   | "visa_submitted"
   | "completed"
@@ -277,6 +291,10 @@ export type StudentApplicationSummary = {
   status: string;
   visaStatus: string | null;
   rdvName: string | null;
+  rdvId?: string | null;
+  countryId?: string;
+  universityId?: string;
+  conventionnee?: boolean;
   updatedAt: string | null;
 };
 
@@ -286,6 +304,27 @@ export type StudentBlockers = { reasons: BlockerReason[]; documents: { required:
 
 export async function fetchApplicationBlockers(studentId: string) {
   return request<StudentBlockers>(`/api/students/${studentId}/application-blockers`);
+}
+
+/** Ce dont la pipeline a besoin pour afficher un étudiant (admin, conseiller et Gestionnaire de dossiers). */
+export type PipelineStudent = {
+  id: string;
+  prenom: string;
+  nom: string;
+  email: string;
+  avatarUrl: string;
+  isActive: boolean;
+  assignedSalesName: string | null;
+  stage: PipelineStageKey;
+  applications: StudentApplicationSummary[];
+};
+
+export type RdvPipelineStudent = PipelineStudent & {
+  interview: { id: string; status: "PENDING" | "SCHEDULED" | "COMPLETED"; countryName: string; scheduledAt: string | null } | null;
+};
+
+export async function fetchRdvPipeline(rdvUserId?: string) {
+  return request<{ students: RdvPipelineStudent[] }>(rdvUserId ? `/api/admin/rdv/${rdvUserId}/pipeline` : "/api/rdv/me/pipeline");
 }
 
 export type StudentOverview = {
@@ -312,13 +351,18 @@ export type StudentOverview = {
   passportMonthsLeft: number | null;
   isActive: boolean;
   dossierStage: string;
+  governorate?: string;
+  gender?: string;
+  birthDate?: string;
+  paymentStatus?: "none" | "tranche1" | "full";
+  targetIntake?: string;
   stage: PipelineStageKey;
   applications: StudentApplicationSummary[];
   blockers?: StudentBlockers | null;
 };
 
 export async function fetchStudentsOverview() {
-  return request<{ stages: PipelineStage[]; students: StudentOverview[] }>("/api/admin/students-overview");
+  return request<{ stages: PipelineStage[]; intakes?: string[]; students: StudentOverview[] }>("/api/admin/students-overview");
 }
 
 export async function setStudentActive(studentId: string, isActive: boolean) {
@@ -410,6 +454,7 @@ export type ArchivedEntry = {
   visaStatus: string | null;
   dossierStage: string | null;
   appliedAt: string | null;
+  studyDate?: string | null;
   decisionAt: string | null;
   postponedKind?: "APPLICATION" | "VISA" | null;
   postponedAt?: string | null;
@@ -473,8 +518,18 @@ export async function fetchAdminInsights(): Promise<AdminInsights> {
 export type UniversitySuccess = {
   year: number | null;
   years: number[];
-  universities: Array<{ id: string; name: string; countryName: string; total: number }>;
+  universities: Array<{ id: string; name: string; countryId: string; countryName: string; conventionnee: boolean; gender: "MALE" | "FEMALE" | ""; total: number }>;
 };
+
+export type UniversityStudent = { id: string; name: string; gender: "MALE" | "FEMALE" | ""; fieldOfStudy: string; countryName: string; visaDecisionAt: string | null };
+export async function fetchUniversityStudents(universityId: string, year?: number | null): Promise<UniversityStudent[]> {
+  return request<UniversityStudent[]>(`/api/admin/insights/universities/${universityId}/students${year ? `?year=${year}` : ""}`);
+}
+
+export type IndicatorListItem = { key: string; studentId: string; name: string; line: string; detail?: string; badge?: string; badgeTone?: "success" | "danger" | "warning" | "neutral" };
+export async function fetchIndicatorList(kind: string): Promise<{ title: string; items: IndicatorListItem[] }> {
+  return request<{ title: string; items: IndicatorListItem[] }>(`/api/admin/insights/lists/${kind}`);
+}
 
 export async function fetchUniversitySuccess(year?: number | null): Promise<UniversitySuccess> {
   return request<UniversitySuccess>(`/api/admin/insights/universities${year ? `?year=${year}` : ""}`);
@@ -557,6 +612,9 @@ export type WhatsAppFunnel = {
   registered: number;
   converted: number;
   notConverted: number;
+  /** Conversations terminées (motif choisi ou « sans suite » automatique), et leur détail par motif. */
+  closed?: number;
+  closedByReason?: Record<string, number>;
   conversionRate: number | null;
 };
 
@@ -795,6 +853,11 @@ export async function request<T>(pathname: string, options?: RequestInit): Promi
   const response = await fetch(`${API_URL}${pathname}`, { ...options, headers });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
+    // Compte bloqué pendant la session : on referme tout de suite.
+    if (response.status === 401 && data.code === "ACCOUNT_BLOCKED") {
+      clearSession();
+      window.location.hash = "#/login";
+    }
     throw new Error(data.error || "Une erreur est survenue.");
   }
   return data as T;
@@ -1087,6 +1150,8 @@ export type CommissionEarning = {
   stage: CommissionStage;
   amountDinar: number;
   earnedAt: string;
+  /** Mois de paie ("2026-12") : cycle du 26 à 00:00 au 25 à 23:59, payé le 26. */
+  cycle?: string;
   /** Date du versement (null = commission encore à verser). */
   paidAt?: string | null;
   payoutNumber?: string | null;
@@ -1101,7 +1166,9 @@ export type PayoutLine = {
   stage: CommissionStage;
   amountDinar: number;
   earnedAt: string;
+  cycle?: string;
 };
+export type OpenCycle = { cycle: string; closesOn: string; total: number; count: number };
 export type DueEmployee = {
   userId: string;
   name: string;
@@ -1125,10 +1192,11 @@ export type CommissionPayout = {
   paidByName: string | null;
   lines: PayoutLine[];
 };
-export type UserCommissions = { due: PayoutLine[]; dueTotal: number; paidTotal: number; payouts: CommissionPayout[] };
+export type UserCommissionMonth = { cycle: string; closed: boolean; closesOn: string; total: number; count: number; paidTotal: number; unpaidTotal: number; lines: Array<PayoutLine & { paid: boolean }> };
+export type UserCommissions = { due: PayoutLine[]; dueTotal: number; openTotal: number; months: UserCommissionMonth[]; paidTotal: number; payouts: CommissionPayout[] };
 
 export async function fetchCommissionsDue() {
-  return request<{ employees: DueEmployee[]; totals: DueSummary }>("/api/admin/commission-payouts/due");
+  return request<{ employees: DueEmployee[]; totals: DueSummary; openCycles?: OpenCycle[] }>("/api/admin/commission-payouts/due");
 }
 export async function fetchCommissionPayouts(filters: { year?: number; month?: number; userId?: string } = {}) {
   const params = new URLSearchParams();
@@ -1401,7 +1469,7 @@ export type VisaDocumentChecklistItem = {
 };
 
 export type MyVisaChecklist = {
-  application: { id: string; countryName: string; visaStatus: string; uploadsOpen?: boolean; appointmentAt?: string | null } | null;
+  application: { id: string; countryName: string; visaStatus: string; uploadsOpen?: boolean; paymentBlocked?: boolean; appointmentAt?: string | null } | null;
   checklist: VisaDocumentChecklistItem[];
 };
 
@@ -1506,6 +1574,7 @@ export type UniversityApplication = {
   assignedRdvPhone?: string | null;
   status: ApplicationStatus;
   appliedAt: string | null;
+  studyDate?: string | null;
   applicationReference: string | null;
   portalLogin?: string | null;
   portalPassword?: string | null;
@@ -1630,7 +1699,7 @@ export async function fetchDepositRecap(applicationId: string): Promise<DepositR
 
 export async function markApplicationApplied(
   applicationId: string,
-  payload: { universityId?: string; universityName?: string; programmeId?: string; appliedAt: string; applicationReference?: string; portalLogin: string; portalPassword: string; portalUrl: string; notes?: string }
+  payload: { universityId?: string; universityName?: string; programmeId?: string; appliedAt: string; applicationReference?: string; portalLogin: string; portalPassword: string; portalUrl: string; studyDate?: string; notes?: string }
 ): Promise<UniversityApplication> {
   return request<UniversityApplication>(`/api/applications/${applicationId}/apply`, {
     method: "PATCH",
@@ -1753,8 +1822,14 @@ export async function assignApplicationRdv(applicationId: string, rdvUserId?: st
 }
 
 // Le conseiller(ère) commercial(e) confirme les documents visa (même si le pays n'en demande aucun) : le dossier part chez le RDV.
-export async function confirmVisaDocuments(applicationId: string): Promise<UniversityApplication> {
-  return request<UniversityApplication>(`/api/applications/${applicationId}/visa-docs-confirm`, { method: "POST" });
+// Le conseiller a contacté l'étudiant au sujet de la tranche visa : l'action quitte sa liste (retour dans 4 jours).
+export async function markPaymentContacted(applicationId: string): Promise<{ ok: boolean }> {
+  return request<{ ok: boolean }>(`/api/applications/${applicationId}/payment-contact`, { method: "POST" });
+}
+
+// Date de relance choisie : l'action revient ce jour-là si l'étudiant n'a toujours pas payé.
+export async function setPaymentFollowup(applicationId: string, date: string): Promise<{ ok: boolean }> {
+  return request<{ ok: boolean }>(`/api/applications/${applicationId}/payment-followup`, { method: "PATCH", body: JSON.stringify({ date }) });
 }
 
 export async function submitVisaFile(applicationId: string): Promise<UniversityApplication> {
@@ -1801,8 +1876,8 @@ export type VisaPaymentDue = { remaining: number; currency: Currency };
 
 export type RdvMyApplication = UniversityApplication & { studentName: string; studentEmail: string; visaPaymentDue?: VisaPaymentDue | null; translationsPending?: string[]; coverOwnerName?: string | null };
 
-export async function fetchMyRdvApplications(): Promise<RdvMyApplication[]> {
-  return request<RdvMyApplication[]>("/api/rdv/me/applications");
+export async function fetchMyRdvApplications(rdvUserId?: string): Promise<RdvMyApplication[]> {
+  return request<RdvMyApplication[]>(rdvUserId ? `/api/admin/rdv/${rdvUserId}/applications` : "/api/rdv/me/applications");
 }
 
 // ==========================================
@@ -2470,7 +2545,12 @@ export async function cancelStudentPayment(paymentId: string, reason: string): P
 // ==========================================
 // ESPACE CONSEILLER : vue d'ensemble de ses étudiants
 // ==========================================
-export type SalesAttentionItem = { key: string; tone: "danger" | "warning" | "info"; weight: number; text: string };
+export type SalesAttentionItem = { key: string; tone: "danger" | "warning" | "info"; weight: number; text: string; action?: "payment-contact"; applicationId?: string; snoozable?: boolean };
+
+// Contact fait : l'action disparaît et revient le lendemain de la date de relance si rien n'a changé.
+export async function contactSalesAction(studentId: string, key: string, followupOn?: string): Promise<{ ok: boolean; followupOn: string }> {
+  return request<{ ok: boolean; followupOn: string }>(`/api/sales/students/${studentId}/action-contact`, { method: "POST", body: JSON.stringify({ key, followupOn }) });
+}
 
 export type SalesOverviewStudent = {
   id: string;
@@ -2486,6 +2566,8 @@ export type SalesOverviewStudent = {
   createdAt: string | null;
   preferredCountries: string[];
   targetField: string;
+  /** Session de départ (ex. « Février 2027 ») ; fixée par le conseiller ou l'admin. */
+  targetIntake: string;
   onboardingCompleted: boolean;
   stage: PipelineStageKey;
   docs: { toReview: number; rejected: number; validated: number };
@@ -2502,10 +2584,108 @@ export type SalesOverviewStudent = {
 export type SalesOverview = {
   stages: Array<{ key: string; label: string }>;
   stageCounts: Record<string, number>;
+  /** Les 4 prochaines sessions proposées. */
+  intakes: string[];
   kpis: { students: number; needAttention: number; docsToReview: number; paymentsLate: number; inProgress: number; visasObtained: number };
   students: SalesOverviewStudent[];
 };
 
 export async function fetchSalesOverview(): Promise<SalesOverview> {
   return request<SalesOverview>("/api/sales/me/overview");
+}
+
+export type StaffProfileEdit = Partial<{
+  prenom: string; nom: string; email: string; dateNaissance: string;
+  gender: string; phone: string; nationality: string; residenceCountry: string; city: string; governorate: string;
+  currentStudyLevel: string; lastDiploma: string; studyField: string; currentInstitution: string;
+  targetField: string; targetIntake: string; targetUniversity: string; annualBudget: string;
+}>;
+export async function updateStudentProfileByStaff(studentId: string, payload: StaffProfileEdit): Promise<{ user: AuthUser; profile: StudentProfile }> {
+  return request(`/api/students/${studentId}/profile`, { method: "PATCH", body: JSON.stringify(payload) });
+}
+
+export type CommissionClaim = {
+  id: string;
+  userId: string;
+  userName?: string;
+  role?: CommissionRole;
+  studentId: string | null;
+  studentName: string | null;
+  earningId: string | null;
+  stage: CommissionStage | null;
+  stageLabel: string | null;
+  message: string;
+  status: "OPEN" | "RESOLVED" | "REJECTED";
+  adminNote: string | null;
+  createdAt: string;
+  resolvedAt: string | null;
+  earnings?: { id: string; stage: CommissionStage; stageLabel: string; amountDinar: number; earnedAt: string; paid: boolean }[];
+};
+export async function fetchMyCommissionClaims() {
+  return request<CommissionClaim[]>("/api/me/commission-claims");
+}
+export async function fetchMyCommissionStudents() {
+  return request<{ id: string; name: string }[]>("/api/me/commission-claims/students");
+}
+export async function createCommissionClaim(payload: { studentId?: string; earningId?: string; stage?: string; message: string }) {
+  return request<CommissionClaim>("/api/me/commission-claims", { method: "POST", body: JSON.stringify(payload) });
+}
+export async function fetchAdminCommissionClaims(status?: string) {
+  return request<CommissionClaim[]>(`/api/admin/commission-claims${status ? `?status=${status}` : ""}`);
+}
+export async function resolveCommissionClaim(id: string, payload: { status: "RESOLVED" | "REJECTED"; note?: string }) {
+  return request<CommissionClaim>(`/api/admin/commission-claims/${id}`, { method: "PATCH", body: JSON.stringify(payload) });
+}
+
+
+// ── Comptes Manager (admin seulement) ───────────────────────────────────────
+export type ManagerAccount = {
+  id: string;
+  prenom: string;
+  nom: string;
+  email: string;
+  isActive: boolean;
+  pages: string[];
+  lastLoginAt: string | null;
+  createdAt: string;
+};
+export const fetchManagers = () => request<{ pages: string[]; managers: ManagerAccount[] }>("/api/admin/managers");
+export const createManager = (body: { prenom: string; nom: string; email: string; password: string; pages: string[] }) =>
+  request<ManagerAccount>("/api/admin/managers", { method: "POST", body: JSON.stringify(body) });
+export const setManagerPages = (id: string, pages: string[]) =>
+  request<ManagerAccount>(`/api/admin/managers/${id}/pages`, { method: "PATCH", body: JSON.stringify({ pages }) });
+export const setManagerActive = (id: string, isActive: boolean) =>
+  request<ManagerAccount>(`/api/admin/managers/${id}/active`, { method: "PATCH", body: JSON.stringify({ isActive }) });
+export const resetManagerPassword = (id: string, password: string) =>
+  request<ManagerAccount>(`/api/admin/managers/${id}/password`, { method: "POST", body: JSON.stringify({ password }) });
+export const deleteManager = (id: string) => request<{ ok: boolean }>(`/api/admin/managers/${id}`, { method: "DELETE" });
+
+
+// ── Actions prioritaires (Reporter / Terminer) ──────────────────────────────
+export type PriorityActionItem = {
+  key: string;
+  studentId: string | null;
+  student: string;
+  problem: string;
+  sinceDays: number;
+  tone: "danger" | "warning" | "success";
+  link?: string;
+  actionLabel?: string;
+  countdown?: number | null;
+};
+
+export function fetchMyPriorityActions() {
+  return request<{ items: PriorityActionItem[] }>("/api/rdv/me/priority-actions");
+}
+
+export function actOnPriorityAction(body: { key: string; action: "SNOOZE" | "DONE"; signature?: number }) {
+  return request<{ ok: boolean; returnOn: string | null }>("/api/priority-actions", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+// Sessions de départ proposées (les 4 prochaines : février / septembre).
+export async function fetchIntakes(): Promise<string[]> {
+  return request<{ intakes: string[] }>("/api/intakes").then((r) => r.intakes || []);
 }

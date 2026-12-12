@@ -12,6 +12,7 @@ import {
   DestinationsPieChart,
   GrowthAreaChart,
 } from "@/components/admin/AdminCharts";
+import PriorityActionButtons from "@/components/PriorityActionButtons";
 import AdminInsightsSection from "@/components/admin/AdminInsights";
 import StudentsPipelineBoard from "@/components/admin/StudentsPipelineBoard";
 import TeamPerformancePanel from "@/components/admin/TeamPerformancePanel";
@@ -216,7 +217,7 @@ export default function AdminPage() {
                           "rounded-full px-2 py-0.5 text-[10px] font-bold",
                           isDanger ? "bg-red-100 text-red-700" : "bg-amber-100 text-amber-700",
                         )}>
-                          {alert.sinceDays} j
+                          {alert.countdown !== undefined && alert.countdown !== null ? (alert.countdown === 0 ? "Aujourd'hui" : `J-${alert.countdown}`) : `${alert.sinceDays} j`}
                         </span>
                       ) : alert.sinceDays === 0 && isSuccess ? (
                         <span className="rounded-full bg-brand/10 text-brand px-2 py-0.5 text-[10px] font-bold flex items-center gap-1">
@@ -224,9 +225,11 @@ export default function AdminPage() {
                         </span>
                       ) : null}
                     </div>
-                    <p className="mt-0.5 text-xs text-mid">
-                      Conseiller(ère) commercial(e)&nbsp;: <span className="font-semibold">{alert.sales || "—"}</span>
-                    </p>
+                    {alert.sales && alert.sales !== "—" && alert.sales !== "Tous" && (
+                      <p className="mt-0.5 text-xs text-mid">
+                        Conseiller(ère) commercial(e)&nbsp;: <span className="font-semibold">{alert.sales}</span>
+                      </p>
+                    )}
                     <span className={cn(
                       "mt-2 inline-block rounded-lg px-2.5 py-1 text-[11px] font-semibold",
                       isDanger && "bg-red-100 text-red-700",
@@ -242,6 +245,15 @@ export default function AdminPage() {
                       )}>
                         {alert.actionLabel || "Ouvrir"} <ArrowRight className="h-3 w-3 transition-transform group-hover:translate-x-1" />
                       </span>
+                    )}
+                    {alert.actionKey && (
+                      <PriorityActionButtons
+                        actionKey={alert.actionKey}
+                        signature={alert.signature}
+                        onDone={() =>
+                          setData((d) => (d ? { ...d, alerts: d.alerts.filter((a) => a.id !== alert.id) } : d))
+                        }
+                      />
                     )}
                   </div>
                 </AlertCard>
@@ -304,6 +316,22 @@ export default function AdminPage() {
               {!data?.destinations.length && <p className="text-sm text-muted">Aucune destination renseignée pour le moment.</p>}
             </div>
           )}
+        </ChartCard>
+      </div>
+
+      {/* ── Origine des étudiants : régions tunisiennes et genre ───────────── */}
+      <div className="mt-4 grid gap-4 xl:grid-cols-2">
+        <ChartCard
+          title="Régions les plus inscrites"
+          subtitle={data ? `Top 5 des gouvernorats tunisiens · ${data.regionStats.withRegion} étudiant${data.regionStats.withRegion > 1 ? "s" : ""} sur ${data.regionStats.total} avec une région renseignée.` : "Gouvernorats tunisiens des étudiants inscrits."}
+        >
+          <DestinationsPieChart destinations={data?.regionStats.regions ?? []} emptyLabel="Aucune région renseignée pour le moment." />
+        </ChartCard>
+        <ChartCard
+          title="Répartition Hommes / Femmes"
+          subtitle={data ? `${data.genderStats.withGender} étudiant${data.genderStats.withGender > 1 ? "s" : ""} sur ${data.genderStats.total} avec un genre renseigné.` : "Genre des étudiants inscrits."}
+        >
+          <DestinationsPieChart destinations={data?.genderStats.genders ?? []} emptyLabel="Aucun genre renseigné pour le moment." />
         </ChartCard>
       </div>
 

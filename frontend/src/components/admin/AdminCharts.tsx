@@ -71,9 +71,9 @@ function CustomPieLabel({
   );
 }
 
-export function DestinationsPieChart({ destinations }: DestinationsPieChartProps) {
+export function DestinationsPieChart({ destinations, emptyLabel = "Aucune destination renseignée pour le moment." }: DestinationsPieChartProps & { emptyLabel?: string }) {
   if (!destinations.length)
-    return <EmptyState label="Aucune destination renseignée pour le moment." />;
+    return <EmptyState label={emptyLabel} />;
 
   const data = destinations.map((d) => ({ name: d.name, value: d.count }));
 

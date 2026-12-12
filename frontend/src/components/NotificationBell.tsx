@@ -12,7 +12,7 @@ import {
 } from "@/lib/notifications";
 import { getSession } from "@/lib/auth";
 import { isStaffRole, playNotificationSound } from "@/lib/sounds";
-import { cn } from "@/lib/utils";
+import { cn, notificationHref } from "@/lib/utils";
 import { AnimatePresence, motion } from "motion/react";
 import { Bell, CheckCheck } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -68,8 +68,8 @@ export default function NotificationBell() {
   useEffect(() => {
     if (!open) return;
     setLoading(true);
-    fetchNotifications({ limit: 8, area })
-      .then((data) => setItems(data.notifications))
+    fetchNotifications({ limit: 40, area })
+      .then((data) => setItems(data.notifications.filter((n) => !n.read).slice(0, 8)))
       .catch(() => undefined)
       .finally(() => setLoading(false));
 
@@ -89,17 +89,17 @@ export default function NotificationBell() {
 
   async function onOpenItem(item: AppNotification) {
     if (!item.read) {
-      setItems((current) => current.map((n) => (n.id === item.id ? { ...n, read: true } : n)));
+      setItems((current) => current.filter((n) => n.id !== item.id));
       setUnread((count) => Math.max(0, count - 1));
       await markNotificationRead(item.id).catch(() => undefined);
       emitNotificationsChanged();
     }
     setOpen(false);
-    if (item.link) navigate(item.link);
+    navigate(notificationHref(item.link, item.type, role));
   }
 
   async function onReadAll() {
-    setItems((current) => current.map((n) => ({ ...n, read: true })));
+    setItems([]);
     setUnread(0);
     await markAllNotificationsRead(area).catch(() => undefined);
     emitNotificationsChanged();

@@ -27,10 +27,10 @@ async function runPurge(days = 0) {
       FROM university_applications ua
       LEFT JOIN student_profiles sp ON sp.user_id = ua.student_id
       WHERE (sp.dossier_stage = 'COMPLETED' OR ua.status IN ('CLOSED', 'REJECTED'))
-        AND COALESCE(ua.decision_at, ua.updated_at) <= NOW() - INTERVAL '${days} days'
+        AND COALESCE(ua.decision_at, ua.updated_at) <= NOW() - ($1::int * INTERVAL '1 day')
     `;
-    
-    const { rows: eligibleStudents } = await query(eligibleStudentsQuery);
+
+    const { rows: eligibleStudents } = await query(eligibleStudentsQuery, [Math.max(0, Number.parseInt(days, 10) || 0)]);
     if (eligibleStudents.length === 0) {
       logger.info("[ARCHIVE PURGE] Aucun étudiant éligible trouvé.");
       return { purgedStudents: 0, purgedFiles: 0 };

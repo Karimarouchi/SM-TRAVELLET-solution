@@ -1,9 +1,12 @@
 const repo = require("../repositories/salesDashboardRepository");
+const salesActions = require("./salesActionService");
+const { SNOOZABLE_KEYS } = salesActions;
 const settings = require("../repositories/settingsRepository");
 const passport = require("./passport");
 const paymentService = require("./paymentService");
-const { PIPELINE_STAGES, computeStage, currentApplication } = require("./pipelineStage");
+const { PIPELINE_STAGES, currentApplication, stageForStudent } = require("./pipelineStage");
 const applicationBlockers = require("./applicationBlockersService");
+const intakes = require("./intakes");
 
 const DAY_MS = 24 * 3600 * 1000;
 
@@ -18,12 +21,30 @@ function plural(n, one, many = `${one}s`) {
 
 // Ce qu'il faut traiter pour un étudiant, des plus urgents aux moins urgents.
 // « tone » colore la ligne (danger / warning / info), « weight » ordonne la liste.
-function attentionFor({ student, docs, payment, stage, passportInfo, stalledDays, awaitingVisaDocs }) {
+// Relance de paiement visa à afficher : jamais contacté, ou relance arrivée à échéance (date choisie, sinon 4 jours après).
+function paymentChaseDue(app, now = new Date()) {
+  if (!app.payment_contacted_at) return true;
+  if (app.payment_followup_on) return new Date(app.payment_followup_on).setHours(0, 0, 0, 0) <= now.getTime();
+  return now.getTime() >= new Date(app.payment_contacted_at).getTime() + 4 * 24 * 3600 * 1000;
+}
+
+function attentionFor({ student, docs, snoozed = new Set(), paymentBlocked = false, payment, stage, passportInfo, stalledDays, awaitingVisaDocs, paymentChase = [], registrationChase = [], targetIntake = "" }) {
   const items = [];
+  // Candidature prête mais tranche 1 non réglée : contacter l'étudiant (même mécanique que la tranche visa).
+  if (registrationChase.length) {
+    const first = registrationChase[0];
+    items.push({ key: "registration-payment", tone: "danger", weight: 99, text: `Candidature ${first.university_name} : tranche 1 non réglée, contactez l'étudiant`, action: "payment-contact", applicationId: first.id });
+  }
+  // Accepté mais tranche visa non réglée : contacter l'étudiant (le clic ouvre WhatsApp puis masque l'action).
+  if (paymentChase.length) {
+    const first = paymentChase[0];
+    items.push({ key: "visa-payment", tone: "danger", weight: 99, text: `Accepté à ${first.university_name} : tranche visa non réglée, contactez l'étudiant`, action: "payment-contact", applicationId: first.id });
+  }
   if (docs.toReview > 0) {
     items.push({ key: "docs-review", tone: "warning", weight: 90, text: `${plural(docs.toReview, "document")} à valider` });
   }
-  if (payment?.late) {
+  // Le retard de paiement d'un dossier bloqué est déjà couvert par la relance « tranche 1 / 2 » : pas de doublon.
+  if (payment?.late && !paymentBlocked) {
     items.push({ key: "payment", tone: "danger", weight: 95, text: "Paiement en retard" });
   }
   if (passportInfo.status === "EXPIRED") {
@@ -45,21 +66,34 @@ function attentionFor({ student, docs, payment, stage, passportInfo, stalledDays
     const more = awaitingVisaDocs.length > 1 ? ` (+${awaitingVisaDocs.length - 1})` : "";
     items.push({ key: "visa-docs", tone: "warning", weight: 88, text: `Accepté à ${first.university_name} : valider les documents visa${more}` });
   }
+  // Session de départ vide ou terminée : le conseiller choisit la nouvelle (dossiers en cours seulement).
+  if (stage !== "completed" && intakes.needsUpdate(targetIntake)) {
+    items.push({
+      key: "intake", tone: "warning", weight: 55, action: "intake",
+      text: targetIntake ? `Session ${targetIntake} terminée : choisir la nouvelle session` : "Session de départ à renseigner"
+    });
+  }
   if (stage === "visa_rejected" || stage === "rejected") {
     items.push({ key: "rejected", tone: "danger", weight: 65, text: stage === "visa_rejected" ? "Visa refusé : proposer une suite" : "Candidature refusée : proposer une autre faculté" });
   }
-  return items.sort((a, b) => b.weight - a.weight);
+  // Actions réglées par un contact : masquées jusqu'au lendemain de la date de relance choisie.
+  return items
+    .map((item) => (SNOOZABLE_KEYS.includes(item.key) ? { ...item, snoozable: true } : item))
+    .filter((item) => !(item.snoozable && snoozed.has(`${student.id}:${item.key}`)))
+    .sort((a, b) => b.weight - a.weight);
 }
 
 async function getOverview(auth) {
   const salesId = auth.sub;
-  const [rows, docRows, appRows, choiceRows, plans, stalled] = await Promise.all([
+  const [rows, docRows, appRows, choiceRows, plans, stalled, blockedKeys, registrationKeys] = await Promise.all([
     repo.listStudents(salesId),
     repo.documentCounts(salesId),
     repo.activeApplications(salesId),
     repo.choiceCounts(salesId),
     paymentService.listPlans({ handledBy: auth }),
-    settings.getStalledAlertConfig()
+    settings.getStalledAlertConfig(),
+    paymentService.blockedVisaKeys(),
+    paymentService.blockedRegistrationKeys()
   ]);
 
   const docsBy = new Map(docRows.map((r) => [r.student_id, { toReview: Number(r.to_review), rejected: Number(r.rejected), validated: Number(r.validated) }]));
@@ -77,6 +111,7 @@ async function getOverview(auth) {
     plansBy.set(plan.studentId, list);
   }
 
+  const snoozed = await salesActions.activeSnoozes(rows.map((r) => r.id));
   const students = rows.map((row) => {
     const apps = appsBy.get(row.id) || [];
     const latest = currentApplication(apps); // trié par mise à jour décroissante
@@ -86,7 +121,7 @@ async function getOverview(auth) {
       onboardingCompletedAt: row.onboarding_completed_at,
       createdAt: row.created_at
     };
-    const stage = computeStage(student, latest);
+    const stage = stageForStudent(student, apps, blockedKeys, registrationKeys);
     const expiresOn = passport.formatExpiry(row.passport_expires_on);
     const passportStatus = passport.passportStatus({ hasPassport: row.has_passport, expiresOn });
     const parsedExpiry = expiresOn ? passport.parseExpiry(expiresOn) : null;
@@ -101,12 +136,17 @@ async function getOverview(auth) {
       : null;
     const attention = attentionFor({
       student,
+      snoozed,
+      paymentBlocked: apps.some((a) => (a.status === "READY_TO_APPLY" && registrationKeys.has(`${a.student_id}:${a.country_id}`)) || (a.status === "ACCEPTED" && !a.visa_status && blockedKeys.has(`${a.student_id}:${a.country_id}`))),
       docs,
       payment,
       stage,
       passportInfo: { status: passportStatus },
       stalledDays: stalled.days || 7,
-      awaitingVisaDocs: apps.filter((a) => a.status === "ACCEPTED" && !a.visa_status)
+      targetIntake: row.target_intake || "",
+      awaitingVisaDocs: apps.filter((a) => a.status === "ACCEPTED" && (!a.visa_status || (a.visa_status === "PREPARATION" && !a.visa_docs_validated_at)) && !blockedKeys.has(`${a.student_id}:${a.country_id}`)),
+      registrationChase: apps.filter((a) => a.status === "READY_TO_APPLY" && registrationKeys.has(`${a.student_id}:${a.country_id}`) && paymentChaseDue(a)),
+      paymentChase: apps.filter((a) => a.status === "ACCEPTED" && !a.visa_status && blockedKeys.has(`${a.student_id}:${a.country_id}`) && paymentChaseDue(a))
     });
     const nextInterview = apps
       .filter((a) => a.status === "INTERVIEW_SCHEDULED" && a.interview_date && new Date(a.interview_date).getTime() > Date.now() - 2 * 3600 * 1000)
@@ -124,6 +164,7 @@ async function getOverview(auth) {
       createdAt: row.created_at ? new Date(row.created_at).toISOString() : null,
       preferredCountries: row.preferred_countries || [],
       targetField: row.target_field || "",
+      targetIntake: row.target_intake || "",
       onboardingCompleted: student.onboardingCompleted,
       stage,
       docs,
@@ -154,6 +195,7 @@ async function getOverview(auth) {
 
   return {
     stages: PIPELINE_STAGES,
+    intakes: intakes.upcomingIntakes(),
     stageCounts,
     kpis: {
       students: students.length,

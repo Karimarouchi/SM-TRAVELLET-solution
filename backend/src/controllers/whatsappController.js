@@ -115,6 +115,30 @@ async function setMuted(req, res) {
   }
 }
 
+async function closeConversation(req, res) {
+  try {
+    res.json(await whatsappService.closeConversation(req.auth, req.params.contactId, req.body || {}));
+  } catch (error) {
+    handle(res, error);
+  }
+}
+
+async function reopenConversation(req, res) {
+  try {
+    res.json(await whatsappService.reopenConversation(req.auth, req.params.contactId));
+  } catch (error) {
+    handle(res, error);
+  }
+}
+
+async function listClosures(req, res) {
+  try {
+    res.json(await whatsappService.listClosures(req.auth, req.query));
+  } catch (error) {
+    handle(res, error);
+  }
+}
+
 async function setBlocked(req, res) {
   try {
     if (typeof req.body?.blocked !== "boolean") return handle(res, Object.assign(new Error("blocked (true/false) est requis."), { status: 400 }));
@@ -148,4 +172,7 @@ async function unreadCount(req, res) {
   }
 }
 
-module.exports = { listConversations, getMessages, sendMessage, listQuickReplies, listTemplates, sendTemplate, hideMessage, sendMedia, getMedia, diagnostic, resetDiagnostic, setMuted, setBlocked, linkStudent, assignOwner, unreadCount };
+module.exports = {
+  closeConversation,
+  reopenConversation,
+  listClosures, listConversations, getMessages, sendMessage, listQuickReplies, listTemplates, sendTemplate, hideMessage, sendMedia, getMedia, diagnostic, resetDiagnostic, setMuted, setBlocked, linkStudent, assignOwner, unreadCount };

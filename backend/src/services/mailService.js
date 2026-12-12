@@ -216,20 +216,6 @@ async function searchRecipients(auth, q) {
   return result.rows.map((r) => ({ id: r.id, name: `${r.prenom || ""} ${r.nom || ""}`.trim(), email: r.email }));
 }
 
-async function assertCanWriteTo(auth, emails) {
-  if (authRoles(auth).includes("ADMIN")) return;
-  const filter = recipientsFilterSql(auth);
-  const params = [...filter.params, emails.map((e) => e.toLowerCase())];
-  const result = await query(
-    `SELECT LOWER(u.email) AS email FROM users u LEFT JOIN student_profiles sp ON sp.user_id = u.id
-     WHERE u.role = 'STUDENT' AND ${filter.where} AND LOWER(u.email) = ANY($${params.length}::text[])`,
-    params
-  );
-  const allowed = new Set(result.rows.map((r) => r.email));
-  const refused = emails.find((e) => !allowed.has(e.toLowerCase()));
-  if (refused) throw fail(`Vous ne pouvez écrire qu'aux étudiants qui vous sont assignés : ${refused} n'en fait pas partie.`, 403);
-}
-
 // Remplaçant pendant un congé : un mail adressé uniquement à des étudiants d'un même conseiller absent
 // part au nom de ce conseiller (continuité pour l'étudiant). L'auteur réel reste enregistré (sentBy).
 async function coverSenderName(auth, emails) {
@@ -525,9 +511,7 @@ async function send(auth, payload) {
   if (!to.length) throw fail("Indiquez au moins un destinataire.", 400);
   if (to.length + cc.length > 20) throw fail("Trop de destinataires (20 maximum).", 400);
   const cfg = await resolveMailbox(auth, payload.mailbox);
-  // Boîte commune : le conseiller n'écrit qu'à ses étudiants, le Gestionnaire de dossiers qu'aux étudiants de ses
-  // candidatures ; l'admin à tous. Dans sa propre boîte, chacun écrit librement.
-  if (cfg.shared) await assertCanWriteTo(auth, [...to, ...cc]);
+  // Envoi libre : chacun écrit à n'importe quelle adresse (destinataires et copie), dans la boîte commune comme dans la sienne.
   const subject = String(payload.subject || "").trim().slice(0, 300);
   if (!subject) throw fail("Indiquez l'objet du mail.", 400);
   const text = String(payload.text || "");

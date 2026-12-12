@@ -284,6 +284,7 @@ function employeeDto(row, context) {
     salaryBase: row.base_salary === null || row.base_salary === undefined ? 0 : num(row.base_salary),
     paymentDeductions: paymentDeductions(stored ? { ...live, ...stored } : live),
     dueCommissions: (context.dueCommissions || [])
+      .filter((item) => require("./commissionCycle").isClosed(require("./commissionCycle").cycleKey(item.earned_at)))
       .filter((item) => item.user_id === row.id)
       .map((item) => ({ id: item.id, student: `${item.student_prenom} ${item.student_nom}`.trim(), stage: item.stage, amount: num(item.amount_dinar) }))
   };

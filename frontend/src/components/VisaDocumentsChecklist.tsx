@@ -56,7 +56,7 @@ function VisaDocumentRow({ doc, onUploaded, locked, freezeValidated }: { doc: Vi
   };
 
   return (
-    <div className="rounded-2xl border border-line bg-white p-4 shadow-sm">
+    <div data-focus={`visadoc:${doc.requirementId}`} className="rounded-2xl border border-line bg-white p-4 shadow-sm">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-start gap-3">
           <FileText className="mt-0.5 h-4 w-4 shrink-0 text-brand" />

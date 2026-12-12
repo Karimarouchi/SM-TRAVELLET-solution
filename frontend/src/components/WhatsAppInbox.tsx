@@ -1,10 +1,15 @@
 import { confirmDialog } from "@/components/ui/dialog-host";
 import { SkeletonRows, SkeletonThread } from "@/components/ui/skeleton";
 import WhatsAppDiagnosticModal from "@/components/WhatsAppDiagnosticModal";
+import WhatsAppCloseModal from "@/components/WhatsAppCloseModal";
 import { fetchAssignmentBoard, fetchMyStudents, getSession, type BoardSales, type BoardStudent } from "@/lib/auth";
 import {
   assignWhatsAppOwner,
   blockWhatsAppConversation,
+  closeWhatsAppConversation,
+  closureReason,
+  reopenWhatsAppConversation,
+  type ClosureReason,
   fetchWhatsAppConversations,
   fetchWhatsAppMessages,
   fetchWhatsAppQuickReplies,
@@ -333,6 +338,7 @@ export default function WhatsAppInbox({ segment }: { segment: WhatsAppSegment })
   const [quickIndex, setQuickIndex] = useState(0);
   const [error, setError] = useState("");
   const [linkOpen, setLinkOpen] = useState(false);
+  const [closeOpen, setCloseOpen] = useState(false);
   const [hideTarget, setHideTarget] = useState<WhatsAppMessage | null>(null);
   const [assignOpen, setAssignOpen] = useState(false);
   const [diagnosticOpen, setDiagnosticOpen] = useState(false);
@@ -558,6 +564,23 @@ export default function WhatsAppInbox({ segment }: { segment: WhatsAppSegment })
     await loadList();
   }
 
+  async function onClose(reason: ClosureReason, followUpOn?: string) {
+    if (!active) return;
+    const updated = await closeWhatsAppConversation(active.id, reason, followUpOn);
+    setConversations((previous) => previous.map((item) => (item.id === active.id ? { ...item, closedAt: updated.closedAt, closedReason: updated.closedReason, closedFollowUpOn: updated.closedFollowUpOn } : item)));
+    setCloseOpen(false);
+  }
+
+  async function onReopen() {
+    if (!active) return;
+    try {
+      const updated = await reopenWhatsAppConversation(active.id);
+      setConversations((previous) => previous.map((item) => (item.id === active.id ? { ...item, closedAt: updated.closedAt, closedReason: updated.closedReason, closedFollowUpOn: updated.closedFollowUpOn } : item)));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Erreur.");
+    }
+  }
+
   async function onToggleMute() {
     if (!active) return;
     try {
@@ -668,6 +691,7 @@ export default function WhatsAppInbox({ segment }: { segment: WhatsAppSegment })
               <>{item.lastDirection === "out" && "Vous : "}{item.lastBody}</>
             )}
           </span>
+          {item.closedAt && <span title={`Terminée : ${closureReason(item.closedReason)?.label || ""}`} className="shrink-0 rounded-full bg-emerald-100 px-1.5 text-[10px] font-bold text-emerald-700">Terminée</span>}
           {item.muted && <BellOff className="h-3.5 w-3.5 shrink-0 text-muted" aria-label="En sourdine" />}
           {item.blocked && <Ban className="h-3.5 w-3.5 shrink-0 text-red-500" aria-label="Bloquée" />}
           {item.unread > 0 && !item.muted && !item.blocked && (
@@ -708,7 +732,7 @@ export default function WhatsAppInbox({ segment }: { segment: WhatsAppSegment })
                 )}
               </div>
               {/* Bascule entre les deux messageries (en plus du menu de la barre de navigation). */}
-              <div className="mt-3 grid grid-cols-2 gap-1 rounded-full bg-black/15 p-1" role="tablist" aria-label="Messagerie WhatsApp">
+              <div className="mt-3 grid grid-cols-3 gap-1 rounded-full bg-black/15 p-1" role="tablist" aria-label="Messagerie WhatsApp">
                 {WHATSAPP_SEGMENTS.map((item) => {
                   const selected = item.id === segment;
                   return (
@@ -729,6 +753,9 @@ export default function WhatsAppInbox({ segment }: { segment: WhatsAppSegment })
                     </Link>
                   );
                 })}
+                <Link to="/whatsapp/terminees" role="tab" aria-selected={false} className="flex items-center justify-center gap-1.5 rounded-full px-2 py-1.5 text-xs font-bold text-white/85 transition hover:bg-white/15">
+                  <CheckCheck className="h-3.5 w-3.5" /> Terminées
+                </Link>
               </div>
               <label className="mt-3 flex items-center gap-2 rounded-full bg-white/15 px-3 py-2 backdrop-blur">
                 <Search className="h-4 w-4 text-white/70" />
@@ -857,6 +884,18 @@ export default function WhatsAppInbox({ segment }: { segment: WhatsAppSegment })
                         <span className="hidden md:inline">Lier à un étudiant</span>
                       </button>
                     )}
+                    <button
+                      type="button"
+                      title={active.closedAt ? "Rouvrir la conversation" : "Terminer la conversation"}
+                      onClick={() => (active.closedAt ? onReopen() : setCloseOpen(true))}
+                      className={cn(
+                        "inline-flex items-center gap-1 rounded-full p-2 text-white transition hover:bg-white/15 md:p-1.5",
+                        active.closedAt ? "md:bg-emerald-100 md:text-emerald-700 md:hover:bg-emerald-200" : "md:bg-emerald-600 md:px-3 md:text-[11px] md:font-bold md:text-white md:hover:bg-emerald-700"
+                      )}
+                    >
+                      <CheckCheck className="h-[18px] w-[18px] md:h-3.5 md:w-3.5" />
+                      <span className="hidden md:inline">{active.closedAt ? "Rouvrir" : "Terminer"}</span>
+                    </button>
                     <button
                       type="button"
                       title={active.muted ? "Réactiver les notifications" : "Mettre en sourdine"}
@@ -991,6 +1030,16 @@ export default function WhatsAppInbox({ segment }: { segment: WhatsAppSegment })
                     <span>
                       {active.coverOwnerName && !isAdmin ? "Remplacement pendant son congé : vous" : "Vous"} répondez au nom de <strong>{active.ownerName}</strong> : la discussion apparaîtra comme envoyée par ce conseiller(ère) commercial(e).
                     </span>
+                  </div>
+                )}
+                {active.closedAt && closureReason(active.closedReason) && (
+                  <div className="flex items-start gap-2 bg-emerald-50 px-4 py-1.5 text-[12px] leading-snug text-emerald-800">
+                    <CheckCheck className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                    <span className="min-w-0 flex-1">
+                      Conversation terminée : <strong>{closureReason(active.closedReason)?.label}</strong>
+                      {active.closedFollowUpOn ? ` (rappel le ${new Date(`${active.closedFollowUpOn}T12:00:00`).toLocaleDateString("fr-FR")})` : ""}. Elle se rouvre si le client pose une vraie question.
+                    </span>
+                    <button type="button" onClick={onReopen} className="shrink-0 rounded-full bg-white px-2.5 py-0.5 text-[11px] font-bold text-emerald-700 shadow-sm hover:bg-emerald-100">Rouvrir</button>
                   </div>
                 )}
                 {active.muted && !active.blocked && (
@@ -1132,6 +1181,7 @@ export default function WhatsAppInbox({ segment }: { segment: WhatsAppSegment })
           </section>
         </div>
 
+      {closeOpen && active && <WhatsAppCloseModal name={displayName(active)} onClose={() => setCloseOpen(false)} onConfirm={onClose} />}
       {linkOpen && <LinkStudentModal onClose={() => setLinkOpen(false)} onPick={(studentId) => onLink(studentId)} />}
       {hideTarget && <HideMessageModal message={hideTarget} onClose={() => setHideTarget(null)} onConfirm={() => onHide(hideTarget)} />}
       {diagnosticOpen && <WhatsAppDiagnosticModal onClose={() => setDiagnosticOpen(false)} />}

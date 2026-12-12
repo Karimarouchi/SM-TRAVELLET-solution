@@ -39,6 +39,8 @@ function studentProfileDto(row) {
   if (!row) return null;
   return {
     phone: row.phone || "",
+    gender: row.gender || "",
+    governorate: row.governorate || "",
     nationality: row.nationality || "",
     residenceCountry: row.residence_country || "",
     city: row.city || "",

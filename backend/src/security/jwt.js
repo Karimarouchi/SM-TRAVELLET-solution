@@ -2,7 +2,7 @@ const jwt = require("jsonwebtoken");
 const env = require("../config/env");
 
 // impersonatedBy : id de l'admin quand il ouvre le compte d'un employé (« Se connecter en tant que »).
-function signToken(user, roles, permissions, { impersonatedBy, expiresIn } = {}) {
+function signToken(user, roles, permissions, { impersonatedBy, expiresIn, manager } = {}) {
   return jwt.sign(
     {
       sub: user.id,
@@ -10,7 +10,8 @@ function signToken(user, roles, permissions, { impersonatedBy, expiresIn } = {})
       roles: roles && roles.length ? roles : [user.role],
       permissions: permissions || [],
       email: user.email,
-      ...(impersonatedBy ? { impersonatedBy } : {})
+      ...(impersonatedBy ? { impersonatedBy } : {}),
+      ...(manager ? { manager: true } : {})
     },
     env.jwtSecret,
     { expiresIn: expiresIn || env.jwtExpiresIn, algorithm: "HS256" }

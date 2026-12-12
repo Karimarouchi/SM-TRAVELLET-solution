@@ -24,7 +24,62 @@ export type WhatsAppConversation = {
   blocked: boolean;
   windowOpen: boolean;
   windowExpiresAt: string | null;
+  /** Conversation terminée : plus d'attente ni de temps de réponse ; elle se rouvre si le client pose une vraie question. */
+  closedAt?: string | null;
+  closedReason?: ClosureReason | null;
+  closedFollowUpOn?: string | null;
 };
+
+export type ClosureReason = "RESOLVED" | "NOT_INTERESTED" | "TOO_EXPENSIVE" | "WENT_ELSEWHERE" | "LATER" | "OFF_TARGET" | "REGISTERED" | "NO_FOLLOWUP";
+
+// Motifs de fin d'une conversation (« NO_FOLLOWUP » est posé automatiquement après 14 jours sans nouvelles).
+export const CLOSURE_REASONS: Array<{ id: ClosureReason; label: string; hint: string; icon: string; tone: string; manual: boolean }> = [
+  { id: "RESOLVED", label: "Résolue", hint: "Il a eu l'information dont il avait besoin", icon: "✅", tone: "bg-emerald-50 text-emerald-700 border-emerald-200", manual: true },
+  { id: "NOT_INTERESTED", label: "Pas intéressé", hint: "Il ne veut pas continuer", icon: "🙅", tone: "bg-slate-100 text-slate-700 border-slate-200", manual: true },
+  { id: "TOO_EXPENSIVE", label: "Trop cher", hint: "Le prix l'a freiné", icon: "💸", tone: "bg-amber-50 text-amber-700 border-amber-200", manual: true },
+  { id: "WENT_ELSEWHERE", label: "Parti ailleurs", hint: "Autre agence ou démarche seul(e)", icon: "🧭", tone: "bg-orange-50 text-orange-700 border-orange-200", manual: true },
+  { id: "LATER", label: "À recontacter plus tard", hint: "Il reviendra : choisissez une date de rappel", icon: "⏰", tone: "bg-sky-50 text-sky-700 border-sky-200", manual: true },
+  { id: "OFF_TARGET", label: "Hors cible", hint: "Mauvais numéro, spam, destination ou profil non couverts", icon: "🚫", tone: "bg-rose-50 text-rose-700 border-rose-200", manual: true },
+  { id: "REGISTERED", label: "Inscrit", hint: "Il a créé son compte", icon: "🎓", tone: "bg-violet-50 text-violet-700 border-violet-200", manual: true },
+  { id: "NO_FOLLOWUP", label: "Sans suite", hint: "Automatique : plus de nouvelles après 14 jours", icon: "💤", tone: "bg-slate-100 text-slate-500 border-slate-200", manual: false }
+];
+export const closureReason = (id?: string | null) => CLOSURE_REASONS.find((r) => r.id === id);
+
+export type WhatsAppClosure = {
+  id: string;
+  contactId: string;
+  name: string;
+  phone: string;
+  segment: "inscrits" | "prospects";
+  reason: ClosureReason;
+  auto: boolean;
+  followUpOn: string | null;
+  closedAt: string;
+  reopenedAt: string | null;
+  stillClosed: boolean;
+  ownerId: string | null;
+  ownerName: string;
+  closedByName: string;
+};
+export type WhatsAppClosures = {
+  items: WhatsAppClosure[];
+  summary: { total: number; byReason: Record<string, number>; byOwner: Array<{ ownerId: string | null; ownerName: string; total: number; manual: number; reasons: Record<string, number> }> };
+};
+
+export async function closeWhatsAppConversation(contactId: string, reason: ClosureReason, followUpOn?: string) {
+  return request<WhatsAppConversation>(`/api/whatsapp/conversations/${contactId}/close`, { method: "PATCH", body: JSON.stringify({ reason, followUpOn }) });
+}
+export async function reopenWhatsAppConversation(contactId: string) {
+  return request<WhatsAppConversation>(`/api/whatsapp/conversations/${contactId}/reopen`, { method: "PATCH" });
+}
+export async function fetchWhatsAppClosures(params: { ownerId?: string; reason?: string; search?: string } = {}) {
+  const qs = new URLSearchParams();
+  if (params.ownerId) qs.set("ownerId", params.ownerId);
+  if (params.reason) qs.set("reason", params.reason);
+  if (params.search) qs.set("search", params.search);
+  const text = qs.toString();
+  return request<WhatsAppClosures>(`/api/whatsapp/closures${text ? `?${text}` : ""}`);
+}
 
 export type WhatsAppMessage = {
   id: string;

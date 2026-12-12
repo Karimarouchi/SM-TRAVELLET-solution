@@ -483,6 +483,7 @@ async function recordPayment(auth, studentId, payload) {
     if (!deadline && !existingDeadline) throw fail("Paiement partiel : indiquez la date limite pour payer le reste.", 400);
   }
 
+  const wasVisaOpen = visaGateOpen(plan);
   const created = await paymentRepo.createPayment({
     planId: plan.id,
     studentId,
@@ -499,6 +500,7 @@ async function recordPayment(auth, studentId, payload) {
   // Tranche soldée : plus de date limite ; sinon la nouvelle date remplace l'ancienne.
   if (remainingAfter <= 0) await paymentRepo.setPlanDeadline(plan.id, tranche, null);
   else if (deadline) await paymentRepo.setPlanDeadline(plan.id, tranche, deadline);
+  if (tranche === 2) await afterTranche2Payment(studentId, payload.countryId, wasVisaOpen);
   await sendReceiptEmail(studentId, created);
   return summaryForStudent(auth, studentId);
 }
@@ -600,7 +602,7 @@ async function cancelDiscount(auth, discountId, reason) {
       type: "PAYMENT_DISCOUNT",
       title: `Remise annulée : ${plan.student_prenom || ""} ${plan.student_nom || ""}`.trim(),
       body: `L'administrateur a annulé votre remise sur la tranche ${discount.tranche} (${plan.country_name}). Motif : ${trimmed}`,
-      link: `/conseiller/etudiants/${plan.student_id}`
+      link: notificationService.focusLink(`/conseiller/etudiants/${plan.student_id}`, "section:paiements")
     });
   }
   return summaryForStudent(auth, plan.student_id);
@@ -814,9 +816,163 @@ async function assertRegistrationPaid(application) {
     title: `Paiement inscription non réglé : ${who}`,
     body: `Le Gestionnaire de dossiers ne peut pas déposer la candidature de ${who} (${plan.country_name}) : il reste ${remaining} à payer (tranche 1).`
   };
-  if (plan.assigned_sales_id) await notificationService.notify(plan.assigned_sales_id, { ...payload, link: `/conseiller/etudiants/${application.student_id}` });
+  if (plan.assigned_sales_id) await notificationService.notify(plan.assigned_sales_id, { ...payload, link: notificationService.focusLink(`/conseiller/etudiants/${application.student_id}`, "section:paiements") });
   await notificationService.notifyAdmins({ ...payload, link: `/admin/finance?student=${application.student_id}` });
   throw fail(`${who} n'a pas réglé son paiement : il reste ${remaining} à payer (tranche 1) avant de déposer la candidature.`, 409);
+}
+
+// ── Ouverture du dossier visa (tranche 2) ──
+// Le dossier visa (documents, rendez-vous de préparation) s'ouvre quand la tranche 2 est
+// soldée, ou qu'une partie est payée avec une date limite pour le reste. Sans plan : ouvert.
+function visaGateOpen(plan) {
+  if (!plan) return true;
+  const t2 = trancheState(plan.tranche2_due, plan.paid2);
+  if (t2.complete) return true;
+  return money(plan.paid2) > 0 && Boolean(dateOnly(plan.tranche2_deadline));
+}
+
+async function isVisaGateOpen(studentId, countryId) {
+  return visaGateOpen(await paymentRepo.findPlan(studentId, countryId));
+}
+
+async function assertVisaGateOpen(studentId, countryId) {
+  const plan = await paymentRepo.findPlan(studentId, countryId);
+  if (visaGateOpen(plan)) return;
+  const t2 = trancheState(plan.tranche2_due, plan.paid2);
+  throw fail(`Dossier visa bloqué : la tranche visa n'est pas réglée (reste ${formatAmount(t2.remaining, plan.currency)}). Un paiement, total ou partiel avec date limite, est nécessaire.`, 409);
+}
+
+// Clés « étudiant:pays » des dossiers dont le dossier visa est bloqué faute de paiement.
+async function blockedVisaKeys() {
+  const plans = await paymentRepo.listPlans();
+  const keys = new Set();
+  for (const plan of plans) if (!visaGateOpen(plan)) keys.add(`${plan.student_id}:${plan.country_id}`);
+  return keys;
+}
+
+// Clés « étudiant:pays » dont la tranche 1 (inscription) n'est pas soldée : le dépôt de la candidature est bloqué.
+async function blockedRegistrationKeys() {
+  const plans = await paymentRepo.listPlans();
+  const keys = new Set();
+  for (const plan of plans) if (!trancheState(plan.tranche1_due, plan.paid1).complete) keys.add(`${plan.student_id}:${plan.country_id}`);
+  return keys;
+}
+
+function frDate(ymd) {
+  return new Date(`${ymd}T12:00:00`).toLocaleDateString("fr-FR", { day: "2-digit", month: "long", year: "numeric" });
+}
+
+async function emailStudentVisaPayment(studentId, details) {
+  try {
+    const student = await userRepo.findById(studentId);
+    if (!student?.email) return;
+    await emailService.sendVisaPaymentEmail(student.email, student.prenom, details);
+  } catch (err) {
+    logger.error("Échec de l'e-mail de paiement visa", { studentId, message: err.message });
+  }
+}
+
+// À l'acceptation par l'université : si la tranche visa n'est pas réglée, l'étudiant est prévenu
+// (notification + e-mail) et le conseiller sait que le dossier est bloqué.
+async function requestVisaPayment(application) {
+  try {
+    const plan = await paymentRepo.findPlan(application.student_id, application.country_id);
+    if (visaGateOpen(plan)) return;
+    const t2 = trancheState(plan.tranche2_due, plan.paid2);
+    const remaining = formatAmount(t2.remaining, plan.currency);
+    const student = await userRepo.findById(application.student_id);
+    const who = student ? `${student.prenom} ${student.nom}`.trim() : "L'étudiant";
+    await notificationService.notify(application.student_id, {
+      type: "VISA_PAYMENT_REQUIRED",
+      title: "Réglez la tranche visa pour ouvrir votre dossier visa",
+      body: `Votre candidature est acceptée. Il reste ${remaining} à payer (totalité ou une partie avec votre conseiller) pour déposer vos documents visa.`,
+      link: notificationService.focusLink("/espace", "section:paiements")
+    });
+    await emailStudentVisaPayment(application.student_id, { kind: "request", countryName: plan.country_name, remainingLabel: remaining });
+    if (plan.assigned_sales_id) {
+      await notificationService.notify(plan.assigned_sales_id, {
+        type: "VISA_PAYMENT_REQUIRED",
+        title: `Dossier visa bloqué : ${who}`,
+        body: `${who} est accepté(e) mais n'a pas réglé la tranche visa (reste ${remaining}). Enregistrez son paiement, ou un paiement partiel avec la date limite, pour ouvrir le dossier visa.`,
+        link: notificationService.focusLink(`/conseiller/etudiants/${application.student_id}`, "section:paiements")
+      });
+    }
+  } catch (err) {
+    logger.error("Échec de la demande de paiement visa", { applicationId: application.id, message: err.message });
+  }
+}
+
+// Après un paiement de la tranche 2 : si le dossier visa vient de s'ouvrir, on prévient et on
+// relance l'avancement (documents déjà validés avant le blocage).
+async function afterTranche2Payment(studentId, countryId, wasOpen) {
+  try {
+    const plan = await paymentRepo.findPlan(studentId, countryId);
+    if (wasOpen || !visaGateOpen(plan)) return;
+    const apps = await query(
+      "SELECT id FROM university_applications WHERE student_id = $1 AND country_id = $2 AND status = 'ACCEPTED' AND visa_status IS NULL",
+      [studentId, countryId]
+    );
+    if (!apps.rows.length) return;
+    const student = await userRepo.findById(studentId);
+    const who = student ? `${student.prenom} ${student.nom}`.trim() : "L'étudiant";
+    await notificationService.notify(studentId, {
+      type: "VISA_FILE_OPENED",
+      title: "Votre dossier visa est ouvert",
+      body: "Votre paiement est enregistré : vous pouvez déposer vos documents visa et préparer votre rendez-vous avec le Gestionnaire de dossiers.",
+      link: notificationService.focusLink("/documents?tab=visa", "section:visa-documents")
+    });
+    if (plan.assigned_sales_id) {
+      await notificationService.notify(plan.assigned_sales_id, {
+        type: "VISA_FILE_OPENED",
+        title: `Dossier visa ouvert : ${who}`,
+        body: `${who} a réglé sa tranche visa : les documents visa peuvent être déposés et validés.`,
+        link: notificationService.focusLink(`/conseiller/etudiants/${studentId}`, "section:visa-documents")
+      });
+    }
+    const universityApplicationService = require("./universityApplicationService");
+    for (const row of apps.rows) await universityApplicationService.maybeAdvanceVisaAfterDocs(row.id);
+  } catch (err) {
+    logger.error("Échec de l'ouverture du dossier visa après paiement", { studentId, message: err.message });
+  }
+}
+
+// Rappels de date limite (tranche 2) : 2 jours avant puis le jour J, à l'étudiant (notification
+// + e-mail), à son conseiller et aux admins. Chaque rappel n'est envoyé qu'une fois par date.
+async function sendVisaDeadlineReminders() {
+  const plans = await paymentRepo.listPlans();
+  const today = todayYmd();
+  const in2 = new Date(Date.now() + 2 * 24 * 3600 * 1000).toISOString().slice(0, 10);
+  for (const plan of plans) {
+    const deadline = dateOnly(plan.tranche2_deadline);
+    if (!deadline) continue;
+    const t2 = trancheState(plan.tranche2_due, plan.paid2);
+    if (t2.complete) continue;
+    let kind = null;
+    let column = null;
+    if (deadline <= today && dateOnly(plan.t2_remind_d0_for) !== deadline) { kind = "reminder_d0"; column = "t2_remind_d0_for"; }
+    else if (deadline > today && deadline <= in2 && dateOnly(plan.t2_remind_d2_for) !== deadline) { kind = "reminder_d2"; column = "t2_remind_d2_for"; }
+    if (!kind) continue;
+
+    const remaining = formatAmount(t2.remaining, plan.currency);
+    const student = await userRepo.findById(plan.student_id);
+    const who = student ? `${student.prenom} ${student.nom}`.trim() : "L'étudiant";
+    const when = kind === "reminder_d0" ? "aujourd'hui" : "dans 2 jours";
+    await notificationService.notify(plan.student_id, {
+      type: "VISA_PAYMENT_DEADLINE",
+      title: `Paiement visa : date limite ${when}`,
+      body: `Il vous reste ${remaining} à payer pour votre dossier visa (${plan.country_name}) avant le ${frDate(deadline)}.`,
+      link: notificationService.focusLink("/espace", "section:paiements")
+    });
+    await emailStudentVisaPayment(plan.student_id, { kind, countryName: plan.country_name, remainingLabel: remaining, deadlineLabel: frDate(deadline) });
+    const staff = {
+      type: "VISA_PAYMENT_DEADLINE",
+      title: `Date limite de paiement visa ${when} : ${who}`,
+      body: `${who} (${plan.country_name}) doit encore ${remaining} avant le ${frDate(deadline)}.`
+    };
+    if (plan.assigned_sales_id) await notificationService.notify(plan.assigned_sales_id, { ...staff, link: notificationService.focusLink(`/conseiller/etudiants/${plan.student_id}`, "section:paiements") });
+    await notificationService.notifyAdmins({ ...staff, link: `/admin/finance?student=${plan.student_id}` });
+    await query(`UPDATE payment_plans SET ${column} = $1 WHERE id = $2`, [deadline, plan.id]);
+  }
 }
 
 // ── Blocage du dépôt visa ──
@@ -837,7 +993,7 @@ async function assertVisaPaid(application) {
     title: `Paiement visa non réglé : ${who}`,
     body: `Le Gestionnaire de dossiers ne peut pas déposer le visa de ${who} (${plan.country_name}) : il reste ${remaining} à payer (tranche 2).`
   };
-  if (salesId) await notificationService.notify(salesId, { ...payload, link: `/conseiller/etudiants/${application.student_id}` });
+  if (salesId) await notificationService.notify(salesId, { ...payload, link: notificationService.focusLink(`/conseiller/etudiants/${application.student_id}`, "section:paiements") });
   await notificationService.notifyAdmins({ ...payload, link: `/admin/finance?student=${application.student_id}` });
   throw fail(`${who} n'a pas réglé son paiement : il reste ${remaining} à payer (tranche 2) avant de déposer le dossier visa.`, 409);
 }
@@ -962,6 +1118,13 @@ module.exports = {
   ensurePlanForChoice,
   retargetStudentPlan,
   assertVisaPaid,
+  visaGateOpen,
+  isVisaGateOpen,
+  assertVisaGateOpen,
+  blockedVisaKeys,
+  blockedRegistrationKeys,
+  requestVisaPayment,
+  sendVisaDeadlineReminders,
   visaPaymentDue,
   registrationPaymentDue,
   assertRegistrationPaid,

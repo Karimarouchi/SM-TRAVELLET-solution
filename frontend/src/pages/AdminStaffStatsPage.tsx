@@ -1,4 +1,6 @@
-import { fetchUserPerformance, impersonateStaff, postLoginPath, type StaffDetail, type PerfContactItem, type PerfDossierItem, type PerformancePeriod, type StaffPerformance, type PerfWorkHours } from "@/lib/auth";
+import AdminRdvOverview from "@/components/admin/AdminRdvOverview";
+import StudentsPipelineBoard from "@/components/admin/StudentsPipelineBoard";
+import { fetchStudentsOverview, fetchUserPerformance, type StudentOverview, impersonateStaff, postLoginPath, type StaffDetail, type PerfContactItem, type PerfDossierItem, type PerformancePeriod, type StaffPerformance, type PerfWorkHours } from "@/lib/auth";
 import { Skeleton, SkeletonGroup, SkeletonPage } from "@/components/ui/skeleton";
 import { formatWhatsAppPhone } from "@/lib/whatsapp";
 import { UserAvatar } from "@/components/ui/user-avatar";
@@ -139,6 +141,36 @@ function SalesDossiersBlock({ user }: { user: StaffPerformance }) {
   );
 }
 
+// Pipeline des étudiants d'un conseiller : le même Kanban que le dashboard admin, limité à ses étudiants.
+function SalesPipelineBlock({ salesId }: { salesId: string }) {
+  const [students, setStudents] = useState<StudentOverview[] | null>(null);
+  useEffect(() => {
+    setStudents(null);
+    fetchStudentsOverview()
+      .then((payload) => setStudents((payload.students || []).filter((s) => s.assignedSalesId === salesId)))
+      .catch(() => setStudents([]));
+  }, [salesId]);
+  if (!students) return null;
+  const blocked1 = students.filter((s) => s.stage === "registration_blocked").length;
+  const blocked2 = students.filter((s) => s.stage === "visa_payment_blocked").length;
+  return (
+    <section className="mt-6 rounded-[24px] border border-line bg-white p-5 shadow-sm sm:p-6">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="font-display text-lg font-bold text-dark">Pipeline de ses étudiants</h2>
+        <span className="text-xs text-muted">{students.length} étudiant{students.length > 1 ? "s" : ""}</span>
+      </div>
+      {(blocked1 > 0 || blocked2 > 0) && (
+        <p className="mt-3 flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700" role="status">
+          <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden />
+          {[blocked1 ? `${blocked1} bloqué${blocked1 > 1 ? "s" : ""} · tranche 1` : "", blocked2 ? `${blocked2} bloqué${blocked2 > 1 ? "s" : ""} · tranche 2` : ""].filter(Boolean).join(" · ")} : paiement non réglé.
+        </p>
+      )}
+      <p className="mt-1 mb-3 text-xs text-muted">Passez la souris sur un étudiant pour voir où il en est, puis ouvrez sa fiche.</p>
+      <StudentsPipelineBoard students={students} viewAll={false} />
+    </section>
+  );
+}
+
 function RdvSection({ user }: { user: StaffPerformance }) {
   const r = user.rdv!;
   return (
@@ -276,6 +308,8 @@ export default function AdminStaffStatsPage() {
 
       {!user && !error && <SkeletonPage className="mt-6" />}
 
+      {user?.sales && <SalesPipelineBlock salesId={user.id} />}
+
       {user?.sales && <SalesWhatsAppBlock user={user} />}
 
       {user && workHours && (user.sales || user.rdv) && (
@@ -285,6 +319,7 @@ export default function AdminStaffStatsPage() {
         </>
       )}
       {user?.sales && <SalesDossiersBlock user={user} />}
+      {user?.rdv && <AdminRdvOverview rdvUserId={user.id} />}
       {user?.rdv && <RdvSection user={user} />}
       {user && !user.sales && !user.rdv && (
         <p className="mt-6 flex items-center gap-2 text-sm text-muted"><KeyRound className="h-4 w-4" /> Aucune statistique pour ce rôle.</p>

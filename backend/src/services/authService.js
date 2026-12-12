@@ -11,6 +11,7 @@ const whatsappService = require("./whatsappService");
 const emailService = require("./emailService");
 const userRoles = require("../repositories/userRoleRepository");
 const userPermissions = require("../repositories/userPermissionRepository");
+const managers = require("../repositories/managerRepository");
 const logger = require("../logger");
 
 function generateVerificationCode() {
@@ -79,13 +80,23 @@ async function buildSession(user, { impersonatedBy } = {}) {
     await sales.ensureProfile(user.id);
   }
 
-  const roles = await userRoles.getEffectiveRoles(user);
+  // Manager : même session qu'un admin (rôle ADMIN dans le jeton), restreinte aux pages cochées (managerGuard).
+  const isManager = user.role === "MANAGER";
+  const managerPages = isManager ? await managers.pagesOf(user.id) : null;
+  const sessionUser = isManager ? { ...user, role: "ADMIN" } : user;
+
+  const roles = isManager ? ["ADMIN"] : await userRoles.getEffectiveRoles(user);
   const permissions = roles.includes("ADMIN") ? [] : await userPermissions.listForUser(user.id);
+  const tokenOptions = { ...(impersonatedBy ? { impersonatedBy, expiresIn: "2h" } : {}), ...(isManager ? { manager: true } : {}) };
 
   return {
     // Session ouverte par l'admin : courte, et sans le changement de mot de passe forcé (réservé à l'employé).
-    token: signToken(user, roles, permissions, impersonatedBy ? { impersonatedBy, expiresIn: "2h" } : {}),
-    user: { ...userDto(user, { onboardingCompleted, roles, permissions }), ...(impersonatedBy ? { mustChangePassword: false, impersonatedBy } : {}) },
+    token: signToken(sessionUser, roles, permissions, tokenOptions),
+    user: {
+      ...userDto(sessionUser, { onboardingCompleted, roles, permissions }),
+      ...(isManager ? { isManager: true, managerPages } : {}),
+      ...(impersonatedBy ? { mustChangePassword: false, impersonatedBy } : {})
+    },
     profile
   };
 }

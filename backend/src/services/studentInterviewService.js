@@ -55,7 +55,7 @@ async function notifySalesToConfirm(studentId, country, rdvName) {
     type: "INTERVIEW_TO_CONFIRM",
     title: "Choisir le Gestionnaire de dossiers",
     body: `${name} : documents ${country.name} validés. ${rdvName ? `Proposé : ${rdvName}.` : "Aucun Gestionnaire de dossiers disponible pour l'instant."} Choisissez-le pour lui transmettre le dossier.`,
-    link: `/conseiller/etudiants/${studentId}`
+    link: notificationService.focusLink(`/conseiller/etudiants/${studentId}`, "section:interviews")
   };
   if (profile.assigned_sales_id) await notificationService.notify(profile.assigned_sales_id, payload).catch(() => {});
   else await notificationService.notifyAdmins(payload).catch(() => {});
@@ -77,7 +77,7 @@ async function notifyManager(rdvId, studentId, countryName) {
     type: "INTERVIEW_ASSIGNED",
     title: "Entretien à organiser",
     body: `${name} : documents ${countryName} validés. Organisez l'entretien puis choisissez avec lui les universités.`,
-    link: "/rdv",
+    link: notificationService.focusLink(`/rdv/etudiants/${studentId}`, "section:interviews"),
     coverItem: studentId,
     coverScope: "RDV"
   }).catch((err) => logger.error("Notification d'entretien échouée", { message: err.message }));
@@ -173,7 +173,7 @@ async function assignRdv(auth, id, payload) {
     type: "INTERVIEW_ASSIGNED",
     title: "Entretien à organiser",
     body: `${name} : documents ${interview.country_name} validés. Organisez l'entretien puis choisissez avec lui les universités.`,
-    link: "/rdv",
+    link: notificationService.focusLink(`/rdv/etudiants/${interview.student_id}`, "section:interviews"),
     coverItem: interview.student_id,
     coverScope: "RDV"
   }).catch((err) => logger.error("Notification d'entretien (RDV) échouée", { message: err.message }));
@@ -182,7 +182,7 @@ async function assignRdv(auth, id, payload) {
       type: "INTERVIEW_REASSIGNED",
       title: "Dossier réattribué",
       body: `${name} (${interview.country_name}) a été confié à un autre Gestionnaire de dossiers.`,
-      link: "/rdv"
+      link: notificationService.focusLink(`/rdv/etudiants/${interview.student_id}`, "section:interviews")
     }).catch(() => {});
   }
   if (firstConfirmation) {
@@ -190,7 +190,7 @@ async function assignRdv(auth, id, payload) {
       type: "INTERVIEW_ASSIGNED",
       title: "Vos documents sont validés",
       body: `Votre Gestionnaire de dossiers ${rdvUser.prenom} ${rdvUser.nom} va vous contacter pour un entretien afin de choisir ensemble votre université en ${interview.country_name}.`,
-      link: "/espace"
+      link: notificationService.focusLink("/espace", "section:progression")
     }).catch(() => {});
   }
   return dto(await interviewRepo.findById(id));
@@ -236,7 +236,7 @@ async function schedule(auth, id, payload) {
     type: "INTERVIEW_SCHEDULED",
     title: "Entretien programmé",
     body: `Votre entretien d'orientation (${interview.country_name}) est prévu le ${date.toLocaleString("fr-FR")}.${link ? " Un lien de visio est disponible dans votre espace." : ""}`,
-    link: "/espace"
+    link: notificationService.focusLink("/espace", "section:progression")
   }).catch(() => {});
   return dto(await interviewRepo.findById(id));
 }
@@ -273,13 +273,13 @@ async function chooseUniversities(auth, id, payload) {
 
   const profile = await studentRepo.ensureProfile(interview.student_id);
   const body = `Entretien terminé : ${picks.length} université${picks.length > 1 ? "s" : ""} choisie${picks.length > 1 ? "s" : ""} en ${interview.country_name}. Vous pouvez maintenant déposer les documents propres à chaque université.`;
-  await notificationService.notify(interview.student_id, { type: "INTERVIEW_COMPLETED", title: "Universités choisies", body, link: "/espace" }).catch(() => {});
+  await notificationService.notify(interview.student_id, { type: "INTERVIEW_COMPLETED", title: "Universités choisies", body, link: notificationService.focusLink("/espace", "section:progression") }).catch(() => {});
   if (profile.assigned_sales_id) {
     await notificationService.notify(profile.assigned_sales_id, {
       type: "INTERVIEW_COMPLETED",
       title: "Universités choisies",
       body: `${interview.prenom} ${interview.nom} : ${body}`,
-      link: `/conseiller/etudiants/${interview.student_id}`
+      link: notificationService.focusLink(`/conseiller/etudiants/${interview.student_id}`, "section:choices")
     }).catch(() => {});
   }
   return dto(await interviewRepo.findById(id));

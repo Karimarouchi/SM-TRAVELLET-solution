@@ -1,11 +1,13 @@
 import ApplicationBlockers from "@/components/ApplicationBlockers";
 import { Skeleton, SkeletonRows } from "@/components/ui/skeleton";
-import { STAGE_META, StageBadge } from "@/components/admin/StudentsPipelineBoard";
+import StudentsPipelineBoard, { STAGE_META, StageBadge } from "@/components/admin/StudentsPipelineBoard";
+import StageStudentsDrawer, { type StageDrawerData, type StageDrawerItem } from "@/components/StageStudentsDrawer";
 import MyCommissionsCard from "@/components/MyCommissionsCard";
 import { PassportBadge } from "@/components/PassportBadge";
 import { UserAvatar } from "@/components/ui/user-avatar";
-import { fetchSalesOverview, formatMoney, getSession, type PipelineStageKey, type SalesAttentionItem, type SalesOverview, type SalesOverviewStudent } from "@/lib/auth";
+import { contactSalesAction, fetchSalesOverview, formatMoney, getSession, markPaymentContacted, setPaymentFollowup, updateStudentProfileByStaff, type PipelineStageKey, type SalesAttentionItem, type SalesOverview, type SalesOverviewStudent } from "@/lib/auth";
 import { useLanguage } from "@/lib/i18n";
+import { ACTION_STYLES, salesActionCategory } from "@/lib/actionStyles";
 import { fetchWhatsAppUnread } from "@/lib/whatsapp";
 import { cn } from "@/lib/utils";
 import {
@@ -14,6 +16,7 @@ import {
   ArrowRight,
   Banknote,
   CalendarClock,
+  CalendarDays,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
@@ -28,7 +31,8 @@ import {
   Users
 } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { FancySelect } from "@/components/ui/fancy-select";
+import { Link } from "react-router-dom";
 
 type Filter = "all" | "attention" | "docs" | "payment" | "in_progress" | PipelineStageKey;
 type Sort = "priority" | "recent" | "name";
@@ -41,11 +45,13 @@ const STAGE_ORDER: PipelineStageKey[] = [
   "onboarding",
   "no_application",
   "in_translation",
+  "registration_blocked",
   "ready_to_apply",
   "applied",
   "waiting_response",
   "interview",
   "accepted",
+  "visa_payment_blocked",
   "visa_preparation",
   "visa_submitted",
   "rejected",
@@ -57,17 +63,11 @@ const STAGE_ORDER: PipelineStageKey[] = [
 const NOT_IN_PROGRESS: PipelineStageKey[] = ["completed", "rejected", "visa_rejected"];
 
 const STAGE_GROUPS: Array<{ fr: string; en: string; stages: PipelineStageKey[] }> = [
-  { fr: "Dossier", en: "File", stages: ["onboarding", "no_application", "in_translation", "ready_to_apply"] },
-  { fr: "Université", en: "University", stages: ["applied", "waiting_response", "interview", "accepted"] },
+  { fr: "Dossier", en: "File", stages: ["onboarding", "no_application", "in_translation", "registration_blocked", "ready_to_apply"] },
+  { fr: "Université", en: "University", stages: ["applied", "waiting_response", "interview", "accepted", "visa_payment_blocked"] },
   { fr: "Visa", en: "Visa", stages: ["visa_preparation", "visa_submitted"] },
   { fr: "Refus et reports", en: "Refusals and postponed", stages: ["rejected", "visa_rejected", "postponed", "visa_postponed"] }
 ];
-
-const TONE: Record<SalesAttentionItem["tone"], string> = {
-  danger: "border-red-200 bg-red-50 text-red-700",
-  warning: "border-amber-200 bg-amber-50 text-amber-800",
-  info: "border-violet-200 bg-violet-50 text-violet-700"
-};
 
 function matchesFilter(student: SalesOverviewStudent, filter: Filter): boolean {
   switch (filter) {
@@ -101,18 +101,153 @@ function CoverTag({ student }: { student: SalesOverviewStudent }) {
   return <span className="inline-flex shrink-0 items-center rounded-full bg-orange-100 px-2 py-0.5 text-[10px] font-bold text-orange-700">Remplacement de {student.coverOwnerName}</span>;
 }
 
-function AttentionChips({ items, limit = 3 }: { items: SalesAttentionItem[]; limit?: number }) {
-  if (!items.length) return null;
+const ACTION_TITLES: Record<string, [string, string]> = {
+  "registration-payment": ["Relancer le paiement · tranche 1", "Chase payment · instalment 1"],
+  "visa-payment": ["Relancer le paiement · tranche 2", "Chase payment · instalment 2"],
+  "docs-review": ["Documents à valider", "Documents to review"],
+  payment: ["Paiement en retard", "Payment overdue"],
+  passport: ["Passeport à vérifier", "Passport to check"],
+  onboarding: ["Relancer l'onboarding", "Chase onboarding"],
+  stalled: ["Relancer : aucune candidature", "Chase: no application"],
+  "visa-docs": ["Valider les documents visa", "Validate visa documents"],
+  rejected: ["Proposer une suite", "Propose a next step"],
+  intake: ["Choisir la session de départ", "Choose the departure intake"]
+};
+
+// Session de départ : le conseiller choisit parmi les 4 prochaines sessions ; l'alerte disparaît aussitôt.
+function IntakePicker({ intakes, onPick }: { intakes: string[]; onPick: (intake: string) => void }) {
+  const { t } = useLanguage();
+  const [open, setOpen] = useState(false);
   return (
-    <span className="flex flex-wrap gap-1.5">
-      {items.slice(0, limit).map((item) => (
-        <span key={item.key} className={cn("inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold", TONE[item.tone])}>
-          {item.tone === "danger" ? <AlertTriangle className="h-2.5 w-2.5" aria-hidden /> : null}
-          {item.text}
-        </span>
-      ))}
-      {items.length > limit && <span className="text-[10px] font-bold text-muted">+{items.length - limit}</span>}
+    <span className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg bg-indigo-600 px-3 py-2 text-xs font-bold text-white transition hover:bg-indigo-700"
+      >
+        <CalendarDays className="h-3.5 w-3.5" aria-hidden /> {t("Choisir la session", "Choose intake")}
+      </button>
+      {open && (
+        <div className="absolute right-0 z-30 mt-2 w-56 rounded-xl border border-line bg-white p-2 shadow-lg">
+          <p className="mb-1.5 px-1 text-[11px] font-semibold text-mid">{t("Session de départ de l'étudiant :", "Student's departure intake:")}</p>
+          {intakes.map((label) => (
+            <button key={label} type="button" onClick={() => { setOpen(false); onPick(label); }} className="block w-full rounded-lg px-2.5 py-1.5 text-left text-xs font-bold text-dark hover:bg-indigo-50 hover:text-indigo-700">
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
     </span>
+  );
+}
+
+
+// Choix de la date de relance : l'action disparaît maintenant et revient à la date choisie si rien n'est réglé.
+function FollowUpPicker({ onPick }: { onPick: (date: string) => void }) {
+  const { t } = useLanguage();
+  const [open, setOpen] = useState(false);
+  const [date, setDate] = useState("");
+  const today = new Date();
+  const ymd = (offset: number) => {
+    const d = new Date(today);
+    d.setDate(d.getDate() + offset);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  };
+  const pick = (value: string) => { if (value) { setOpen(false); onPick(value); } };
+  return (
+    <span className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-line bg-white px-2.5 py-2 text-xs font-bold text-mid transition hover:border-brand hover:text-brand"
+      >
+        <CalendarClock className="h-3.5 w-3.5" aria-hidden /> {t("Relancer le…", "Follow up on…")}
+      </button>
+      {open && (
+        <div className="absolute right-0 z-30 mt-2 w-60 rounded-xl border border-line bg-white p-3 shadow-lg">
+          <p className="mb-2 text-[11px] font-semibold text-mid">{t("L'action revient à cette date si rien n'est réglé.", "The action comes back on that date if nothing is settled.")}</p>
+          <div className="mb-2 flex flex-wrap gap-1.5">
+            {[1, 3, 7].map((n) => (
+              <button key={n} type="button" onClick={() => pick(ymd(n))} className="rounded-lg bg-brand/10 px-2.5 py-1 text-[11px] font-bold text-brand hover:bg-brand/20">
+                {n === 1 ? t("Demain", "Tomorrow") : t(`Dans ${n} j`, `In ${n} d`)}
+              </button>
+            ))}
+          </div>
+          <div className="flex items-center gap-1.5">
+            <input type="date" value={date} min={ymd(0)} onChange={(e) => setDate(e.target.value)} className="min-w-0 flex-1 rounded-lg border border-line px-2 py-1.5 text-xs" />
+            <button type="button" disabled={!date} onClick={() => pick(date)} className="rounded-lg bg-brand px-2.5 py-1.5 text-xs font-bold text-white disabled:opacity-40">OK</button>
+          </div>
+        </div>
+      )}
+    </span>
+  );
+}
+
+// Une vraie action = une ligne. WhatsApp ouvre la conversation et enregistre le contact : l'action disparaît,
+// puis revient le lendemain de la date de relance (3 jours par défaut) si la situation n'est pas réglée.
+function ActionRow({ student, item, intakes, onDone }: { student: SalesOverviewStudent; item: SalesAttentionItem; intakes: string[]; onDone: () => void }) {
+  const { t } = useLanguage();
+  const [titleFr, titleEn] = ACTION_TITLES[item.key] || [item.text, item.text];
+  const wa = whatsappHref(student.phone);
+  const chase = item.action === "payment-contact" && item.applicationId;
+  const style = ACTION_STYLES[salesActionCategory(item.key)];
+  const isPassport = item.key === "passport";
+  const [error, setError] = useState("");
+  const canContact = Boolean((chase || item.snoozable) && !isPassport);
+  const markContacted = (date?: string) => {
+    const done = chase
+      ? date ? setPaymentFollowup(item.applicationId!, date) : markPaymentContacted(item.applicationId!)
+      : contactSalesAction(student.id, item.key, date);
+    done.then(() => onDone()).catch((err) => setError(err instanceof Error ? err.message : "Action impossible."));
+  };
+  return (
+    <div className={cn("flex flex-wrap items-center gap-3 rounded-2xl border p-3.5 shadow-sm sm:flex-nowrap", style.box)}>
+      <span className={cn("flex h-10 w-10 shrink-0 items-center justify-center rounded-xl", style.icon)}>
+        {item.key === "passport" ? <KeyRound className="h-5 w-5" aria-hidden /> : item.tone === "danger" ? <AlertTriangle className="h-5 w-5" aria-hidden /> : item.key === "docs-review" || item.key === "visa-docs" ? <FileCheck2 className="h-5 w-5" aria-hidden /> : <ClipboardCheck className="h-5 w-5" aria-hidden />}
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="text-sm font-bold text-dark">{t(titleFr, titleEn)}</p>
+        <p className="mt-0.5 truncate text-xs text-mid">
+          <Link to={`/conseiller/etudiants/${student.id}`} className="font-semibold text-dark hover:text-brand hover:underline">{fullName(student)}</Link>
+          {" · "}{item.text}
+        </p>
+        {error && <p className="mt-0.5 text-[11px] font-semibold text-red-600">{error}</p>}
+      </div>
+      <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
+        {canContact && wa && (
+          <button
+            type="button"
+            onClick={() => { window.open(wa, "_blank", "noopener"); markContacted(); }}
+            title={t("Ouvre WhatsApp et retire l'action ; elle revient si rien n'est réglé", "Opens WhatsApp and hides the action; it returns if nothing is settled")}
+            className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-bold text-white transition hover:bg-emerald-700"
+          >
+            <MessageCircle className="h-3.5 w-3.5" aria-hidden /> WhatsApp
+          </button>
+        )}
+        {canContact && <FollowUpPicker onPick={(date) => markContacted(date)} />}
+        {item.key === "intake" && (
+          <IntakePicker
+            intakes={intakes}
+            onPick={(intake) => updateStudentProfileByStaff(student.id, { targetIntake: intake }).then(() => onDone()).catch((err) => setError(err instanceof Error ? err.message : "Action impossible."))}
+          />
+        )}
+        {isPassport && (
+          <button
+            type="button"
+            onClick={() => markContacted()}
+            title={t("L'étudiant refait son passeport : l'action disparaît et revient dans 15 jours si ce n'est pas fait", "The student renews the passport: the action disappears and returns in 15 days if not done")}
+            className="inline-flex items-center gap-1 rounded-lg bg-orange-500 px-3 py-2 text-xs font-bold text-white transition hover:bg-orange-600"
+          >
+            <KeyRound className="h-3.5 w-3.5" aria-hidden /> {t("L'étudiant le refait", "Student is renewing it")}
+          </button>
+        )}
+        <Link to={`/conseiller/etudiants/${student.id}`} className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3 py-2 text-xs font-bold text-white transition hover:bg-brand-hover">
+          {t("Ouvrir", "Open")} <ArrowRight className="h-3.5 w-3.5" aria-hidden />
+        </Link>
+      </div>
+    </div>
   );
 }
 
@@ -204,17 +339,29 @@ function KpiTile({
   );
 }
 
+function destinationsOf(s: SalesOverviewStudent): string[] {
+  const set = new Set<string>();
+  if (s.application?.countryName) set.add(s.application.countryName);
+  for (const c of s.preferredCountries || []) if (c) set.add(c);
+  return [...set];
+}
+function matchesDestination(s: SalesOverviewStudent, destination: string) {
+  return !destination || destinationsOf(s).includes(destination);
+}
+
 export default function SalesEspacePage() {
   const { t } = useLanguage();
   const session = getSession();
-  const navigate = useNavigate();
   const [data, setData] = useState<SalesOverview | null>(null);
   const [error, setError] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   const [sort, setSort] = useState<Sort>("priority");
   const [search, setSearch] = useState("");
+  const [destination, setDestination] = useState("");
   const [unread, setUnread] = useState(0);
   const [page, setPage] = useState(1);
+
+  const reload = () => { fetchSalesOverview().then(setData).catch(() => undefined); };
 
   useEffect(() => {
     fetchSalesOverview()
@@ -231,20 +378,65 @@ export default function SalesEspacePage() {
   // Les dossiers terminés (visa obtenu) sont dans l'archive, plus dans cette liste.
   const students = allStudents.filter((s) => s.stage !== "completed");
   const archivedCount = allStudents.length - students.length;
-  const urgent = useMemo(() => students.filter((s) => s.attention.length > 0).slice(0, 6), [students]);
+  const [showAllActions, setShowAllActions] = useState(false);
+  // Une ligne par vraie action, la plus urgente d'abord.
+  const actions = useMemo(
+    () => students
+      .flatMap((student) => student.attention.map((item) => ({ student, item })))
+      .sort((a, b) => b.item.weight - a.item.weight || fullName(a.student).localeCompare(fullName(b.student))),
+    [students]
+  );
+  const shownActions = showAllActions ? actions : actions.slice(0, 6);
+
+  // Cartes d'indicateurs : un clic ouvre la liste détaillée des étudiants concernés (comme chez le Gestionnaire de dossiers).
+  const [drawer, setDrawer] = useState<StageDrawerData | null>(null);
+  const money = (p: SalesOverviewStudent["payment"]) => (p?.remaining[0] ? `${t("reste", "left")} ${formatMoney(p.remaining[0].amount, p.remaining[0].currency)}` : "");
+  const openDrawer = (kind: "attention" | "docs" | "payment" | "in_progress" | "visa") => {
+    const list = kind === "visa" ? allStudents.filter((s) => s.stage === "completed") : students.filter((s) => matchesFilter(s, kind));
+    const base = (s: SalesOverviewStudent): StageDrawerItem => ({ key: s.id, studentId: s.id, name: fullName(s), line: s.preferredCountries.join(", ") || s.email, country: s.application?.countryName });
+    const config: Record<typeof kind, { title: string; hint: string; tone: string; icon: StageDrawerData["icon"]; item: (s: SalesOverviewStudent) => StageDrawerItem }> = {
+      attention: { title: t("À traiter", "To handle"), hint: t("dossiers demandant une action", "files needing action"), tone: "bg-amber-100 text-amber-600", icon: ClipboardCheck,
+        item: (s) => ({ ...base(s), detail: s.attention[0]?.text, badge: `${s.attention.length} ${t(s.attention.length > 1 ? "actions" : "action", s.attention.length > 1 ? "actions" : "action")}`, badgeTone: "bg-amber-100 text-amber-800" }) },
+      docs: { title: t("Documents", "Documents"), hint: t("à valider", "to review"), tone: "bg-sky-100 text-sky-600", icon: FileCheck2,
+        item: (s) => ({ ...base(s), detail: `${s.docs.toReview} ${t("à valider", "to review")}${s.docs.rejected ? ` · ${s.docs.rejected} ${t("refusé(s)", "rejected")}` : ""}`, badge: `${s.docs.toReview}`, badgeTone: "bg-sky-100 text-sky-700" }) },
+      payment: { title: t("Paiements", "Payments"), hint: t("en retard", "overdue"), tone: "bg-red-100 text-red-600", icon: Banknote,
+        item: (s) => ({ ...base(s), detail: money(s.payment), badge: t("En retard", "Overdue"), badgeTone: "bg-red-100 text-red-600" }) },
+      in_progress: { title: t("En cours", "In progress"), hint: t("candidatures et visas", "applications and visas"), tone: "bg-violet-100 text-brand", icon: GraduationCap,
+        item: (s) => ({ ...base(s), detail: s.application ? `${s.application.universityName}${s.application.fieldOfStudy ? ` · ${s.application.fieldOfStudy}` : ""}` : "", badge: STAGE_META[s.stage].label, badgeTone: "bg-slate-100 text-slate-600" }) },
+      visa: { title: t("Visas obtenus", "Visas granted"), hint: t("dossiers terminés", "completed files"), tone: "bg-emerald-100 text-emerald-600", icon: Trophy,
+        item: (s) => ({ ...base(s), detail: s.application ? `${s.application.universityName}` : "", badge: t("Visa obtenu", "Visa granted"), badgeTone: "bg-emerald-100 text-emerald-700" }) }
+    };
+    const c = config[kind];
+    setDrawer({ title: c.title, hint: c.hint, tone: c.tone, icon: c.icon, items: list.map(c.item), profilePath: (id) => `/conseiller/etudiants/${id}` });
+  };
+
+  // Pipeline : même Kanban que le dashboard admin, limité à mes étudiants.
+  const pipelineStudents = allStudents.map((s) => ({
+    id: s.id, prenom: s.prenom, nom: s.nom, email: s.email, avatarUrl: s.avatarUrl, isActive: s.isActive, assignedSalesName: null, stage: s.stage,
+    applications: s.application ? [{ id: s.application.id, countryName: s.application.countryName, universityName: s.application.universityName, status: s.application.status, visaStatus: s.application.visaStatus, rdvName: null, updatedAt: null }] : []
+  }));
+  const blockedT1 = allStudents.filter((s) => s.stage === "registration_blocked").length;
+  const blockedT2 = allStudents.filter((s) => s.stage === "visa_payment_blocked").length;
+
+  // Destinations : pays de la candidature, sinon pays souhaités. Un étudiant peut en avoir plusieurs.
+  const destinationOptions = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const s of students) for (const d of destinationsOf(s)) counts.set(d, (counts.get(d) || 0) + 1);
+    return [...counts.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+  }, [students]);
 
   const visible = useMemo(() => {
     const q = search.trim().toLowerCase();
-    const list = students.filter((s) => matchesFilter(s, filter) && (!q || `${s.prenom} ${s.nom} ${s.email} ${s.phone}`.toLowerCase().includes(q)));
+    const list = students.filter((s) => matchesFilter(s, filter) && matchesDestination(s, destination) && (!q || `${s.prenom} ${s.nom} ${s.email} ${s.phone}`.toLowerCase().includes(q)));
     if (sort === "recent") return [...list].sort((a, b) => (b.createdAt || "").localeCompare(a.createdAt || ""));
     if (sort === "name") return [...list].sort((a, b) => fullName(a).localeCompare(fullName(b)));
     return list;
-  }, [students, filter, search, sort]);
+  }, [students, filter, search, sort, destination]);
 
   // Retour à la première page quand le filtre, la recherche ou le tri change.
   useEffect(() => {
     setPage(1);
-  }, [filter, search, sort]);
+  }, [filter, search, sort, destination]);
   const pageCount = Math.max(1, Math.ceil(visible.length / PAGE_SIZE));
   const currentPage = Math.min(page, pageCount);
   const paged = visible.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
@@ -299,12 +491,28 @@ export default function SalesEspacePage() {
       {error && <p role="alert" className="mt-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-600">{error}</p>}
 
       {/* ── Indicateurs (cliquables : ils filtrent la liste) ─────────── */}
+      <section className="mt-6 rounded-[24px] border border-line bg-white p-5 shadow-sm sm:p-6" aria-label={t("Pipeline des étudiants", "Student pipeline")}>
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="font-display text-lg font-bold text-dark">{t("Pipeline de mes étudiants", "My students' pipeline")}</h2>
+          <span className="text-xs text-muted">{allStudents.length} {t(allStudents.length > 1 ? "étudiants" : "étudiant", allStudents.length > 1 ? "students" : "student")}</span>
+        </div>
+        {(blockedT1 > 0 || blockedT2 > 0) && (
+          <p className="mt-3 flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700" role="status">
+            <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden />
+            {[blockedT1 ? `${blockedT1} ${t("bloqué(s) · tranche 1", "blocked · instalment 1")}` : "", blockedT2 ? `${blockedT2} ${t("bloqué(s) · tranche 2", "blocked · instalment 2")}` : ""].filter(Boolean).join(" · ")} : {t("paiement non réglé, contactez l'étudiant.", "payment due, contact the student.")}
+          </p>
+        )}
+        <p className="mt-1 mb-3 text-xs text-muted">{t("Passez la souris sur un étudiant pour voir où il en est, puis ouvrez sa fiche.", "Hover a student to see where they stand, then open their file.")}</p>
+        <StudentsPipelineBoard students={pipelineStudents} viewAll={false} />
+      </section>
+
       <section className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-5" aria-label={t("Indicateurs", "Indicators")}>
-        <KpiTile icon={ClipboardCheck} label={t("À traiter", "To handle")} value={k?.needAttention ?? "–"} hint={t("dossiers demandant une action", "files needing action")} tone="bg-amber-100 text-amber-600" active={filter === "attention"} onClick={() => toggle("attention")} />
-        <KpiTile icon={FileCheck2} label={t("Documents", "Documents")} value={k?.docsToReview ?? "–"} hint={t("à valider", "to review")} tone="bg-sky-100 text-sky-600" active={filter === "docs"} onClick={() => toggle("docs")} />
-        <KpiTile icon={Banknote} label={t("Paiements", "Payments")} value={k?.paymentsLate ?? "–"} hint={t("en retard", "overdue")} tone="bg-red-100 text-red-600" active={filter === "payment"} onClick={() => toggle("payment")} />
-        <KpiTile icon={GraduationCap} label={t("En cours", "In progress")} value={k?.inProgress ?? "–"} hint={t("candidatures et visas", "applications and visas")} tone="bg-violet-100 text-brand" active={filter === "in_progress"} onClick={() => toggle("in_progress")} />
-        <KpiTile icon={Trophy} label={t("Visas obtenus", "Visas granted")} value={k?.visasObtained ?? "–"} hint={t("dossiers terminés", "completed files")} tone="bg-emerald-100 text-emerald-600" active={false} onClick={() => navigate("/archive")} />
+        <KpiTile icon={ClipboardCheck} label={t("À traiter", "To handle")} value={k?.needAttention ?? "–"} hint={t("dossiers demandant une action", "files needing action")} tone="bg-amber-100 text-amber-600" active={false} onClick={() => openDrawer("attention")} />
+        <KpiTile icon={FileCheck2} label={t("Documents", "Documents")} value={k?.docsToReview ?? "–"} hint={t("à valider", "to review")} tone="bg-sky-100 text-sky-600" active={false} onClick={() => openDrawer("docs")} />
+        <KpiTile icon={Banknote} label={t("Paiements", "Payments")} value={k?.paymentsLate ?? "–"} hint={t("en retard", "overdue")} tone="bg-red-100 text-red-600" active={false} onClick={() => openDrawer("payment")} />
+        <KpiTile icon={GraduationCap} label={t("En cours", "In progress")} value={k?.inProgress ?? "–"} hint={t("candidatures et visas", "applications and visas")} tone="bg-violet-100 text-brand" active={false} onClick={() => openDrawer("in_progress")} />
+        <KpiTile icon={Trophy} label={t("Visas obtenus", "Visas granted")} value={k?.visasObtained ?? "–"} hint={t("dossiers terminés", "completed files")} tone="bg-emerald-100 text-emerald-600" active={false} onClick={() => openDrawer("visa")} />
+        <StageStudentsDrawer data={drawer} onClose={() => setDrawer(null)} />
       </section>
 
       {/* ── À traiter maintenant + commissions ──────────────────────── */}
@@ -314,15 +522,15 @@ export default function SalesEspacePage() {
             <h2 id="urgent-title" className="flex items-center gap-2 font-display text-lg font-bold text-dark">
               <Sparkles className="h-5 w-5 text-brand" aria-hidden /> {t("À traiter maintenant", "To handle now")}
             </h2>
-            {k && k.needAttention > urgent.length && (
-              <button type="button" onClick={() => toggle("attention")} className="text-xs font-bold text-brand hover:underline">
-                {t(`Voir les ${k.needAttention}`, `See all ${k.needAttention}`)}
+            {actions.length > 6 && (
+              <button type="button" onClick={() => setShowAllActions((v) => !v)} className="text-xs font-bold text-brand hover:underline">
+                {showAllActions ? t("Réduire", "Show less") : t(`Voir les ${actions.length}`, `See all ${actions.length}`)}
               </button>
             )}
           </div>
           {!data ? (
             !error && <SkeletonRows rows={3} />
-          ) : urgent.length === 0 ? (
+          ) : actions.length === 0 ? (
             <div className="flex items-center gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/70 px-5 py-4">
               <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-600"><CheckCircle2 className="h-5 w-5" aria-hidden /></span>
               <div>
@@ -332,20 +540,8 @@ export default function SalesEspacePage() {
             </div>
           ) : (
             <div className="space-y-2.5">
-              {urgent.map((student) => (
-                <div key={student.id} className="flex flex-wrap items-center gap-3 rounded-2xl border border-line bg-white p-3.5 shadow-sm transition hover:border-brand/40 sm:flex-nowrap">
-                  <UserAvatar name={fullName(student)} src={student.avatarUrl} size="md" />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Link to={`/conseiller/etudiants/${student.id}`} className="truncate text-sm font-extrabold text-dark hover:text-brand">{fullName(student)}</Link>
-                      <StageBadge stage={student.stage} />
-                      <CoverTag student={student} />
-                    </div>
-                    <div className="mt-1.5"><AttentionChips items={student.attention} /></div>
-                    {student.stage === "no_application" && <ApplicationBlockers blockers={student.blockers} compact className="mt-2" />}
-                  </div>
-                  <RowActions student={student} />
-                </div>
+              {shownActions.map(({ student, item }) => (
+                <ActionRow key={`${student.id}-${item.key}`} student={student} item={item} intakes={data?.intakes || []} onDone={reload} />
               ))}
             </div>
           )}
@@ -425,6 +621,7 @@ export default function SalesEspacePage() {
           ))}
         </div>
         <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
           <div className="relative w-full sm:w-72">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden />
             <input
@@ -433,6 +630,20 @@ export default function SalesEspacePage() {
               placeholder={t("Rechercher un étudiant, e-mail, téléphone…", "Search a student, email, phone…")}
               className="w-full rounded-xl border border-line bg-white py-2.5 pl-9 pr-3 text-sm outline-none focus:border-brand focus:ring-2 focus:ring-brand/20"
             />
+          </div>
+          {destinationOptions.length > 0 && (
+            <div className="w-full sm:w-56">
+              <FancySelect
+                value={destination}
+                onChange={setDestination}
+                placeholder={t("Toutes les destinations", "All destinations")}
+                options={[
+                  { value: "", label: t("Toutes les destinations", "All destinations") },
+                  ...destinationOptions.map(([name, count]) => ({ value: name, label: `${name} (${count})` }))
+                ]}
+              />
+            </div>
+          )}
           </div>
           <div className="flex items-center gap-1 rounded-xl border border-line bg-white p-1 shadow-sm" role="group" aria-label={t("Trier", "Sort")}>
             {([["priority", t("Priorité", "Priority")], ["recent", t("Récents", "Recent")], ["name", t("Nom", "Name")]] as Array<[Sort, string]>).map(([id, label]) => (
@@ -451,73 +662,46 @@ export default function SalesEspacePage() {
 
         {visible.length > 0 && (
           <>
-            {/* Ordinateur : tableau */}
-            <div className="mt-4 hidden overflow-hidden rounded-2xl border border-line bg-white shadow-sm md:block">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b border-line bg-slate-50 text-left text-[11px] font-bold uppercase tracking-wider text-muted">
-                    <th className="px-4 py-3">{t("Étudiant", "Student")}</th>
-                    <th className="px-3 py-3">{t("Étape", "Stage")}</th>
-                    <th className="px-3 py-3">{t("Documents", "Documents")}</th>
-                    <th className="px-3 py-3">{t("Passeport", "Passport")}</th>
-                    <th className="px-3 py-3">{t("Paiement", "Payment")}</th>
-                    <th className="px-4 py-3 text-right">{t("Actions", "Actions")}</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-line/60">
-                  {paged.map((student) => (
-                    <tr key={student.id} className="align-top transition hover:bg-brand/5">
-                      <td className="px-4 py-3">
-                        <div className="flex items-center gap-3">
-                          <UserAvatar name={fullName(student)} src={student.avatarUrl} size="lg" />
-                          <div className="min-w-0">
-                            <Link to={`/conseiller/etudiants/${student.id}`} className="block truncate text-sm font-bold text-dark hover:text-brand">{fullName(student)}</Link>
-                            <p className="truncate text-[11px] text-muted">{student.preferredCountries.join(", ") || student.email}</p>
-                            <CoverTag student={student} />
-                            {student.attention.length > 0 && <div className="mt-1.5"><AttentionChips items={student.attention} limit={2} /></div>}
-                            {student.stage === "no_application" && <ApplicationBlockers blockers={student.blockers} compact className="mt-2 max-w-sm" />}
-                          </div>
-                        </div>
-                      </td>
-                      <td className="px-3 py-3">
-                        <StageBadge stage={student.stage} />
-                        {student.application && <p className="mt-1 max-w-[180px] truncate text-[11px] text-muted">{student.application.universityName}{student.application.fieldOfStudy ? ` · ${student.application.fieldOfStudy}` : ""}</p>}
-                        {student.nextInterviewAt && (
-                          <p className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-violet-700">
-                            <CalendarClock className="h-3 w-3" aria-hidden /> {new Date(student.nextInterviewAt).toLocaleString("fr-FR", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}
-                          </p>
-                        )}
-                      </td>
-                      <td className="px-3 py-3"><DocsCell docs={student.docs} /></td>
-                      <td className="px-3 py-3"><PassportBadge status={student.passport.status} expiresOn={student.passport.expiresOn} monthsLeft={student.passport.monthsLeft} /></td>
-                      <td className="px-3 py-3"><PaymentBadge payment={student.payment} /></td>
-                      <td className="px-4 py-3"><div className="flex justify-end"><RowActions student={student} compact /></div></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-
-            {/* Téléphone : cartes */}
-            <div className="mt-4 space-y-3 md:hidden">
+            {/* Cartes : une par étudiant, même hauteur et mêmes zones pour tous */}
+            <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
               {paged.map((student) => (
-                <article key={student.id} className="rounded-2xl border border-line bg-white p-4 shadow-sm">
+                <article key={student.id} className="flex h-full flex-col rounded-2xl border border-line bg-white p-4 shadow-sm transition hover:border-brand/40 hover:shadow-md">
                   <div className="flex items-start gap-3">
-                    <UserAvatar name={fullName(student)} src={student.avatarUrl} size="md" />
+                    <UserAvatar name={fullName(student)} src={student.avatarUrl} size="lg" />
                     <div className="min-w-0 flex-1">
-                      <Link to={`/conseiller/etudiants/${student.id}`} className="block truncate text-sm font-extrabold text-dark">{fullName(student)}</Link>
+                      <Link to={`/conseiller/etudiants/${student.id}`} className="block truncate text-sm font-extrabold text-dark hover:text-brand">{fullName(student)}</Link>
                       <p className="truncate text-[11px] text-muted">{student.preferredCountries.join(", ") || student.email}</p>
-                      <div className="mt-2 flex flex-wrap items-center gap-1.5"><StageBadge stage={student.stage} /><CoverTag student={student} /></div>
+                      <CoverTag student={student} />
                     </div>
+                    {student.targetIntake && (
+                      <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-700" title={t("Session de départ", "Departure intake")}>
+                        <CalendarDays className="h-3 w-3" aria-hidden /> {student.targetIntake}
+                      </span>
+                    )}
                   </div>
-                  {student.attention.length > 0 && <div className="mt-3"><AttentionChips items={student.attention} limit={3} /></div>}
-                  {student.stage === "no_application" && <ApplicationBlockers blockers={student.blockers} compact className="mt-3" />}
+                  <div className="mt-2"><StageBadge stage={student.stage} /></div>
+                  <div className="mt-3 min-h-[2.25rem] text-[11px] text-muted">
+                    {student.application && <p className="truncate">{student.application.universityName}{student.application.fieldOfStudy ? ` · ${student.application.fieldOfStudy}` : ""}</p>}
+                    {student.nextInterviewAt && (
+                      <p className="mt-0.5 inline-flex items-center gap-1 font-semibold text-violet-700">
+                        <CalendarClock className="h-3 w-3" aria-hidden /> {new Date(student.nextInterviewAt).toLocaleString("fr-FR", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}
+                      </p>
+                    )}
+                    {student.stage === "no_application" && <ApplicationBlockers blockers={student.blockers} compact className="mt-1" />}
+                  </div>
                   <div className="mt-3 grid grid-cols-3 gap-2 rounded-xl bg-slate-50 p-2.5">
                     <div><p className="text-[10px] font-bold uppercase text-muted">{t("Docs", "Docs")}</p><div className="mt-1"><DocsCell docs={student.docs} /></div></div>
-                    <div><p className="text-[10px] font-bold uppercase text-muted">{t("Passeport", "Passport")}</p><div className="mt-1"><PassportBadge status={student.passport.status} monthsLeft={student.passport.monthsLeft} /></div></div>
+                    <div><p className="text-[10px] font-bold uppercase text-muted">{t("Passeport", "Passport")}</p><div className="mt-1"><PassportBadge status={student.passport.status} expiresOn={student.passport.expiresOn} monthsLeft={student.passport.monthsLeft} /></div></div>
                     <div><p className="text-[10px] font-bold uppercase text-muted">{t("Paiement", "Payment")}</p><div className="mt-1"><PaymentBadge payment={student.payment} /></div></div>
                   </div>
-                  <div className="mt-3 flex justify-end"><RowActions student={student} /></div>
+                  <div className="mt-auto flex items-center justify-between gap-2 pt-3">
+                    {student.attention.length > 0 ? (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-bold text-amber-800">
+                        <AlertTriangle className="h-3 w-3" aria-hidden /> {student.attention.length} {t(student.attention.length > 1 ? "actions" : "action", student.attention.length > 1 ? "actions" : "action")}
+                      </span>
+                    ) : <span className="text-[11px] font-semibold text-emerald-700">{t("À jour", "Up to date")}</span>}
+                    <RowActions student={student} compact />
+                  </div>
                 </article>
               ))}
             </div>

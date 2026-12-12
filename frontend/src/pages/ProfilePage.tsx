@@ -9,7 +9,6 @@ import {
   ENGLISH_TESTS,
   FRENCH_TESTS,
   FUNDING,
-  INTAKES,
   EXTRA_LANGUAGES,
   LANG_LEVELS,
   OPTIONAL_LANG_LEVELS,
@@ -457,8 +456,8 @@ export default function ProfilePage() {
                               <Field label="Formation souhaitée" required error={errors.targetField}>
                                 <input className={fieldInputClass(Boolean(errors.targetField))} maxLength={80} value={form.targetField} onChange={(e) => setField("targetField", e.target.value)} />
                               </Field>
-                              <Field label="Rentrée souhaitée" required error={errors.targetIntake}>
-                                <FancySelect invalid={Boolean(errors.targetIntake)} value={form.targetIntake} onChange={(value) => setField("targetIntake", value)} options={INTAKES} placeholder="Choisir" />
+                              <Field label="Session de départ">
+                                <p className="rounded-xl border border-line bg-slate-50 px-3 py-2.5 text-sm font-semibold text-dark">{form.targetIntake || "Fixée par votre conseiller(ère)"}</p>
                               </Field>
                               <Field label="Université précise" error={errors.targetUniversity}>
                                 <UniversityPicker

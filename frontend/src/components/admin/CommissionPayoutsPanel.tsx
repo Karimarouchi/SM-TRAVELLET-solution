@@ -13,6 +13,7 @@ import {
   type CommissionRole,
   type DueEmployee,
   type DueSummary,
+  type OpenCycle,
   type PayoutLine
 } from "@/lib/auth";
 import { cn } from "@/lib/utils";
@@ -100,7 +101,7 @@ function Pagination({ page, pageCount, setPage, label }: { page: number; pageCou
 // Finance → Versements : ce qu'il reste à verser aux employés, et l'historique des versements.
 export default function CommissionPayoutsPanel() {
   const [tab, setTab] = useState<"due" | "history">("due");
-  const [due, setDue] = useState<{ employees: DueEmployee[]; totals: DueSummary } | null>(null);
+  const [due, setDue] = useState<{ employees: DueEmployee[]; totals: DueSummary; openCycles?: OpenCycle[] } | null>(null);
   const [payouts, setPayouts] = useState<CommissionPayout[]>([]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
@@ -197,8 +198,18 @@ export default function CommissionPayoutsPanel() {
         </p>
       </div>
 
+      {(due.openCycles || []).map((c) => {
+        const [y, m] = c.cycle.split("-").map(Number);
+        return (
+          <div key={c.cycle} className="rounded-2xl border border-sky-200 bg-sky-50 px-4 py-3 text-xs text-sky-900">
+            <strong>Cycle de {MONTHS[m - 1].toLowerCase()} {y} en cours</strong> : <Amount>{dt(c.total)}</Amount> ({c.count} commission{c.count > 1 ? "s" : ""}) — non payable avant sa clôture le{" "}
+            {new Date(`${c.closesOn}T00:00:00`).toLocaleDateString("fr-FR", { day: "2-digit", month: "long" })} à 00:00. Après la clôture le montant ne bouge plus : une commission gagnée ce jour-là passe au cycle suivant.
+          </div>
+        );
+      })}
+
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <Kpi icon={Wallet} label="Total à verser" hint="toutes périodes confondues" tone="bg-amber-100 text-amber-600">
+        <Kpi icon={Wallet} label="Total à verser" hint="cycles clos, montant fixe" tone="bg-amber-100 text-amber-600">
           <CountUp value={due.totals.due} decimals={2} suffix=" DT" />
         </Kpi>
         <Kpi icon={Coins} label="Commissions en attente" hint="pas encore versées" tone="bg-violet-100 text-brand">

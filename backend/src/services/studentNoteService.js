@@ -91,8 +91,8 @@ async function notifyTeam(auth, studentId, note) {
       targets.forEach((id) => notified.add(id));
       if (targets.length) await notificationService.notify(targets, { ...payload, ...extra });
     };
-    await send(admins.rows.map((r) => r.id), { link: `/conseiller/etudiants/${studentId}` });
-    await send([row.assigned_sales_id], { link: `/conseiller/etudiants/${studentId}`, coverItem: studentId, coverScope: "SALES" });
+    await send(admins.rows.map((r) => r.id), { link: notificationService.focusLink(`/conseiller/etudiants/${studentId}`, "section:notes") });
+    await send([row.assigned_sales_id], { link: notificationService.focusLink(`/conseiller/etudiants/${studentId}`, "section:notes"), coverItem: studentId, coverScope: "SALES" });
     await send(row.rdv_ids || [], { link: `/rdv/etudiants/${studentId}`, coverItem: studentId, coverScope: "RDV" });
   } catch (error) {
     logger.error("Remarque : notification de l'équipe impossible", { studentId, message: error.message });

@@ -27,7 +27,7 @@ async function notify(userIds, payload) {
   }
 }
 
-const STUDENT_LINK = /^\/(?:conseiller\/etudiants|admin\/students)\/([0-9a-f-]{36})/i;
+const STUDENT_LINK = /^\/(?:conseiller\/etudiants|admin\/students|rdv\/etudiants)\/([0-9a-f-]{36})/i;
 
 // Destinataire en congé avec remplaçants : une copie va au remplaçant qui traite cet étudiant.
 // Les commissions restent personnelles et ne sont jamais copiées.
@@ -46,6 +46,11 @@ async function forwardToCovers(ids, stored, coverItem, coverScope) {
   for (const [handler, ownerName] of copies) {
     await repo.createForUsers([handler], { ...stored, title: `Remplacement de ${ownerName || "un collègue"} · ${stored.title}` });
   }
+}
+
+// Lien de notification qui ouvre la page puis descend sur l'élément visé (voir FocusScroller côté interface).
+function focusLink(base, key) {
+  return `${base}${base.includes("?") ? "&" : "?"}focus=${encodeURIComponent(key)}`;
 }
 
 async function notifyAdmins(payload) {
@@ -139,4 +144,5 @@ async function markAllRead(auth, area) {
   await repo.markAllRead(auth.sub, areaOf(area));
 }
 
-module.exports = { notify, notifyAdmins, notifyStudentAssigned, notifyPassportRisk, list, unreadCount, markRead, markAllRead };
+module.exports = {
+  focusLink, notify, notifyAdmins, notifyStudentAssigned, notifyPassportRisk, list, unreadCount, markRead, markAllRead };

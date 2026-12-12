@@ -3,6 +3,7 @@ import { SkeletonPage, SkeletonRows } from "@/components/ui/skeleton";
 import CommissionsPanel from "@/components/admin/CommissionsPanel";
 import FinanceChargesPanel from "@/components/admin/FinanceChargesPanel";
 import CommissionPayoutsPanel from "@/components/admin/CommissionPayoutsPanel";
+import CommissionClaimsPanel from "@/components/admin/CommissionClaimsPanel";
 import InvoicingPanel from "@/components/admin/InvoicingPanel";
 import FinanceStatsSection from "@/components/admin/FinanceStats";
 import { StatTile } from "@/components/admin/performance-ui";
@@ -663,7 +664,7 @@ export default function AdminFinancePage() {
       {tab === "facturation" && <InvoicingPanel />}
       {tab === "versements" && <CommissionPayoutsPanel />}
       {tab === "tarifs" && <Pricing />}
-      {tab === "commissions" && <CommissionsPanel />}
+      {tab === "commissions" && <><CommissionClaimsPanel /><CommissionsPanel /></>}
       {tab === "charges" && <FinanceChargesPanel />}
     </main>
     </HiddenAmountsProvider>

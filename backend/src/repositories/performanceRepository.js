@@ -21,7 +21,7 @@ async function listConversations() {
   const result = await query(
     `${CONVERSATIONS_CTE}
      SELECT c.id, c.phone, c.profile_name, c.student_id, c.student_prenom, c.student_nom,
-            c.owner_id, c.created_at, c.last_message_at, c.muted_at, c.blocked_at,
+            c.owner_id, c.created_at, c.last_message_at, c.muted_at, c.blocked_at, c.closed_at, c.closed_reason,
             (SELECT MIN(m.created_at) FROM whatsapp_messages m WHERE m.contact_id = c.id AND m.direction = 'in') AS first_inbound_at,
             (SELECT MAX(m.created_at) FROM whatsapp_messages m WHERE m.contact_id = c.id AND m.direction = 'in') AS last_inbound_at,
             EXISTS (SELECT 1 FROM whatsapp_messages m WHERE m.contact_id = c.id AND m.direction = 'out' AND m.is_auto = FALSE) AS answered,
@@ -35,7 +35,7 @@ async function listConversations() {
 // entrant sans réponse → première réponse.
 async function listMessagesForTurns(since) {
   const result = await query(
-    `SELECT contact_id, direction, sent_by, created_at
+    `SELECT contact_id, direction, sent_by, created_at, type, LEFT(body, 200) AS body
      FROM whatsapp_messages
      WHERE is_auto = FALSE AND ($1::timestamptz IS NULL OR created_at >= $1::timestamptz - INTERVAL '30 days')
      ORDER BY contact_id, created_at`,

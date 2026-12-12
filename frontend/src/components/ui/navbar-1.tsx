@@ -9,6 +9,7 @@ import { Mail, Menu, Settings, X } from "lucide-react";
 import { clearSession, endImpersonation, getSession, logout } from "@/lib/auth";
 import { fetchWhatsAppUnread } from "@/lib/whatsapp";
 import { fetchHrInbox, rhAttentionCount } from "@/lib/hr";
+import { canSeeAnyRh, canSeePage, firstRhPath } from "@/lib/managerAccess";
 import { fetchMailUnread, fetchMyMailsUnread } from "@/lib/mail";
 import { useLanguage } from "@/lib/i18n";
 import { VITRINE_URL } from "@/lib/site";
@@ -99,19 +100,22 @@ function linksForRole(role: string | undefined, permissions: string[], t: (fr: s
   const visaDocs: NavLinkItem = { label: t("Documents visa", "Visa documents"), href: "/admin/visa-documents" };
   const hasVisaDocsPermission = permissions.includes("MANAGE_VISA_DOCUMENTS");
   if (role === "ADMIN") {
+    // Un manager ne voit que les pages que l'admin lui a cochées.
     return [
-      { label: t("Dashboard", "Dashboard"), href: "/admin" },
-      { label: t("Finance", "Finance"), href: "/admin/finance" },
-      { label: t("Utilisateurs", "Users"), href: "/admin/users" },
-      {
-        label: t("Vitrine", "Website"),
-        children: [
-          { label: t("Programmes", "Programs"), href: "/admin/programmes" },
-          { label: t("Avis & Témoignages", "Reviews & Testimonials"), href: "/admin/avis" }
-        ]
-      },
-      { label: t("Archive", "Archive"), href: "/archive" },
-      whatsapp
+      ...(canSeePage("dashboard") ? [{ label: t("Dashboard", "Dashboard"), href: "/admin" }] : []),
+      ...(canSeePage("finance") ? [{ label: t("Finance", "Finance"), href: "/admin/finance" }] : []),
+      ...(canSeePage("users") ? [{ label: t("Utilisateurs", "Users"), href: "/admin/users" }] : []),
+      ...(canSeePage("vitrine")
+        ? [{
+            label: t("Vitrine", "Website"),
+            children: [
+              { label: t("Programmes", "Programs"), href: "/admin/programmes" },
+              { label: t("Avis & Témoignages", "Reviews & Testimonials"), href: "/admin/avis" }
+            ]
+          }]
+        : []),
+      ...(canSeePage("archive") ? [{ label: t("Archive", "Archive"), href: "/archive" }] : []),
+      ...(canSeePage("whatsapp") ? [whatsapp] : [])
     ];
   }
   if (role === "SALES") {
@@ -157,17 +161,17 @@ const Navbar1 = () => {
   const rhMode = role === "ADMIN" && location.pathname.startsWith("/admin/rh");
   // Engrenage : paramètres de la plateforme pour l'admin (son compte y est aussi),
   // compte de connexion (e-mail, mot de passe) pour les conseillers et gestionnaires.
-  const settingsHref = role === "ADMIN" ? (rhMode ? "/admin/rh/parametres" : "/admin/settings") : role === "SALES" || role === "RDV" ? "/compte" : null;
+  const settingsHref = role === "ADMIN" ? (rhMode ? (canSeePage("rh_settings") ? "/admin/rh/parametres" : null) : canSeePage("settings") ? "/admin/settings" : "/compte") : role === "SALES" || role === "RDV" ? "/compte" : null;
   const settingsLabel = role === "ADMIN" ? (rhMode ? t("Paramètres RH", "HR settings") : t("Paramètres", "Settings")) : t("Mon compte", "My account");
-  const links = rhMode
+  const links: NavLinkItem[] = rhMode
     ? [
-        { label: t("Tableau de bord", "Dashboard"), href: "/admin/rh" },
-        { label: t("Employés", "Employees"), href: "/admin/rh/employes" },
-        { label: t("Congés", "Leave"), href: "/admin/rh/conges" },
-        { label: t("Présences", "Attendance"), href: "/admin/rh/presences" },
-        { label: t("Paie", "Payroll"), href: "/admin/rh/paie" },
-        { label: t("Absences", "Absences"), href: "/admin/rh/absences" }
-      ]
+        { label: t("Tableau de bord", "Dashboard"), href: "/admin/rh", page: "rh" as const },
+        { label: t("Employés", "Employees"), href: "/admin/rh/employes", page: "rh_employees" as const },
+        { label: t("Congés", "Leave"), href: "/admin/rh/conges", page: "rh_leave" as const },
+        { label: t("Présences", "Attendance"), href: "/admin/rh/presences", page: "rh_attendance" as const },
+        { label: t("Paie", "Payroll"), href: "/admin/rh/paie", page: "rh_payroll" as const },
+        { label: t("Absences", "Absences"), href: "/admin/rh/absences", page: "rh_absences" as const }
+      ].filter((link) => canSeePage(link.page)).map(({ label, href }) => ({ label, href }))
     : linksForRole(role, permissions, t);
   const currentPath = location.pathname + location.search;
   const childCount = (href: string) =>
@@ -191,7 +195,7 @@ const Navbar1 = () => {
 
   const [rhAttention, setRhAttention] = React.useState(0);
   React.useEffect(() => {
-    if (role !== "ADMIN") return;
+    if (role !== "ADMIN" || !canSeeAnyRh()) return;
     let cancelled = false;
     function refresh() {
       fetchHrInbox()
@@ -212,6 +216,7 @@ const Navbar1 = () => {
   const lastWaTotal = React.useRef<number | null>(null);
   React.useEffect(() => {
     if (role !== "ADMIN" && role !== "SALES") return;
+    if (role === "ADMIN" && !canSeePage("whatsapp")) return;
     function refresh() {
       fetchWhatsAppUnread()
         .then((data) => {
@@ -265,13 +270,13 @@ const Navbar1 = () => {
     <div className="pointer-events-none absolute inset-x-0 top-0 z-[9999] flex justify-center px-4 pt-4">
       <div className="pointer-events-auto relative flex w-full max-w-7xl items-center justify-between gap-4 rounded-full border border-white/70 bg-white/85 px-6 py-3 shadow-[0_12px_40px_rgba(15,23,42,0.12)] backdrop-blur-xl">
         <div className="flex min-w-0 items-center gap-3">
-          {role === "ADMIN" && (
+          {role === "ADMIN" && canSeeAnyRh() && (
             <div className="inline-flex shrink-0 items-center rounded-full bg-slate-100 p-1" role="group" aria-label={t("Espace", "Area")}>
               <AreaButton label={t("Clients", "Clients")} active={!rhMode} alert={rhMode && clientAttention > 0} tone="brand" pillId="admin-area-pill" onClick={() => rhMode && switchAdminArea(navigate, "/admin")} />
-              <AreaButton label="RH" active={rhMode} alert={!rhMode && rhAttention > 0} tone="orange" pillId="admin-area-pill" onClick={() => !rhMode && switchAdminArea(navigate, "/admin/rh")} />
+              <AreaButton label="RH" active={rhMode} alert={!rhMode && rhAttention > 0} tone="orange" pillId="admin-area-pill" onClick={() => !rhMode && switchAdminArea(navigate, firstRhPath())} />
             </div>
           )}
-          {role !== "ADMIN" && (
+          {(role !== "ADMIN" || !canSeeAnyRh()) && (
             <motion.a
               href={VITRINE_URL}
               className="flex shrink-0 items-center"
@@ -434,10 +439,10 @@ const Navbar1 = () => {
               <X className="h-6 w-6 text-gray-900" />
             </motion.button>
             <div className="flex flex-col space-y-6">
-              {role === "ADMIN" && (
+              {role === "ADMIN" && canSeeAnyRh() && (
                 <div className="inline-flex w-max items-center rounded-full bg-slate-100 p-1">
                   <AreaButton label="Clients" active={!rhMode} alert={rhMode && clientAttention > 0} tone="brand" pillId="admin-area-pill-mobile" onClick={() => { switchAdminArea(navigate, "/admin"); toggleMenu(); }} />
-                  <AreaButton label="RH" active={rhMode} alert={!rhMode && rhAttention > 0} tone="orange" pillId="admin-area-pill-mobile" onClick={() => { switchAdminArea(navigate, "/admin/rh"); toggleMenu(); }} />
+                  <AreaButton label="RH" active={rhMode} alert={!rhMode && rhAttention > 0} tone="orange" pillId="admin-area-pill-mobile" onClick={() => { switchAdminArea(navigate, firstRhPath()); toggleMenu(); }} />
                 </div>
               )}
               {settingsHref && (

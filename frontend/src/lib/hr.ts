@@ -32,6 +32,7 @@ export type HrInbox = {
   payrollDrafts: { userId: string; prenom: string; nom: string; net: number }[];
   documentRequests: { id: string; userId: string; prenom: string; nom: string; kind: "WORK" | "PAYSLIP"; month: string | null; hasFiche?: boolean; readyOn?: string | null }[];
   unpaidSalaries: { userId: string; prenom: string; nom: string; amount: number; month: string }[];
+  commissionsDue?: { employees: number; total: number };
   summary: {
     month: string;
     today: string;

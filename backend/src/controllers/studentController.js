@@ -77,4 +77,12 @@ async function destination(req, res) {
   }
 }
 
-module.exports = { me, detail, onboarding, identity, avatar, list, assign, blockers, destination };
+async function staffProfile(req, res) {
+  try {
+    res.json(await studentService.staffUpdateProfile(req.auth, req.params.id, req.body || {}));
+  } catch (error) {
+    handle(res, error);
+  }
+}
+
+module.exports = { staffProfile, me, detail, onboarding, identity, avatar, list, assign, blockers, destination };

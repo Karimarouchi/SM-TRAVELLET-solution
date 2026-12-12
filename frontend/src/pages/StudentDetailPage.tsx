@@ -1,5 +1,4 @@
 import {
-  confirmVisaDocuments,
   fetchApplicationStudyDocuments,
   fetchApplicationVisaDocuments,
   reuseStudyDocumentForVisa,
@@ -31,11 +30,12 @@ import { SkeletonPage } from "@/components/ui/skeleton";
 import { openProtectedFile } from "@/lib/auth";
 import { useLanguage } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
-import { alertDialog } from "@/components/ui/dialog-host";
 import ApplicationTimeline from "@/components/admin/ApplicationTimeline";
 import StudentDestinationForm from "@/components/admin/StudentDestinationForm";
+import StudentEditModal from "@/components/admin/StudentEditModal";
 import UniversityChoicesPanel from "@/components/UniversityChoicesPanel";
 import InterviewConfirmCard from "@/components/InterviewConfirmCard";
+import { InterviewCard } from "@/components/RdvInterviewsSection";
 import { fetchStudentInterviews, type StaffInterview } from "@/lib/auth";
 import ApplicationBlockers from "@/components/ApplicationBlockers";
 import StudentNotes from "@/components/StudentNotes";
@@ -196,6 +196,7 @@ export default function StudentDetailPage() {
   const navigate = useNavigate();
   const [user, setUser] = useState<AuthUser | null>(null);
   const [profile, setProfile] = useState<StudentProfile | null>(null);
+  const [editOpen, setEditOpen] = useState(false);
   const [documents, setDocuments] = useState<StudentDocumentChecklistItem[]>([]);
   const [applications, setApplications] = useState<UniversityApplication[]>([]);
   const [history, setHistory] = useState<ApplicationHistoryEntry[]>([]);
@@ -513,7 +514,21 @@ export default function StudentDetailPage() {
             <div className="min-w-0 space-y-6">
               {isReviewer && <InterviewConfirmCard interviews={interviews} onChanged={loadInterviews} />}
 
-              {id && <StudentNotes studentId={id} />}
+              {(role === "RDV" || role === "ADMIN") && interviews.some((i) => i.confirmedAt && i.status !== "COMPLETED") && (
+                <section id="interviews" className="scroll-mt-24 rounded-[24px] border border-fuchsia-200 bg-fuchsia-50/50 p-5 shadow-sm sm:p-6">
+                  <h2 className="flex items-center gap-2 font-display text-lg font-bold text-dark">
+                    <GraduationCap className="h-5 w-5 text-brand" /> {t("Entretien d'orientation", "Orientation interview")}
+                  </h2>
+                  <p className="mt-1 text-xs text-muted">{t("Documents du pays validés : organisez l'entretien avec l'étudiant, puis choisissez avec lui l'université et la filière (1 à 3).", "Country documents approved: hold the interview with the student, then choose the university and field together (1 to 3).")}</p>
+                  <div className="mt-4 space-y-3">
+                    {interviews.filter((i) => i.confirmedAt && i.status !== "COMPLETED").map((interview) => (
+                      <InterviewCard key={interview.id} interview={interview} onChanged={() => { loadInterviews(); reloadAfterChoice(); }} />
+                    ))}
+                  </div>
+                </section>
+              )}
+
+              {id && <div id="notes" className="scroll-mt-24 [&>*]:mt-0"><StudentNotes studentId={id} /></div>}
               {id && <StudentMailLog studentId={id} />}
 
               {id && (role === "SALES" || role === "ADMIN") && (
@@ -557,42 +572,18 @@ export default function StudentDetailPage() {
                   </p>
                   <div className="mt-3 space-y-4">
                     {visaBundles.map((bundle) => {
-                      const appointed = Boolean(bundle.application.visaPrepMeetingAt || bundle.application.visaEmbassyAppointmentAt);
                       const withOfficer = bundle.application.visaStatus === "PREPARATION";
                       const visaOpen = !bundle.application.visaStatus || withOfficer;
                       const isSalesSide = role === "SALES" || role === "ADMIN";
-                      const canConfirmEmpty = isSalesSide && appointed && !bundle.application.visaStatus;
+                      const isStaffSide = isSalesSide || role === "RDV";
                       return (
                         <div key={bundle.application.id}>
                           <p className="text-xs font-bold text-dark">{bundle.application.universityName}{bundle.application.countryName ? ` · ${bundle.application.countryName}` : ""}</p>
-                          {!appointed && (role === "SALES" || role === "ADMIN") ? (
-                            <p className="mt-1 text-xs text-amber-700">{t("Les documents visa se déposent une fois le rendez-vous fixé par le Gestionnaire de dossiers.", "Visa documents are uploaded once the visa officer has set the appointment.")}</p>
+                          {!bundle.application.visaStatus && isSalesSide ? (
+                            <p className="mt-1 text-xs text-amber-700">{t("Le dossier visa s'ouvre dès que la tranche visa est réglée (totalité, ou une partie avec date limite). Sinon l'ajout de documents est refusé.", "The visa file opens once the visa instalment is paid (in full, or partly with a deadline). Otherwise adding documents is refused.")}</p>
                           ) : withOfficer ? (
-                            <p className="mt-1 text-xs text-muted">{t("Dossier visa chez le Gestionnaire de dossiers. S'il refuse un document, contactez l'étudiant et déposez le nouveau fichier ici.", "The visa file is with the visa officer. If they reject a document, contact the student and upload the new file here.")}</p>
-                          ) : canConfirmEmpty ? (
-                            <p className="mt-1 text-xs text-muted">{t("Validez tous les documents visa obligatoires : le dossier revient ensuite au même Gestionnaire de dossiers.", "Approve every required visa document: the file then returns to the same visa officer.")}</p>
+                            <p className="mt-1 text-xs text-muted">{t("Dossier visa chez le Gestionnaire de dossiers. Le conseiller et le gestionnaire peuvent déposer, valider ou refuser un document : l'étudiant reçoit le motif d'un refus.", "The visa file is with the visa officer. The advisor and the officer can add, approve or reject a document: the student receives the reason for a rejection.")}</p>
                           ) : null}
-                          {canConfirmEmpty && bundle.docs.filter((d) => d.required).length === 0 && (
-                            <div className="mt-3 rounded-2xl border border-emerald-200 bg-emerald-50/60 p-4">
-                              <p className="text-sm font-bold text-dark">{t("Aucun document visa obligatoire pour ce pays", "No required visa document for this country")}</p>
-                              <p className="mt-1 text-xs text-mid">{t("Confirmez pour transmettre le dossier au Gestionnaire de dossiers : il pourra alors déposer le visa.", "Confirm to pass the file to the visa officer: they will then be able to submit the visa.")}</p>
-                              <button
-                                type="button"
-                                onClick={async () => {
-                                  try {
-                                    await confirmVisaDocuments(bundle.application.id);
-                                    loadApplications();
-                                    reloadAfterChoice();
-                                  } catch (err) {
-                                    void alertDialog(err instanceof Error ? err.message : t("Action impossible.", "Action failed."), { tone: "danger" });
-                                  }
-                                }}
-                                className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-brand px-4 py-2 text-xs font-bold text-white hover:opacity-90"
-                              >
-                                <CheckCircle2 className="h-3.5 w-3.5" /> {t("Confirmer et transmettre au Gestionnaire de dossiers", "Confirm and pass to the visa officer")}
-                              </button>
-                            </div>
-                          )}
                           <div className="mt-2 space-y-2">
                             {bundle.docs.length === 0 ? (
                               <p className="rounded-2xl border border-dashed border-line bg-white p-6 text-sm text-muted">
@@ -604,11 +595,11 @@ export default function StudentDetailPage() {
                                   key={doc.requirementId}
                                   applicationId={bundle.application.id}
                                   doc={doc}
-                                  canOpenFile={role !== "RDV"}
-                                  canUpload={isSalesSide && appointed && visaOpen && (!withOfficer || doc.status !== "VALIDATED")}
-                                  canValidate={isSalesSide && appointed && visaOpen && (doc.status === "SUBMITTED" || (!withOfficer && doc.status === "REJECTED"))}
-                                  canRejectStudent={isSalesSide && appointed && visaOpen && (doc.status === "SUBMITTED" || (!withOfficer && doc.status === "REJECTED"))}
-                                  canRejectValidated={role === "ADMIN" && withOfficer && doc.status === "VALIDATED"}
+                                  canOpenFile
+                                  canUpload={isStaffSide && visaOpen && doc.status !== "VALIDATED"}
+                                  canValidate={isStaffSide && visaOpen && (doc.status === "SUBMITTED" || doc.status === "REJECTED")}
+                                  canRejectStudent={isStaffSide && visaOpen && doc.status === "SUBMITTED"}
+                                  canRejectValidated={isStaffSide && visaOpen && doc.status === "VALIDATED"}
                                   studyDocs={studyDocs}
                                   onReviewed={(updated) => {
                                     setVisaBundles((prev) => prev.map((row) => row.application.id === bundle.application.id
@@ -636,15 +627,25 @@ export default function StudentDetailPage() {
                 </div>
               </section>
 
-              {id && <div className="[&>section]:mt-0"><UniversityChoicesPanel studentId={id} refreshKey={choicesVersion} onChanged={reloadAfterChoice} readOnly={!isReviewer} /></div>}
+              {id && <div id="choices" className="scroll-mt-24 [&>section]:mt-0"><UniversityChoicesPanel studentId={id} refreshKey={choicesVersion} onChanged={reloadAfterChoice} readOnly={!isReviewer} /></div>}
             </div>
 
             {/* Colonne latérale : profil et paiements */}
             <aside className="min-w-0 space-y-6">
               <section id="profil" className="scroll-mt-24 rounded-[24px] border border-line bg-white p-5 shadow-sm">
-                <h2 className="flex items-center gap-2 font-display text-lg font-bold text-dark">
-                  <UserRound className="h-5 w-5 text-brand" /> {t("Profil", "Profile")}
-                </h2>
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="flex items-center gap-2 font-display text-lg font-bold text-dark">
+                    <UserRound className="h-5 w-5 text-brand" /> {t("Profil", "Profile")}
+                  </h2>
+                  {id && user && (role === "SALES" || role === "ADMIN") && (
+                    <button type="button" onClick={() => setEditOpen(true)} className="rounded-lg border border-line px-3 py-1.5 text-xs font-semibold text-dark hover:border-brand hover:text-brand">
+                      {t("Modifier la fiche", "Edit file")}
+                    </button>
+                  )}
+                </div>
+                {editOpen && id && user && (
+                  <StudentEditModal studentId={id} user={user} profile={profile} onClose={() => setEditOpen(false)} onSaved={(nextUser, nextProfile) => { setUser(nextUser); setProfile(nextProfile); }} />
+                )}
                 <div className="mt-4 space-y-5">
                   <InfoGroup title={t("Contact", "Contact")}>
                     <InfoRow label={t("Téléphone", "Phone")} value={profile.phone} />
@@ -799,7 +800,7 @@ function DocumentReviewRow({
   };
 
   return (
-    <div className="rounded-2xl border border-line bg-white p-4">
+    <div data-focus={`doc:${doc.universityId || "pays"}:${doc.name}`} className="rounded-2xl border border-line bg-white p-4">
       <div role="button" tabIndex={0} aria-expanded={open} onClick={() => setOpen((v) => !v)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setOpen((v) => !v); } }} className="flex cursor-pointer flex-wrap items-start justify-between gap-3">
         <div className="flex items-start gap-2">
           <FileText className="mt-0.5 h-4 w-4 shrink-0 text-brand" />
@@ -990,7 +991,7 @@ function VisaSalesReviewRow({
   const showReject = (canRejectStudent && (doc.status === "SUBMITTED" || doc.status === "REJECTED")) || canRejectValidated;
 
   return (
-    <div className="rounded-2xl border border-line bg-white p-4">
+    <div data-focus={`visadoc:${doc.requirementId}`} className="rounded-2xl border border-line bg-white p-4">
       <div role="button" tabIndex={0} aria-expanded={open} onClick={() => setOpen((v) => !v)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setOpen((v) => !v); } }} className="flex cursor-pointer flex-wrap items-start justify-between gap-3">
         <div className="flex items-start gap-2">
           <FileText className="mt-0.5 h-4 w-4 shrink-0 text-brand" />

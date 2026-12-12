@@ -1,5 +1,6 @@
 const choiceService = require("../services/universityChoiceService");
 const interviewService = require("../services/studentInterviewService");
+const rdvPipelineService = require("../services/rdvPipelineService");
 
 function handle(res, error, fallback = 500) {
   res.status(error.status || fallback).json({ error: error.message || "Erreur serveur." });
@@ -101,4 +102,12 @@ async function assignInterviewRdv(req, res) {
   }
 }
 
-module.exports = { listInterviewsForStaff, assignInterviewRdv, listInterviewsMine, listInterviewsForRdv, scheduleInterview, chooseInterviewUniversities, listMine, listForStudent, picker, addMine, addForStudent, remove };
+async function rdvPipeline(req, res) {
+  try {
+    res.json(await rdvPipelineService.getMine(req.auth, req.params.id));
+  } catch (error) {
+    handle(res, error);
+  }
+}
+
+module.exports = { rdvPipeline, listInterviewsForStaff, assignInterviewRdv, listInterviewsMine, listInterviewsForRdv, scheduleInterview, chooseInterviewUniversities, listMine, listForStudent, picker, addMine, addForStudent, remove };

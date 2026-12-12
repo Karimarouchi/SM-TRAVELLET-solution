@@ -1,6 +1,7 @@
 const db = require("../../db");
 const notificationService = require("./notificationService");
 const logger = require("../logger");
+const cycle = require("./commissionCycle");
 
 // Versement des commissions (admin) : « à verser » = commission sans versement ;
 // « payer » = créer un versement qui regroupe les commissions choisies d'un employé.
@@ -21,7 +22,8 @@ function lineDto(row) {
     role: row.role,
     stage: row.stage,
     amountDinar: money(row.amount_dinar),
-    earnedAt: row.earned_at
+    earnedAt: row.earned_at,
+    cycle: cycle.cycleKey(row.earned_at)
   };
 }
 
@@ -40,7 +42,16 @@ async function listDue() {
      ORDER BY ce.earned_at ASC`
   );
   const byUser = new Map();
+  const open = new Map(); // cycle en cours (non payable) : cycle -> { total, count }
   for (const row of rows) {
+    const key = cycle.cycleKey(row.earned_at);
+    if (!cycle.isClosed(key)) {
+      const entry = open.get(key) || { cycle: key, closesOn: cycle.closesOn(key), total: 0, count: 0 };
+      entry.total = money(entry.total + Number(row.amount_dinar));
+      entry.count += 1;
+      open.set(key, entry);
+      continue;
+    }
     const entry = byUser.get(row.user_id) || {
       userId: row.user_id,
       name: `${row.user_prenom || ""} ${row.user_nom || ""}`.trim(),
@@ -65,6 +76,7 @@ async function listDue() {
   );
   return {
     employees,
+    openCycles: [...open.values()].sort((a, b) => a.cycle.localeCompare(b.cycle)),
     totals: {
       due: money(employees.reduce((sum, e) => sum + e.total, 0)),
       dueCount: employees.reduce((sum, e) => sum + e.count, 0),
@@ -130,12 +142,29 @@ async function listPayouts({ userId, year, month } = {}) {
 // Fiche d'un employé : ce qui lui reste à verser et ses versements passés.
 async function getUserCommissions(userId) {
   if (!/^[0-9a-f-]{36}$/i.test(String(userId))) throw fail("Employé introuvable.", 404);
-  const due = await db.query(`${LINES_SQL} WHERE ce.user_id = $1 AND ce.payout_id IS NULL ORDER BY ce.earned_at ASC`, [userId]);
+  const all = await db.query(`${LINES_SQL} WHERE ce.user_id = $1 ORDER BY ce.earned_at ASC`, [userId]);
   const payouts = await payoutsFor("WHERE po.user_id = $1", [userId]);
-  const dueLines = due.rows.map(lineDto);
+  // Une commission appartient à un mois (cycle du 26 au 25) ; seuls les cycles clos sont payables.
+  const months = new Map();
+  const dueLines = [];
+  for (const row of all.rows) {
+    const line = lineDto(row);
+    const key = line.cycle;
+    const entry = months.get(key) || { cycle: key, closed: cycle.isClosed(key), closesOn: cycle.closesOn(key), total: 0, count: 0, paidTotal: 0, unpaidTotal: 0, lines: [] };
+    entry.total = money(entry.total + line.amountDinar);
+    entry.count += 1;
+    if (row.payout_id) entry.paidTotal = money(entry.paidTotal + line.amountDinar);
+    else entry.unpaidTotal = money(entry.unpaidTotal + line.amountDinar);
+    entry.lines.push({ ...line, paid: !!row.payout_id });
+    months.set(key, entry);
+    if (!row.payout_id && entry.closed) dueLines.push(line);
+  }
+  const openTotal = money([...months.values()].filter((m) => !m.closed).reduce((sum, m) => sum + m.unpaidTotal, 0));
   return {
     due: dueLines,
     dueTotal: money(dueLines.reduce((sum, l) => sum + l.amountDinar, 0)),
+    openTotal,
+    months: [...months.values()].sort((x, y) => (x.cycle < y.cycle ? 1 : -1)),
     paidTotal: money(payouts.reduce((sum, p) => sum + p.amountDinar, 0)),
     payouts: payouts.slice(0, 20)
   };
@@ -148,11 +177,15 @@ async function payUser(auth, userId, earningIds) {
 
   const payout = await db.transaction(async (client) => {
     const { rows } = await client.query(
-      `SELECT id, amount_dinar, role FROM commission_earnings
+      `SELECT id, amount_dinar, role, earned_at FROM commission_earnings
        WHERE user_id = $1 AND payout_id IS NULL ${ids ? "AND id = ANY($2::uuid[])" : ""}
        FOR UPDATE`,
       ids ? [userId, ids] : [userId]
     );
+    // Un cycle encore ouvert (avant le 26 à 00:00) n'est jamais versé : son montant peut encore changer.
+    const openRows = rows.filter((r) => !cycle.isClosed(cycle.cycleKey(r.earned_at)));
+    if (ids && openRows.length) throw fail("Une de ces commissions appartient à un cycle encore en cours : il se clôture le 26 à minuit.", 409);
+    rows.splice(0, rows.length, ...rows.filter((r) => cycle.isClosed(cycle.cycleKey(r.earned_at))));
     if (!rows.length) throw fail("Aucune commission à verser pour cet employé.", 409);
     if (ids && rows.length !== ids.length) throw fail("Une des commissions est déjà versée ou introuvable.", 409);
     const total = money(rows.reduce((sum, r) => sum + Number(r.amount_dinar), 0));
@@ -195,4 +228,25 @@ async function payAll(auth) {
   return { payouts: payouts.length, total: money(payouts.reduce((sum, p) => sum + p.amountDinar, 0)) };
 }
 
-module.exports = { listDue, listPayouts, getUserCommissions, payUser, payAll };
+// Chaque jour (une seule fois), tant que des commissions de cycles clos restent à verser : résumé aux admins.
+async function notifyPayoutDue() {
+  const settingsRepo = require("../repositories/settingsRepository");
+  const notificationRepo = require("../repositories/notificationRepository");
+  const { employees, totals } = await listDue();
+  if (!employees.length) return;
+  const p = cycle.tunisParts();
+  const today = `${p.year}-${String(p.month).padStart(2, "0")}-${String(p.day).padStart(2, "0")}`;
+  const key = `commission_payout_due_${today}`;
+  if (await settingsRepo.get(key)) return;
+  await settingsRepo.set(key, "1");
+  const adminIds = await notificationRepo.listActiveAdminIds();
+  if (!adminIds.length) return;
+  await notificationService.notify(adminIds, {
+    type: "COMMISSION_PAYOUT_DUE",
+    title: "Commissions à payer",
+    body: `${totals.dueCount} commission${totals.dueCount > 1 ? "s" : ""} à payer (${totals.employees} employé${totals.employees > 1 ? "s" : ""}, ${totals.due.toFixed(2)} DT). Le montant est fixe : le cycle est clos.`,
+    link: "/admin/finance?tab=versements"
+  });
+}
+
+module.exports = { notifyPayoutDue, listDue, listPayouts, getUserCommissions, payUser, payAll };

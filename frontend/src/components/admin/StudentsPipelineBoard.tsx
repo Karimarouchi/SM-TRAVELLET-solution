@@ -1,4 +1,4 @@
-import { type PipelineStageKey, type StudentOverview } from "@/lib/auth";
+import { type PipelineStageKey, type PipelineStudent } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 import { UserAvatar } from "@/components/ui/user-avatar";
 import { ArrowRight, Ban, CheckCircle2, ExternalLink, FolderCheck, Lock, Unlock, UserRound } from "lucide-react";
@@ -8,13 +8,16 @@ import { useNavigate } from "react-router-dom";
 
 export const STAGE_META: Record<PipelineStageKey, { label: string; color: string; dot: string }> = {
   onboarding: { label: "Onboarding en cours", color: "bg-slate-100 text-slate-600 border-slate-200", dot: "bg-slate-400" },
+  orientation: { label: "Entretien d'orientation", color: "bg-fuchsia-50 text-fuchsia-700 border-fuchsia-200", dot: "bg-fuchsia-500" },
   no_application: { label: "Sans candidature", color: "bg-slate-100 text-slate-600 border-slate-200", dot: "bg-slate-400" },
   in_translation: { label: "Documents en traduction", color: "bg-cyan-50 text-cyan-700 border-cyan-200", dot: "bg-cyan-500" },
+  registration_blocked: { label: "Bloqué · paiement non réglé · tranche 1", color: "bg-red-50 text-red-600 border-red-200", dot: "bg-red-500" },
   ready_to_apply: { label: "Prêt à postuler", color: "bg-emerald-50 text-emerald-700 border-emerald-200", dot: "bg-emerald-500" },
   applied: { label: "Candidature déposée", color: "bg-blue-50 text-blue-700 border-blue-200", dot: "bg-blue-500" },
   waiting_response: { label: "En attente université", color: "bg-amber-50 text-amber-700 border-amber-200", dot: "bg-amber-500" },
   interview: { label: "Entretien", color: "bg-violet-50 text-violet-700 border-violet-200", dot: "bg-violet-500" },
   accepted: { label: "Accepté par l'université", color: "bg-emerald-50 text-emerald-700 border-emerald-200", dot: "bg-emerald-500" },
+  visa_payment_blocked: { label: "Bloqué · paiement non réglé · tranche 2", color: "bg-red-50 text-red-600 border-red-200", dot: "bg-red-500" },
   visa_preparation: { label: "Visa en préparation", color: "bg-sky-50 text-sky-700 border-sky-200", dot: "bg-sky-500" },
   visa_submitted: { label: "Visa déposé", color: "bg-indigo-50 text-indigo-700 border-indigo-200", dot: "bg-indigo-500" },
   completed: { label: "Visa obtenu · Terminé", color: "bg-brand/10 text-brand border-brand/20", dot: "bg-brand" },
@@ -24,12 +27,15 @@ export const STAGE_META: Record<PipelineStageKey, { label: string; color: string
   visa_postponed: { label: "Visa reporté", color: "bg-orange-50 text-orange-700 border-orange-200", dot: "bg-orange-500" }
 };
 
-export function StageBadge({ stage }: { stage: PipelineStageKey }) {
+// Étapes de la pipeline admin ; « Entretien d'orientation » n'existe que dans celle du Gestionnaire de dossiers.
+const ADMIN_STAGES = (Object.keys(STAGE_META) as PipelineStageKey[]).filter((key) => key !== "orientation");
+
+export function StageBadge({ stage, label }: { stage: PipelineStageKey; label?: string }) {
   const meta = STAGE_META[stage];
   return (
     <span className={cn("inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-bold", meta.color)}>
       <span className={cn("h-1.5 w-1.5 rounded-full", meta.dot)} />
-      {meta.label}
+      {label || meta.label}
     </span>
   );
 }
@@ -41,11 +47,11 @@ export function StageBadge({ stage }: { stage: PipelineStageKey }) {
 // lisant l'état "bulle survolée" dans un contexte partagé, il n'existe plus
 // qu'un seul nœud popover dans le DOM — changer de bulle le déplace au lieu
 // d'en empiler un second.
-type PopoverState = { student: StudentOverview; coords: { top: number; left: number } } | null;
+type PopoverState = { student: PipelineStudent; coords: { top: number; left: number } } | null;
 
 const PopoverContext = createContext<{
   popover: PopoverState;
-  open: (student: StudentOverview, rect: DOMRect) => void;
+  open: (student: PipelineStudent, rect: DOMRect) => void;
   scheduleClose: () => void;
   cancelClose: () => void;
 } | null>(null);
@@ -75,7 +81,7 @@ function PipelinePopoverProvider({ children }: { children: React.ReactNode }) {
     closeTimer.current = window.setTimeout(() => setPopover(null), 200);
   };
 
-  const open = (student: StudentOverview, rect: DOMRect) => {
+  const open = (student: PipelineStudent, rect: DOMRect) => {
     cancelClose();
     const POPOVER_HALF_WIDTH = 128;
     const clampedLeft = Math.min(
@@ -96,10 +102,14 @@ function PipelinePopoverProvider({ children }: { children: React.ReactNode }) {
 
 function StudentPopoverCard({
   busyId,
-  onToggleBlock
+  onToggleBlock,
+  profilePath,
+  labels
 }: {
   busyId: string | null;
-  onToggleBlock: (student: StudentOverview) => void;
+  onToggleBlock?: (student: PipelineStudent) => void;
+  profilePath: (studentId: string) => string;
+  labels?: Partial<Record<PipelineStageKey, string>>;
 }) {
   const { popover, cancelClose, scheduleClose } = usePopoverCtx();
   const navigate = useNavigate();
@@ -126,7 +136,7 @@ function StudentPopoverCard({
       </div>
 
       <div className="mt-3">
-        <StageBadge stage={student.stage} />
+        <StageBadge stage={student.stage} label={labels?.[student.stage]} />
       </div>
 
       <p className="mt-2 flex items-center gap-1.5 text-xs text-mid">
@@ -169,22 +179,24 @@ function StudentPopoverCard({
           {student.isActive ? <CheckCircle2 className="h-3 w-3" /> : <Ban className="h-3 w-3" />}
           {student.isActive ? "Actif" : "Bloqué"}
         </span>
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => onToggleBlock(student)}
-          className={cn(
-            "inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[10px] font-bold transition disabled:opacity-50",
-            student.isActive ? "bg-red-50 text-red-600 hover:bg-red-100" : "bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
-          )}
-        >
-          {student.isActive ? <><Ban className="h-3 w-3" /> Bloquer</> : <><Unlock className="h-3 w-3" /> Débloquer</>}
-        </button>
+        {onToggleBlock && (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => onToggleBlock(student)}
+            className={cn(
+              "inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[10px] font-bold transition disabled:opacity-50",
+              student.isActive ? "bg-red-50 text-red-600 hover:bg-red-100" : "bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+            )}
+          >
+            {student.isActive ? <><Ban className="h-3 w-3" /> Bloquer</> : <><Unlock className="h-3 w-3" /> Débloquer</>}
+          </button>
+        )}
       </div>
 
       <button
         type="button"
-        onClick={() => navigate(`/conseiller/etudiants/${student.id}`)}
+        onClick={() => navigate(profilePath(student.id))}
         className="mt-2 inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-brand px-2.5 py-1.5 text-[11px] font-bold text-white transition hover:opacity-90"
       >
         <ExternalLink className="h-3 w-3" /> Voir la fiche complète
@@ -195,7 +207,7 @@ function StudentPopoverCard({
 }
 
 // ── Bulle avatar : ouvre la popover partagée au survol ─────────────────────
-function StudentBubble({ student }: { student: StudentOverview }) {
+function StudentBubble({ student }: { student: PipelineStudent }) {
   const anchorRef = useRef<HTMLButtonElement>(null);
   const { popover, open, scheduleClose } = usePopoverCtx();
   const isOpen = popover?.student.id === student.id;
@@ -233,10 +245,14 @@ const BUBBLES_PER_COLUMN = 6;
 // déplie la colonne au clic ; une bulle "Réduire" la replie ensuite.
 function PipelineColumn({
   stageKey,
-  students
+  students,
+  viewAll,
+  label
 }: {
   stageKey: PipelineStageKey;
-  students: StudentOverview[];
+  students: PipelineStudent[];
+  viewAll: boolean;
+  label?: string;
 }) {
   const [expanded, setExpanded] = useState(false);
   const navigate = useNavigate();
@@ -249,12 +265,12 @@ function PipelineColumn({
     <div className="w-[220px] shrink-0 snap-start rounded-[20px] border border-line bg-slate-50 p-3">
       <div className="mb-3 flex items-center justify-between px-1">
         <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-dark">
-          <span className={cn("h-2 w-2 shrink-0 rounded-full", meta.dot)} /> {meta.label}
+          <span className={cn("h-2 w-2 shrink-0 rounded-full", meta.dot)} /> {label || meta.label}
         </span>
         <span className="shrink-0 rounded-full bg-white px-2 py-0.5 text-[11px] font-bold text-muted shadow-sm">{students.length}</span>
       </div>
       {/* Ouvre la page dédiée : tous les étudiants de cette étape, en cartes. */}
-      {students.length > 0 && (
+      {viewAll && students.length > 0 && (
         <button
           type="button"
           onClick={() => navigate(`/admin/pipeline/${stageKey}`)}
@@ -300,32 +316,41 @@ function PipelineColumn({
 }
 
 // ── Composant public : Kanban pipeline complet, réutilisable partout ───────
-export default function StudentsPipelineBoard({
+// Admin : toutes les étapes, blocage possible. Gestionnaire de dossiers : étapes choisies, lecture seule.
+export default function StudentsPipelineBoard<T extends PipelineStudent>({
   students,
-  busyId,
-  onToggleBlock
+  busyId = null,
+  onToggleBlock,
+  stages = ADMIN_STAGES,
+  labels,
+  viewAll = true,
+  profilePath = (studentId: string) => `/conseiller/etudiants/${studentId}`
 }: {
-  students: StudentOverview[];
-  busyId: string | null;
-  onToggleBlock: (student: StudentOverview) => void;
+  students: T[];
+  busyId?: string | null;
+  onToggleBlock?: (student: T) => void;
+  stages?: PipelineStageKey[];
+  labels?: Partial<Record<PipelineStageKey, string>>;
+  viewAll?: boolean;
+  profilePath?: (studentId: string) => string;
 }) {
   const grouped = useMemo(() => {
-    const map = new Map<PipelineStageKey, StudentOverview[]>();
-    for (const key of Object.keys(STAGE_META) as PipelineStageKey[]) map.set(key, []);
+    const map = new Map<PipelineStageKey, PipelineStudent[]>();
+    for (const key of stages) map.set(key, []);
     for (const student of students) {
       map.get(student.stage)?.push(student);
     }
     return map;
-  }, [students]);
+  }, [students, stages]);
 
   return (
     <PipelinePopoverProvider>
       <div className="flex snap-x snap-mandatory gap-4 overflow-x-auto pb-4 sm:snap-none">
-        {(Object.keys(STAGE_META) as PipelineStageKey[]).map((key) => (
-          <PipelineColumn key={key} stageKey={key} students={grouped.get(key) || []} />
+        {stages.map((key) => (
+          <PipelineColumn key={key} stageKey={key} students={grouped.get(key) || []} viewAll={viewAll} label={labels?.[key]} />
         ))}
       </div>
-      <StudentPopoverCard busyId={busyId} onToggleBlock={onToggleBlock} />
+      <StudentPopoverCard busyId={busyId} onToggleBlock={onToggleBlock as ((student: PipelineStudent) => void) | undefined} profilePath={profilePath} labels={labels} />
     </PipelinePopoverProvider>
   );
 }

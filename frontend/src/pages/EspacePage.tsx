@@ -367,7 +367,9 @@ export default function EspacePage() {
           <div id="candidatures" className="scroll-mt-24 [&>section]:mt-0">
             <UniversityChoicesPanel onChanged={load} />
           </div>
-          <DossierProgress dossierStage={dossierStage} applications={shown} plans={payments?.plans} interview={interview} selectedId={selected?.id || null} onSelect={setSelectedId} onRefresh={load} />
+          <div id="progression" className="scroll-mt-24 [&>*]:mt-0">
+            <DossierProgress dossierStage={dossierStage} applications={shown} plans={payments?.plans} interview={interview} selectedId={selected?.id || null} onSelect={setSelectedId} onRefresh={load} />
+          </div>
         </div>
 
         <aside className="min-w-0 space-y-4">

@@ -28,6 +28,16 @@ async function ensureProfile(userId) {
   return created.rows[0];
 }
 
+async function setGovernorate(userId, governorate) {
+  const result = await query("UPDATE student_profiles SET governorate = $2 WHERE user_id = $1 RETURNING *", [userId, governorate || null]);
+  return result.rows[0];
+}
+
+async function setGender(userId, gender) {
+  const result = await query("UPDATE student_profiles SET gender = $2 WHERE user_id = $1 RETURNING *", [userId, gender]);
+  return result.rows[0];
+}
+
 async function updateOnboarding(userId, fields) {
   const result = await query(
     `UPDATE student_profiles SET
@@ -188,8 +198,8 @@ async function listForSales(salesUserId, { page = 1, pageSize = 50, search = "" 
      LEFT JOIN users so ON so.id = sp.assigned_sales_id
      WHERE (sp.assigned_sales_id = $1 OR leave_handler(sp.assigned_sales_id, sp.user_id, 'SALES') = $1) ${clause}
      ORDER BY u.created_at DESC
-     LIMIT $2 OFFSET ${offset}`,
-    [salesUserId, pageSize, ...params]
+     LIMIT $2 OFFSET $${3 + params.length}`,
+    [salesUserId, pageSize, ...params, offset]
   );
   return { rows: result.rows, total: result.rows[0]?.total_count ?? 0 };
 }
@@ -201,14 +211,15 @@ async function listAll({ page = 1, pageSize = 50, search = "" } = {}) {
     `SELECT u.id, u.prenom, u.nom, u.email, u.date_naissance, u.created_at, u.role, u.avatar_url,
             sp.onboarding_completed, sp.onboarding_completed_at, sp.assigned_sales_id,
             sp.residence_country, sp.target_field, sp.phone, sp.city, sp.current_study_level,
+            sp.governorate, sp.gender,
             sp.preferred_countries,
             COUNT(*) OVER()::int AS total_count
      FROM users u
      LEFT JOIN student_profiles sp ON sp.user_id = u.id
      WHERE u.role = 'STUDENT' ${clause}
      ORDER BY u.created_at DESC
-     LIMIT $1 OFFSET ${offset}`,
-    [pageSize, ...params]
+     LIMIT $1 OFFSET $${2 + params.length}`,
+    [pageSize, ...params, offset]
   );
   return { rows: result.rows, total: result.rows[0]?.total_count ?? 0 };
 }
@@ -219,9 +230,10 @@ async function listAll({ page = 1, pageSize = 50, search = "" } = {}) {
 // pour une liste paginée comme listAll.
 async function listAllOverview() {
   const result = await query(
-    `SELECT u.id, u.prenom, u.nom, u.email, u.created_at, u.is_active, u.avatar_url,
+    `SELECT u.id, u.prenom, u.nom, u.email, u.created_at, u.is_active, u.avatar_url, u.date_naissance,
             sp.onboarding_completed, sp.onboarding_completed_at, sp.assigned_sales_id,
             sp.dossier_stage, sp.residence_country, sp.target_field, sp.phone, sp.city,
+            sp.governorate, sp.gender, sp.target_intake,
             sp.current_study_level, sp.preferred_countries,
             sp.has_passport, sp.passport_expires_on,
             sal.prenom AS sales_prenom, sal.nom AS sales_nom
@@ -307,6 +319,8 @@ module.exports = {
   setDestination,
   setDossierStage,
   updateOnboarding,
+  setGender,
+  setGovernorate,
   assignSales,
   listForSales,
   listAll,

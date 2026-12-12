@@ -56,6 +56,7 @@ function dto(row) {
     assignedRdvPhone: row.rdv_phone || null,
     status: row.status,
     appliedAt: row.applied_at,
+    studyDate: row.study_date ? String(row.study_date instanceof Date ? row.study_date.toISOString() : row.study_date).slice(0, 10) : null,
     applicationReference: row.application_reference,
     portalLogin: row.portal_login || null,
     portalPassword: row.portal_password_enc ? secretBox.decrypt(row.portal_password_enc) : null,
@@ -219,7 +220,7 @@ async function checkAndAdvanceReadyToApply(studentId) {
             type: "APPLICATION_UPDATE",
             title: "Documents à faire traduire",
             body: `${await studentDisplayName(studentId)} : tous les documents sont validés (${label}). Confirmez la fin de la traduction pour transmettre le dossier au Gestionnaire de dossiers.`,
-            link: `/conseiller/etudiants/${studentId}`
+            link: notificationService.focusLink(`/conseiller/etudiants/${studentId}`, "section:candidatures")
           });
         }
       }
@@ -323,11 +324,11 @@ async function applyRdvAssignment(application, pick, { visaPreparation, actorId,
   if (pick.rdvUserId) {
     await notificationService.notify(pick.rdvUserId, {
       type: "APPLICATION_ASSIGNED",
-      title: visaPreparation ? "Dossier visa à déposer" : "Candidature universitaire à déposer",
+      title: visaPreparation ? "Dossier visa ouvert" : "Candidature universitaire à déposer",
       body: visaPreparation
-        ? "Les documents visa sont validés. Vous pouvez déposer le dossier."
+        ? "La tranche visa est réglée : préparez le Meet et les documents visa avec l'étudiant (vous pouvez aussi ajouter et valider des documents)."
         : "Les documents d'études sont validés. Un Meet avec l'étudiant est optionnel, puis déposez la candidature.",
-      link: visaPreparation ? "/rdv/visas" : "/rdv",
+      link: visaPreparation ? notificationService.focusLink(`/rdv/etudiants/${application.student_id}`, "section:visa-documents") : notificationService.focusLink(`/rdv/etudiants/${application.student_id}`, "section:candidatures"),
       coverItem: application.student_id,
       coverScope: "RDV"
     });
@@ -384,19 +385,32 @@ async function autoAssignRdvForApply(application) {
   return applyRdvAssignment(application, pick, { visaPreparation: false, comment });
 }
 
-async function autoAssignRdvForVisa(application) {
+// Tranche visa réglée : le dossier visa s'ouvre chez le Gestionnaire de dossiers (le même qu'en partie 1,
+// sinon le moins chargé). Le conseiller et lui ajoutent et valident les documents en parallèle ; le dépôt du
+// visa reste bloqué tant que tous les documents obligatoires ne sont pas validés.
+async function openVisaFile(applicationOrId) {
+  const application = typeof applicationOrId === "string" ? await appRepo.findById(applicationOrId) : applicationOrId;
+  if (!application || application.status !== "ACCEPTED" || application.visa_status) return null;
+  if (!(await paymentService.isVisaGateOpen(application.student_id, application.country_id))) return null;
   const preferredUserId = application.assigned_rdv_id || (await interviewRepo.findConfirmedRdvId(application.student_id, application.country_id));
   const pick = await pickRdv({ countryId: application.country_id, preferredUserId });
   if (!pick.rdvUserId) {
-    throw fail("Aucun Gestionnaire de dossiers actif n'existe pour reprendre ce dossier.", 409);
+    logger.error("Aucun Gestionnaire de dossiers actif pour ouvrir le dossier visa", { applicationId: application.id });
+    return null;
   }
   const comment = pick.sameAsPart1
-    ? `Documents visa validés — le dossier revient à ${pick.rdvName} (même Gestionnaire de dossiers qu'en partie 1).`
-    : `Documents visa validés — ${pick.rdvName} reprend le dossier (Gestionnaire de dossiers de la partie 1 inactif, moins chargé).`;
+    ? `Tranche visa réglée : le dossier visa s'ouvre chez ${pick.rdvName} (même Gestionnaire de dossiers qu'en partie 1).`
+    : `Tranche visa réglée : ${pick.rdvName} prend le dossier visa (Gestionnaire de dossiers de la partie 1 inactif, moins chargé).`;
   const updated = await applyRdvAssignment(application, pick, { visaPreparation: true, comment });
-  if (!application.visa_docs_validated_at) {
-    await appRepo.update(application.id, { visa_docs_validated_at: new Date() });
-  }
+  await maybeAdvanceVisaAfterDocs(application.id);
+  return updated;
+}
+
+// Tous les documents visa obligatoires sont validés : date de validation + commission du conseiller
+// (toujours pour lui, même si c'est le Gestionnaire de dossiers qui valide le dernier document).
+async function markVisaDocsValidated(application) {
+  if (application.visa_docs_validated_at) return;
+  await appRepo.update(application.id, { visa_docs_validated_at: new Date() });
   if (application.sales_id) {
     await commissionService.awardCommission({
       userId: application.sales_id,
@@ -407,24 +421,26 @@ async function autoAssignRdvForVisa(application) {
       applicationId: application.id
     });
   }
-  return updated;
+}
+
+// Dossiers acceptés dont la tranche visa est réglée mais pas encore ouverts (ex. anciens dossiers).
+async function openReadyVisaFiles() {
+  const rows = await appRepo.listAcceptedWithoutVisa();
+  for (const row of rows) await openVisaFile(row);
 }
 
 async function maybeAdvanceVisaAfterDocs(applicationId) {
   const application = await appRepo.findById(applicationId);
   if (!application || application.status !== "ACCEPTED") return;
-  const requiredStatuses = await studentDocRepo.findRequiredActiveVisaStatusesForCountry(application.country_id, application.student_id);
-  // Aucun document visa requis : le dossier ne part pas tout seul chez le RDV, le
-  // conseiller le confirme (confirmVisaDocs) pour qu'il reste maître de la transmission.
-  if (!requiredStatuses.length) return;
-  const allValid = requiredStatuses.every((r) => r.status === "VALIDATED");
-
+  // Pas encore ouvert : s'il n'est plus bloqué par le paiement, il s'ouvre chez le Gestionnaire de dossiers.
   if (!application.visa_status) {
-    if (allValid && !application.visa_docs_validated_at) {
-      await autoAssignRdvForVisa(application);
-    }
+    await openVisaFile(application);
     return;
   }
+  const requiredStatuses = await studentDocRepo.findRequiredActiveVisaStatusesForCountry(application.country_id, application.student_id);
+  // Aucun document visa configuré pour ce pays : rien à valider automatiquement.
+  if (!requiredStatuses.length) return;
+  const allValid = requiredStatuses.every((r) => r.status === "VALIDATED");
 
   // Le dossier reste chez le Gestionnaire de dossiers. Un document obligatoire refusé
   // retire la validation et la commission impayée. Quand le conseiller a tout
@@ -438,23 +454,13 @@ async function maybeAdvanceVisaAfterDocs(applicationId) {
     return;
   }
   if (!application.visa_docs_validated_at) {
-    await appRepo.update(application.id, { visa_docs_validated_at: new Date() });
-    if (application.sales_id) {
-      await commissionService.awardCommission({
-        userId: application.sales_id,
-        studentId: application.student_id,
-        countryId: application.country_id,
-        role: "SALES",
-        stage: "VISA_DOCUMENTS_VALIDATED",
-        applicationId: application.id
-      });
-    }
+    await markVisaDocsValidated(application);
     if (application.assigned_rdv_id) {
       await notificationService.notify(application.assigned_rdv_id, {
         type: "VISA_DOCS_READY_AGAIN",
-        title: "Documents visa de nouveau validés",
-        body: "Le conseiller a remplacé le document refusé. Vous pouvez déposer le dossier visa.",
-        link: "/rdv/visas",
+        title: "Documents visa validés",
+        body: "Tous les documents visa obligatoires sont validés. Vous pouvez déposer le dossier visa.",
+        link: notificationService.focusLink(`/rdv/etudiants/${application.student_id}`, "section:visa-documents"),
         coverItem: application.student_id,
         coverScope: "RDV"
       });
@@ -531,6 +537,14 @@ async function markApplied(auth, applicationId, payload) {
   const appliedAt = payload.appliedAt ? new Date(payload.appliedAt) : new Date();
   if (Number.isNaN(appliedAt.getTime())) throw fail("Date de dépôt invalide.", 400);
 
+  // Date d'étude du dossier par l'université (facultative) : rappel la veille.
+  const studyRaw = String(payload.studyDate || "").slice(0, 10);
+  let studyDate = null;
+  if (studyRaw) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(studyRaw) || Number.isNaN(new Date(studyRaw).getTime())) throw fail("Date d'étude invalide.", 400);
+    studyDate = studyRaw;
+  }
+
   // Compte créé sur la plateforme de l'université : lien, identifiant (e-mail ou identifiant de la plateforme) et mot de passe obligatoires.
   const portalLogin = String(payload.portalLogin || "").trim();
   const portalPassword = String(payload.portalPassword || "");
@@ -549,6 +563,8 @@ async function markApplied(auth, applicationId, payload) {
     programme_id: payload.programmeId || application.programme_id,
     status: "WAITING_UNIVERSITY_RESPONSE",
     applied_at: appliedAt,
+    study_date: studyDate,
+    study_reminded_for: null,
     application_reference: payload.applicationReference ? String(payload.applicationReference).trim() : null,
     notes: payload.notes ? String(payload.notes).trim() : null
   });
@@ -704,7 +720,7 @@ async function announceDecision(application, { accepted, reason }) {
     body: accepted
       ? "Félicitations ! Préparez maintenant vos documents visa avec votre conseiller."
       : `${reason ? `Motif : ${reason}. ` : ""}Votre conseiller peut vous proposer une autre université.`,
-    link: "/espace"
+    link: notificationService.focusLink("/espace", "section:progression")
   });
 
   const staffPayload = {
@@ -716,21 +732,18 @@ async function announceDecision(application, { accepted, reason }) {
   };
   const salesId = application.sales_id || profile?.assigned_sales_id || null;
   if (accepted) {
-    const visaDocs = await studentDocRepo.findRequiredActiveVisaStatusesForCountry(application.country_id, application.student_id);
     const salesPayload = {
       type: "APPLICATION_ACCEPTED",
       title: `${who} est accepté(e) : ${target}`,
-      body: visaDocs.length
-        ? "À vous : demandez les documents visa à l'étudiant et validez-les. Le dossier passe ensuite au Gestionnaire de dossiers pour le dépôt du visa."
-        : `Aucun document visa n'est demandé${country?.name ? ` pour ${country.name}` : ""} : confirmez dans la fiche pour transmettre le dossier au Gestionnaire de dossiers.`
+      body: "À vous : faites régler la tranche visa si besoin, puis demandez les documents visa à l'étudiant et validez-les. Le Gestionnaire de dossiers prépare le visa avec lui en parallèle."
     };
-    if (salesId) await notificationService.notify(salesId, { ...salesPayload, link: `/conseiller/etudiants/${application.student_id}` });
+    if (salesId) await notificationService.notify(salesId, { ...salesPayload, link: notificationService.focusLink(`/conseiller/etudiants/${application.student_id}`, "section:visa-documents") });
     if (application.assigned_rdv_id) {
       await notificationService.notify(application.assigned_rdv_id, {
         type: "APPLICATION_ACCEPTED",
         title: `${who} est accepté(e) : ${target}`,
         body: "Le conseiller valide d'abord les documents visa. Vous serez prévenu dès que le dossier visa vous revient pour le dépôt.",
-        link: "/rdv/visas",
+        link: notificationService.focusLink(`/rdv/etudiants/${application.student_id}`, "section:candidatures"),
         coverItem: application.student_id,
         coverScope: "RDV"
       });
@@ -793,7 +806,7 @@ async function notifyStudent(application, text) {
     type: "APPLICATION_UPDATE",
     title: match ? match[1] : text,
     body: match ? match[2] : "",
-    link: "/espace"
+    link: notificationService.focusLink("/espace", "section:progression")
   });
 }
 
@@ -806,7 +819,7 @@ async function notifyAdminsOfVisaDecision(application, accepted, reason) {
     type: accepted ? "VISA_ACCEPTED" : "VISA_REJECTED",
     title: accepted ? `Visa obtenu : ${who}` : `Visa refusé : ${who}`,
     body: accepted ? `${visa} accepté, dossier complet.` : `${visa} refusé. Motif : ${reason}`,
-    link: `/conseiller/etudiants/${application.student_id}`
+    link: notificationService.focusLink(`/conseiller/etudiants/${application.student_id}`, "section:candidatures")
   });
 }
 
@@ -900,6 +913,9 @@ async function markAccepted(auth, applicationId, payload) {
   }
 
   const updated = await appRepo.update(applicationId, {
+    payment_contacted_at: null,
+    payment_followup_on: null,
+    payment_followup_notified_at: null,
     status: "ACCEPTED",
     decision_at: new Date(),
     acceptance_reference: payload.reference ? String(payload.reference).trim() : null,
@@ -907,6 +923,8 @@ async function markAccepted(auth, applicationId, payload) {
   });
   await recordHistory(applicationId, application.student_id, application.status, "ACCEPTED", auth.sub, payload.comment || "Étudiant accepté par l’université.");
   await announceDecision(application, { accepted: true });
+  // Tranche visa non réglée : l'étudiant est prévenu (notification + e-mail), le dossier visa reste fermé.
+  await paymentService.requestVisaPayment(updated);
 
   await studentRepo.setDossierStage(application.student_id, "VISA");
 
@@ -1160,6 +1178,7 @@ async function createMeetLink(auth, applicationId, payload) {
   }
   if (payload.kind === "visaPrep") {
     assertVisaSchedulable(application);
+    await paymentService.assertVisaGateOpen(application.student_id, application.country_id);
   }
 
   const date = payload.date ? new Date(payload.date) : null;
@@ -1265,23 +1284,66 @@ async function markVisaAccepted(auth, applicationId, payload) {
   return dto({ ...updated, country_name: (await countryRepo.findById(updated.country_id))?.name, university_name: (await universityRepo.findById(updated.university_id))?.name });
 }
 
-// Le conseiller confirme que les documents visa sont validés — y compris quand le pays
-// n'en demande aucun — et transmet le dossier au RDV.
-async function confirmVisaDocs(auth, applicationId) {
+// ── Relance du conseiller : l'étudiant accepté n'a pas réglé la tranche visa ──
+const PAYMENT_RECALL_DAYS = 4;
+
+async function assertSalesOfApplication(auth, applicationId) {
   const application = await appRepo.findById(applicationId);
   if (!application) throw fail("Candidature introuvable.", 404);
-  assertSalesAdminOrOwnerStudent(auth, application);
-  if (auth.role === "STUDENT" || auth.role === "RDV") throw fail("Action réservée au conseiller.", 403);
-  await assertApplicationAccess(auth, application);
-  if (application.status !== "ACCEPTED" || application.visa_status) {
-    throw fail("Ce dossier n'attend pas la validation des documents visa.", 400);
+  if (authRoles(auth).includes("ADMIN") || handlesApplication(auth, application, "SALES")) return application;
+  // Anciennes candidatures sans conseiller propre : le conseiller de l'étudiant (ou son remplaçant) fait foi,
+  // comme dans son tableau de bord qui les lui affiche.
+  const profile = await studentRepo.ensureProfile(application.student_id);
+  if (canAccessStudent(auth, application.student_id, profile.assigned_sales_id)) return application;
+  throw fail("Action réservée au conseiller du dossier.", 403);
+}
+
+// La relance concerne l'étudiant, pas une seule candidature : on marque toutes ses candidatures qui attendent
+// un paiement, sinon la ligne réapparaît aussitôt avec la candidature suivante.
+async function markChased(application, fields) {
+  const apps = await appRepo.listForStudent(application.student_id);
+  const ids = new Set([application.id]);
+  for (const a of apps) {
+    if (a.status === "READY_TO_APPLY" || (a.status === "ACCEPTED" && !a.visa_status)) ids.add(a.id);
   }
-  const requiredStatuses = await studentDocRepo.findRequiredActiveVisaStatusesForCountry(application.country_id, application.student_id);
-  if (requiredStatuses.some((r) => r.status !== "VALIDATED")) {
-    throw fail("Validez d'abord tous les documents visa obligatoires.", 400);
+  for (const id of ids) await appRepo.update(id, fields);
+}
+
+// Le conseiller a contacté l'étudiant (WhatsApp) : l'action disparaît de sa liste, elle reviendra dans 4 jours.
+async function markPaymentContacted(auth, applicationId) {
+  const application = await assertSalesOfApplication(auth, applicationId);
+  await markChased(application, { payment_contacted_at: new Date(), payment_followup_on: null, payment_followup_notified_at: null });
+  return { ok: true };
+}
+
+// Date choisie par le conseiller : l'action revient dans sa liste ce jour-là si l'étudiant n'a toujours pas payé.
+async function setPaymentFollowup(auth, applicationId, date) {
+  const application = await assertSalesOfApplication(auth, applicationId);
+  const day = String(date || "").slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) throw fail("Date de relance invalide.", 400);
+  if (day < new Date().toISOString().slice(0, 10)) throw fail("La date de relance ne peut pas être dans le passé.", 400);
+  await markChased(application, { payment_contacted_at: new Date(), payment_followup_on: day, payment_followup_notified_at: null });
+  return { ok: true };
+}
+
+// Une fois par jour : le conseiller est prévenu quand sa relance arrive à échéance (4 jours après le dernier
+// contact, ou à la date qu'il a choisie) et que l'étudiant n'a toujours rien payé.
+async function sendPaymentFollowups() {
+  const rows = await appRepo.listPaymentFollowupsDue(PAYMENT_RECALL_DAYS);
+  for (const row of rows) {
+    const registrationPhase = row.status === "READY_TO_APPLY";
+    if (registrationPhase ? !(await paymentService.registrationPaymentDue(row.student_id, row.country_id)) : await paymentService.isVisaGateOpen(row.student_id, row.country_id)) continue;
+    if (!row.sales_id) continue;
+    await notificationService.notify(row.sales_id, {
+      type: "VISA_PAYMENT_FOLLOWUP",
+      title: `Toujours impayé : contactez ${row.student_prenom} ${row.student_nom}`,
+      body: registrationPhase
+        ? `${row.student_prenom} ${row.student_nom} n'a pas réglé la tranche 1 : sa candidature ne peut pas être déposée. Recontactez-le/la, ou fixez une date de relance.`
+        : `${row.student_prenom} ${row.student_nom} est accepté(e) mais n'a pas réglé la tranche visa. Recontactez-le/la, ou fixez une date de relance.`,
+      link: notificationService.focusLink(`/conseiller/etudiants/${row.student_id}`, "section:paiements")
+    });
+    await appRepo.update(row.id, { payment_followup_notified_at: new Date() });
   }
-  const updated = await autoAssignRdvForVisa(application);
-  return dto({ ...updated, country_name: (await countryRepo.findById(updated.country_id))?.name });
 }
 
 // Étape visa 2/3 (issue négative) — refus, motif obligatoire, état final :
@@ -1329,6 +1391,7 @@ async function scheduleVisaPrepMeeting(auth, applicationId, payload) {
   if (!application) throw fail("Candidature introuvable.", 404);
   assertRdvOrAdmin(auth, application);
   assertVisaSchedulable(application);
+  await paymentService.assertVisaGateOpen(application.student_id, application.country_id);
 
   const date = payload.date ? new Date(payload.date) : null;
   if (!date || Number.isNaN(date.getTime())) throw fail("Date/heure de réunion invalide.", 400);
@@ -1386,6 +1449,7 @@ async function launchVisaExplainMeet(auth, applicationId) {
   if (!application) throw fail("Candidature introuvable.", 404);
   assertRdvOrAdmin(auth, application);
   assertVisaSchedulable(application);
+  await paymentService.assertVisaGateOpen(application.student_id, application.country_id);
 
   const key = `${applicationId}:visaExplain`;
   if (Date.now() - (recentMeetRequests.get(key) || 0) < 15_000) {
@@ -1437,6 +1501,7 @@ async function scheduleVisaEmbassyAppointment(auth, applicationId, payload) {
   if (!application) throw fail("Candidature introuvable.", 404);
   assertRdvOrAdmin(auth, application);
   assertVisaSchedulable(application);
+  await paymentService.assertVisaGateOpen(application.student_id, application.country_id);
 
   const date = payload.date ? new Date(payload.date) : null;
   if (!date || Number.isNaN(date.getTime())) throw fail("Date/heure de rendez-vous invalide.", 400);
@@ -1497,12 +1562,14 @@ async function markCelebrated(auth, applicationId, kind) {
   return { ok: true };
 }
 
-async function listMineForRdv(auth) {
+// `rdvUserId` : un admin consulte le portefeuille d'un Gestionnaire de dossiers (page détail de l'employé).
+async function listMineForRdv(auth, rdvUserId) {
   const roles = authRoles(auth);
   if (!roles.includes("RDV") && !roles.includes("ADMIN")) {
     throw fail("Action réservée au Gestionnaire de dossiers.", 403);
   }
-  const rows = await appRepo.listForRdv(auth.sub);
+  if (rdvUserId && !roles.includes("ADMIN")) throw fail("Action réservée à l'admin.", 403);
+  const rows = await appRepo.listForRdv(rdvUserId || auth.sub);
   return Promise.all(
     rows.map(async (r) => ({
       ...dto(r),
@@ -1510,7 +1577,7 @@ async function listMineForRdv(auth) {
       studentEmail: r.student_email,
       coverOwnerName: r.cover_owner_name || null,
       // Tranche visa non réglée : le dépôt du visa sera refusé tant qu'elle reste due.
-      visaPaymentDue: r.visa_status === "PREPARATION" ? await paymentService.visaPaymentDue(r.student_id, r.country_id) : null,
+      visaPaymentDue: (r.visa_status === "PREPARATION" || (r.status === "ACCEPTED" && !r.visa_status)) ? await paymentService.visaPaymentDue(r.student_id, r.country_id) : null,
       // Tranche inscription non réglée : le dépôt de la candidature sera refusé tant qu'elle reste due.
       registrationPaymentDue: r.status === "READY_TO_APPLY" ? await paymentService.registrationPaymentDue(r.student_id, r.country_id) : null,
       translationsPending: r.status === "READY_TO_APPLY" ? await translationRepo.pendingNames(r.student_id) : []
@@ -1607,9 +1674,9 @@ async function sendRetryReminders() {
       title: `${what} : ${who}`,
       body: `${row.university_name} (${row.country_name}) : nouvelle tentative prévue le ${dateOnly(row.retry_on)}.`
     };
-    const link = row.postponed_kind === "VISA" ? "/rdv/visas" : "/rdv";
+    const link = notificationService.focusLink(`/rdv/etudiants/${row.student_id}`, "section:candidatures");
     if (row.assigned_rdv_id) await notificationService.notify(row.assigned_rdv_id, { ...payload, link, coverItem: row.student_id, coverScope: "RDV" });
-    if (row.sales_id) await notificationService.notify(row.sales_id, { ...payload, link: `/conseiller/etudiants/${row.student_id}` });
+    if (row.sales_id) await notificationService.notify(row.sales_id, { ...payload, link: notificationService.focusLink(`/conseiller/etudiants/${row.student_id}`, "section:candidatures") });
     await appRepo.update(row.id, { retry_reminder_sent_at: new Date() });
   }
 }
@@ -1622,6 +1689,47 @@ function daysUntilTunis(date) {
   const today = Date.parse(`${tunisDay()}T12:00:00Z`);
   const target = Date.parse(`${tunisDay(new Date(date))}T12:00:00Z`);
   return Math.round((target - today) / 86400000);
+}
+
+// Jour J du rendez-vous ambassade : une simple notification au Gestionnaire de dossiers (une seule fois).
+async function sendEmbassyDayNotifications() {
+  const settingsRepo = require("../repositories/settingsRepository");
+  const rows = await appRepo.listWithEmbassyAppointment();
+  for (const row of rows) {
+    if (!row.visa_embassy_appointment_at || !row.assigned_rdv_id) continue;
+    if (daysUntilTunis(row.visa_embassy_appointment_at) !== 0) continue;
+    const key = `visa_embassy_day_${row.id}_${tunisDay()}`;
+    if (await settingsRepo.get(key)) continue;
+    await settingsRepo.set(key, "1");
+    const who = `${row.student_prenom || ""} ${row.student_nom || ""}`.trim() || "L'étudiant";
+    const time = new Date(row.visa_embassy_appointment_at).toLocaleTimeString("fr-FR", { timeZone: "Africa/Tunis", hour: "2-digit", minute: "2-digit" });
+    await notificationService.notify(row.assigned_rdv_id, {
+      type: "VISA_EMBASSY_DAY",
+      title: `Rendez-vous ambassade aujourd'hui : ${who}`,
+      body: `${who} a son rendez-vous à l'ambassade aujourd'hui à ${time}.`,
+      link: notificationService.focusLink(`/rdv/etudiants/${row.student_id}`, "section:visa-documents"),
+      coverItem: row.student_id,
+      coverScope: "RDV"
+    });
+  }
+}
+
+// La veille de la date d'étude du dossier par l'université (sans entretien prévu) : rappel au Gestionnaire.
+async function sendStudyDateReminders() {
+  const rows = await appRepo.listStudyDateTomorrow();
+  for (const row of rows) {
+    if (!row.assigned_rdv_id) continue;
+    const who = `${row.student_prenom || ""} ${row.student_nom || ""}`.trim() || "L'étudiant";
+    await notificationService.notify(row.assigned_rdv_id, {
+      type: "STUDY_DATE_TOMORROW",
+      title: `Dossier étudié demain : ${who}`,
+      body: `${row.university_name} étudie le dossier de ${who} demain. Surveillez la plateforme de l'université.`,
+      link: notificationService.focusLink(`/rdv/etudiants/${row.student_id}`, "section:candidatures"),
+      coverItem: row.student_id,
+      coverScope: "RDV"
+    });
+    await appRepo.update(row.id, { study_reminded_for: row.study_date });
+  }
 }
 
 // Chaque jour, durant les 7 jours qui précèdent le rendez-vous visa, si les
@@ -1654,14 +1762,14 @@ async function sendVisaDocumentReminders() {
       type: "VISA_DOCS_DUE",
       title: "Documents visa à déposer avant le rendez-vous",
       body,
-      link: "/documents?tab=visa"
+      link: notificationService.focusLink("/documents?tab=visa", "section:visa-documents")
     });
     if (row.sales_id) {
       await notificationService.notify(row.sales_id, {
         type: "VISA_DOCS_DUE",
         title: `Documents visa manquants : ${who}`,
         body,
-        link: `/conseiller/etudiants/${row.student_id}`
+        link: notificationService.focusLink(`/conseiller/etudiants/${row.student_id}`, "section:visa-documents")
       });
     }
     if (row.assigned_rdv_id) {
@@ -1669,7 +1777,7 @@ async function sendVisaDocumentReminders() {
         type: "VISA_DOCS_DUE",
         title: `Documents visa manquants : ${who}`,
         body,
-        link: "/rdv/visas",
+        link: notificationService.focusLink(`/rdv/etudiants/${row.student_id}`, "section:visa-documents"),
         coverItem: row.student_id,
         coverScope: "RDV"
       });
@@ -1681,7 +1789,7 @@ async function sendVisaDocumentReminders() {
         type: "VISA_DOCS_DUE",
         title: `Documents visa manquants : ${who}`,
         body,
-        link: `/conseiller/etudiants/${row.student_id}`
+        link: notificationService.focusLink(`/conseiller/etudiants/${row.student_id}`, "section:visa-documents")
       });
     }
     try {
@@ -1792,17 +1900,23 @@ async function depositRecap(auth, applicationId) {
 }
 
 module.exports = {
+  openVisaFile,
+  openReadyVisaFiles,
+  markPaymentContacted,
+  setPaymentFollowup,
+  sendPaymentFollowups,
   markCelebrated,
   depositRecap,
   updatePortalAccount,
   correctDepositedApplication,
   removeDepositedApplication,
   markTranslationDone,
-  confirmVisaDocs,
   postpone,
   retryPostponed,
   sendRetryReminders,
   sendVisaDocumentReminders,
+  sendEmbassyDayNotifications,
+  sendStudyDateReminders,
   checkAndAdvanceReadyToApply,
   maybeAdvanceVisaAfterDocs,
   assignRdv,

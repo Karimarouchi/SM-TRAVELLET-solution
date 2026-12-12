@@ -175,13 +175,15 @@ async function universitySuccess(yearValue) {
   const decidedOn = "COALESCE(ua.visa_decision_at, ua.updated_at)";
   const [universities, years] = await Promise.all([
     query(
-      `SELECT cu.id, cu.name, c.name AS country_name, COUNT(DISTINCT ua.student_id)::int AS total
+      `SELECT cu.id, cu.name, c.id AS country_id, c.name AS country_name, (cu.source = 'ADMIN') AS conventionnee,
+              COALESCE(sp.gender, '') AS gender, COUNT(DISTINCT ua.student_id)::int AS total
        FROM university_applications ua
        JOIN country_universities cu ON cu.id = ua.university_id
        JOIN countries c ON c.id = ua.country_id
+       LEFT JOIN student_profiles sp ON sp.user_id = ua.student_id
        WHERE ua.status = 'ACCEPTED' AND ua.visa_status = 'ACCEPTED'
          AND ($1::int IS NULL OR EXTRACT(YEAR FROM ${decidedOn})::int = $1)
-       GROUP BY cu.id, cu.name, c.name
+       GROUP BY cu.id, cu.name, c.id, c.name, cu.source, sp.gender
        ORDER BY total DESC, cu.name`,
       [year]
     ),
@@ -195,8 +197,79 @@ async function universitySuccess(yearValue) {
   return {
     year,
     years: years.rows.map((row) => row.year),
-    universities: universities.rows.map((row) => ({ id: row.id, name: row.name, countryName: row.country_name, total: row.total }))
+    universities: universities.rows.map((row) => ({ id: row.id, name: row.name, countryId: row.country_id, countryName: row.country_name, conventionnee: row.conventionnee, gender: row.gender, total: row.total }))
   };
 }
 
-module.exports = { getInsights, universitySuccess };
+// Liste complète des étudiants d'une université dont l'université ET le visa sont acceptés (même filtre d'année).
+async function universityStudents(universityId, yearValue) {
+  if (!/^[0-9a-f-]{36}$/i.test(String(universityId))) { const e = new Error("Université introuvable."); e.status = 404; throw e; }
+  const parsed = Number(yearValue);
+  const year = Number.isInteger(parsed) && parsed >= 2000 && parsed <= 2100 ? parsed : null;
+  const decidedOn = "COALESCE(ua.visa_decision_at, ua.updated_at)";
+  const { rows } = await query(
+    `SELECT DISTINCT ON (u.id) u.id, u.prenom, u.nom, sp.gender, ua.field_of_study, ${decidedOn} AS decided_at, c.name AS country_name
+     FROM university_applications ua
+     JOIN users u ON u.id = ua.student_id
+     JOIN countries c ON c.id = ua.country_id
+     LEFT JOIN student_profiles sp ON sp.user_id = ua.student_id
+     WHERE ua.university_id = $1 AND ua.status = 'ACCEPTED' AND ua.visa_status = 'ACCEPTED'
+       AND ($2::int IS NULL OR EXTRACT(YEAR FROM ${decidedOn})::int = $2)
+     ORDER BY u.id, ${decidedOn} DESC`,
+    [universityId, year]
+  );
+  return rows
+    .map((r) => ({ id: r.id, name: `${r.prenom || ""} ${r.nom || ""}`.trim(), gender: r.gender || "", fieldOfStudy: r.field_of_study || "", countryName: r.country_name, visaDecisionAt: r.decided_at }))
+    .sort((a, b) => a.name.localeCompare(b.name, "fr"));
+}
+
+// Listes derrière les cartes « Indicateurs clés » : mêmes définitions que les compteurs.
+const LIST_KINDS = {
+  "new-week": { title: "Nouveaux étudiants · cette semaine" },
+  "new-month": { title: "Nouveaux étudiants · ce mois-ci" },
+  "uni-accepted": { title: "Acceptés par une université" },
+  "uni-refused": { title: "Candidatures refusées" },
+  "uni-pending": { title: "En attente de l'université" },
+  "visa-obtained": { title: "Visas obtenus" },
+  "visa-refused": { title: "Visas refusés" },
+  "visa-pending": { title: "Visas en attente de décision" },
+  postponed: { title: "Dossiers reportés" },
+  slow: { title: "Dossiers les plus lents" }
+};
+
+async function indicatorList(kind) {
+  if (!LIST_KINDS[kind]) { const e = new Error("Liste inconnue."); e.status = 404; throw e; }
+  const appSelect = `SELECT ua.id AS app_id, u.id, u.prenom, u.nom, c.name AS country_name, cu.name AS university_name`;
+  const appFrom = `FROM university_applications ua JOIN users u ON u.id = ua.student_id JOIN countries c ON c.id = ua.country_id JOIN country_universities cu ON cu.id = ua.university_id`;
+  let rows = [];
+  const line = (r, detail, badge, tone) => ({ key: r.app_id || r.id, studentId: r.id, name: `${r.prenom || ""} ${r.nom || ""}`.trim(), line: [r.university_name, r.country_name].filter(Boolean).join(" · "), detail, badge, badgeTone: tone });
+  const fmt = (d) => (d ? new Date(d).toLocaleDateString("fr-FR") : "");
+  if (kind === "new-week" || kind === "new-month") {
+    const since = kind === "new-week" ? "date_trunc('week', CURRENT_DATE)" : "date_trunc('month', CURRENT_DATE)";
+    rows = (await query(`SELECT u.id, u.prenom, u.nom, u.created_at, sp.onboarding_completed FROM users u LEFT JOIN student_profiles sp ON sp.user_id = u.id WHERE u.role = 'STUDENT' AND u.created_at >= ${since} ORDER BY u.created_at DESC LIMIT 300`)).rows;
+    return { title: LIST_KINDS[kind].title, items: rows.map((r) => ({ key: r.id, studentId: r.id, name: `${r.prenom || ""} ${r.nom || ""}`.trim(), line: `Inscrit le ${fmt(r.created_at)}`, badge: r.onboarding_completed ? "Onboarding terminé" : "Onboarding en cours", badgeTone: r.onboarding_completed ? "success" : "neutral" })) };
+  }
+  const where = {
+    "uni-accepted": "(ua.status = 'ACCEPTED' OR ua.visa_status IS NOT NULL)",
+    "uni-refused": "(ua.visa_status IS NULL AND (ua.status = 'REJECTED' OR (ua.status IN ('POSTPONED','CLOSED') AND ua.decision_at IS NOT NULL)))",
+    "uni-pending": "ua.status IN ('APPLIED','WAITING_UNIVERSITY_RESPONSE','INTERVIEW_REQUIRED','INTERVIEW_SCHEDULED','INTERVIEW_COMPLETED')",
+    "visa-obtained": "ua.visa_status = 'ACCEPTED'",
+    "visa-pending": "ua.visa_status = 'SUBMITTED'",
+    postponed: "ua.status = 'POSTPONED'"
+  }[kind];
+  if (kind === "visa-refused") {
+    rows = (await query(`SELECT DISTINCT ON (ua.student_id) ua.id AS app_id, u.id, u.prenom, u.nom, c.name AS country_name, cu.name AS university_name, h.changed_at AS at ${appFrom} JOIN application_history h ON h.application_id = ua.id AND h.new_status = 'VISA_REJECTED' ORDER BY ua.student_id, h.changed_at DESC LIMIT 300`)).rows;
+    return { title: LIST_KINDS[kind].title, items: rows.map((r) => line(r, `Refusé le ${fmt(r.at)}`, "Visa refusé", "danger")) };
+  }
+  if (kind === "slow") {
+    rows = (await query(`${appSelect}, ua.applied_at, ua.decision_at, (CURRENT_DATE - ua.applied_at::date) AS waiting ${appFrom} WHERE ua.applied_at IS NOT NULL AND ua.status IN ('APPLIED','WAITING_UNIVERSITY_RESPONSE','INTERVIEW_REQUIRED','INTERVIEW_SCHEDULED','INTERVIEW_COMPLETED') ORDER BY ua.applied_at ASC LIMIT 100`)).rows;
+    return { title: "Dossiers les plus lents (sans réponse de l'université)", items: rows.map((r) => line(r, `Déposé le ${fmt(r.applied_at)}`, `${r.waiting} j`, Number(r.waiting) > 30 ? "danger" : "warning")) };
+  }
+  rows = (await query(`${appSelect}, ua.status, ua.visa_status, ua.retry_on, ua.postponed_kind ${appFrom} WHERE ${where} ORDER BY ua.updated_at DESC LIMIT 300`)).rows;
+  return {
+    title: LIST_KINDS[kind].title,
+    items: rows.map((r) => line(r, kind === "postponed" ? (r.retry_on ? `À retenter le ${fmt(r.retry_on)}` : "") : "", kind === "postponed" ? (r.postponed_kind === "VISA" ? "Visa reporté" : "Candidature reportée") : undefined, "warning"))
+  };
+}
+
+module.exports = { indicatorList, getInsights, universitySuccess, universityStudents };

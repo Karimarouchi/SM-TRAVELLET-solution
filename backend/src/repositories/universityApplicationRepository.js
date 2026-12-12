@@ -233,20 +233,42 @@ async function findRecentSuccesses(days = 7) {
      JOIN country_universities cu ON cu.id = ua.university_id
      JOIN users stu ON stu.id = ua.student_id
      LEFT JOIN users sal ON sal.id = ua.sales_id
-     WHERE ua.updated_at >= NOW() - INTERVAL '${days} days'
-       AND (ua.status = 'ACCEPTED' OR ua.visa_status = 'OBTAINED')
+     WHERE ua.updated_at >= NOW() - ($1::int * INTERVAL '1 day')
+       AND (ua.status = 'ACCEPTED' OR ua.visa_status = 'ACCEPTED')
      ORDER BY ua.updated_at DESC
-     LIMIT 50`
+     LIMIT 50`,
+    [Math.max(0, Number.parseInt(days, 10) || 0)]
   );
   return result.rows;
 }
 
 // Toutes les candidatures actives (non clôturées), pour construire la vue
 // pipeline admin — un étudiant peut en avoir plusieurs (une par pays visé).
+// Candidatures acceptées dont le dossier visa n'est pas encore ouvert.
+async function listAcceptedWithoutVisa() {
+  const result = await query("SELECT * FROM university_applications WHERE status = 'ACCEPTED' AND visa_status IS NULL");
+  return result.rows;
+}
+
+// Relances de paiement visa arrivées à échéance : 4 jours après le dernier contact, ou à la date choisie.
+async function listPaymentFollowupsDue(days) {
+  const result = await query(
+    `SELECT ua.*, u.prenom AS student_prenom, u.nom AS student_nom
+     FROM university_applications ua JOIN users u ON u.id = ua.student_id
+     WHERE ((ua.status = 'ACCEPTED' AND ua.visa_status IS NULL) OR ua.status = 'READY_TO_APPLY') AND ua.payment_contacted_at IS NOT NULL
+       AND ua.payment_followup_notified_at IS NULL
+       AND ((ua.payment_followup_on IS NOT NULL AND ua.payment_followup_on <= CURRENT_DATE)
+         OR (ua.payment_followup_on IS NULL AND ua.payment_contacted_at <= NOW() - ($1::int * INTERVAL '1 day')))`,
+    [days]
+  );
+  return result.rows;
+}
+
 async function listAllActive() {
   const result = await query(
-    `SELECT ua.id, ua.student_id, ua.status, ua.visa_status, ua.updated_at, ua.decision_at, ua.assigned_rdv_id,
-            ua.translation_done_at, c.name AS country_name, cu.name AS university_name,
+    `SELECT ua.id, ua.student_id, ua.country_id, ua.status, ua.visa_status, ua.updated_at, ua.decision_at, ua.assigned_rdv_id,
+            ua.translation_done_at, ua.university_id, c.name AS country_name, cu.name AS university_name,
+            (cu.source = 'ADMIN') AS conventionnee,
             NULLIF(TRIM(CONCAT(r.prenom, ' ', r.nom)), '') AS rdv_name
      FROM university_applications ua
      JOIN countries c ON c.id = ua.country_id
@@ -309,6 +331,32 @@ async function listReadyForRdv(rdvUserId, studentId) {
   return result.rows;
 }
 
+// Dossiers visa (déposés ou non) dont le rendez-vous ambassade est enregistré et pas encore tranché.
+async function listWithEmbassyAppointment() {
+  const result = await query(
+    `SELECT ua.*, u.prenom AS student_prenom, u.nom AS student_nom
+     FROM university_applications ua
+     JOIN users u ON u.id = ua.student_id
+     WHERE ua.status = 'ACCEPTED'
+       AND COALESCE(ua.visa_status, '') NOT IN ('ACCEPTED', 'REJECTED')
+       AND ua.visa_embassy_appointment_at IS NOT NULL`
+  );
+  return result.rows;
+}
+
+// Dossiers en attente de réponse dont l'université les étudie demain (rappel unique, sans entretien déjà prévu).
+async function listStudyDateTomorrow() {
+  const result = await query(
+    `SELECT ua.*, cu.name AS university_name, u.prenom AS student_prenom, u.nom AS student_nom
+     FROM university_applications ua
+     JOIN users u ON u.id = ua.student_id
+     JOIN country_universities cu ON cu.id = ua.university_id
+     WHERE ua.status = 'WAITING_UNIVERSITY_RESPONSE' AND ua.study_date = CURRENT_DATE + 1
+       AND ua.study_reminded_for IS DISTINCT FROM ua.study_date`
+  );
+  return result.rows;
+}
+
 async function listAcceptedWithAppointment() {
   const result = await query(
     `SELECT ua.*, c.name AS country_name, cu.name AS university_name,
@@ -337,6 +385,8 @@ module.exports = {
   markCelebrated,
   hasTranslatedApplication,
   listAcceptedWithAppointment,
+  listStudyDateTomorrow,
+  listWithEmbassyAppointment,
   rdvHasStudent,
   listReadyForRdv,
   findById,
@@ -352,6 +402,8 @@ module.exports = {
   listArchived,
   findRecentSuccesses,
   findAcceptedWithoutRdv,
+  listAcceptedWithoutVisa,
+  listPaymentFollowupsDue,
   listAllActive,
   listRetryDue,
   countVisaObtainedThisMonth

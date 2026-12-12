@@ -46,6 +46,8 @@ function mapStudent(row) {
     targetField: row.target_field || "",
     phone: row.phone || "",
     city: row.city || "",
+    governorate: row.governorate || "",
+    gender: row.gender || "",
     currentStudyLevel: row.current_study_level || "",
     preferredCountries: row.preferred_countries || [],
     // Le tableau n'affiche que l'état et la date, jamais le numéro.
@@ -60,7 +62,7 @@ function mapStudent(row) {
 // Étapes détaillées du pipeline, de la moins à la plus avancée. Un étudiant
 // peut avoir plusieurs candidatures (une par pays) : on retient celle mise à
 // jour le plus récemment pour représenter son avancement global.
-const { PIPELINE_STAGES, computeStage, currentApplication } = require("./pipelineStage");
+const { PIPELINE_STAGES, currentApplication, stageForStudent } = require("./pipelineStage");
 const applicationBlockers = require("./applicationBlockersService");
 
 const MONTHS_FR = ["Jan", "Fév", "Mar", "Avr", "Mai", "Jun", "Jul", "Aoû", "Sep", "Oct", "Nov", "Déc"];
@@ -113,6 +115,136 @@ function inRange(iso, start, end) {
   return true;
 }
 
+// Actions réelles à traiter (jamais de simples notifications) : elles restent affichées tant que
+// la situation n'est pas résolue ; cliquer ouvre seulement la page où on la traite.
+const BLOCKED_PAYMENT_DAYS = 7;
+const NO_APPLICATION_DAYS = 14;
+
+async function pushWorkAlerts(alerts, { scopedApplications, scopedIds }) {
+  const paymentService = require("./paymentService");
+  const [blockedVisa, blockedReg, stalled] = await Promise.all([
+    paymentService.blockedVisaKeys(),
+    paymentService.blockedRegistrationKeys(),
+    students.findStalledNoApplication()
+  ]);
+
+  // Acceptés sans gestionnaire de dossiers.
+  const unassigned = scopedApplications.filter((app) => app.status === "ACCEPTED" && !app.assigned_rdv_id);
+  if (unassigned.length) {
+    const oldest = Math.max(...unassigned.map((app) => daysSince(app.decision_at || app.updated_at)));
+    alerts.push({
+      id: "accepted-without-rdv",
+      studentId: null,
+      student: `${unassigned.length} dossier(s) accepté(s)`,
+      sales: "—",
+      problem: "Acceptés sans gestionnaire de dossiers",
+      sinceDays: oldest,
+      tone: "danger",
+      link: "/admin/users?tab=rdv&focus=attribution-visa",
+      actionLabel: "Attribuer un gestionnaire"
+    });
+  }
+
+  // Paiement de la tranche 2 non réglé depuis N jours après l'acceptation.
+  const lateVisa = scopedApplications.filter(
+    (app) => app.status === "ACCEPTED" && app.visa_status !== "ACCEPTED" && blockedVisa.has(`${app.student_id}:${app.country_id}`) && daysSince(app.decision_at || app.updated_at) >= BLOCKED_PAYMENT_DAYS
+  );
+  if (lateVisa.length) {
+    alerts.push({
+      id: "late-visa-payment",
+      studentId: null,
+      student: `${lateVisa.length} dossier(s)`,
+      sales: "—",
+      problem: `Paiement tranche 2 non réglé depuis plus de ${BLOCKED_PAYMENT_DAYS} jours`,
+      sinceDays: Math.max(...lateVisa.map((app) => daysSince(app.decision_at || app.updated_at))),
+      tone: "warning",
+      link: "/admin/pipeline/visa_payment_blocked",
+      actionLabel: "Voir les dossiers bloqués",
+      actionKey: "late-visa-payment",
+      signature: lateVisa.length
+    });
+  }
+
+  // Tranche 1 non réglée alors que le dossier est prêt à être déposé depuis N jours.
+  const lateReg = scopedApplications.filter(
+    (app) => app.status === "READY_TO_APPLY" && blockedReg.has(`${app.student_id}:${app.country_id}`) && daysSince(app.updated_at) >= BLOCKED_PAYMENT_DAYS
+  );
+  if (lateReg.length) {
+    alerts.push({
+      id: "late-registration-payment",
+      studentId: null,
+      student: `${lateReg.length} dossier(s)`,
+      sales: "—",
+      problem: `Paiement tranche 1 non réglé depuis plus de ${BLOCKED_PAYMENT_DAYS} jours`,
+      sinceDays: Math.max(...lateReg.map((app) => daysSince(app.updated_at))),
+      tone: "warning",
+      link: "/admin/pipeline/registration_blocked",
+      actionLabel: "Voir les dossiers bloqués",
+      actionKey: "late-registration-payment",
+      signature: lateReg.length
+    });
+  }
+
+  // Onboarding terminé mais aucune candidature depuis N jours.
+  const noApp = stalled.filter((row) => scopedIds.has(row.id) && daysSince(row.onboarding_completed_at) >= NO_APPLICATION_DAYS);
+  if (noApp.length) {
+    alerts.push({
+      id: "no-application",
+      studentId: null,
+      student: `${noApp.length} étudiant(s)`,
+      sales: "—",
+      problem: `Aucune candidature depuis plus de ${NO_APPLICATION_DAYS} jours après l'onboarding`,
+      sinceDays: Math.max(...noApp.map((row) => daysSince(row.onboarding_completed_at))),
+      tone: "warning",
+      link: "/admin/pipeline/no_application",
+      actionLabel: "Voir les étudiants"
+    });
+  }
+
+  // Commissions de cycles clos à payer.
+  try {
+    const due = await require("./commissionPayoutService").listDue();
+    const total = Number(due.totals?.due ?? 0);
+    if (due.employees.length && total > 0) {
+      const oldest = Math.max(...due.employees.map((e) => daysSince(e.oldestAt)));
+      alerts.push({
+        id: "commissions-due",
+        studentId: null,
+        student: `${due.employees.length} employé(s)`,
+        sales: "—",
+        problem: `Commissions à payer : ${Math.round(total).toLocaleString("fr-FR")} DT`,
+        sinceDays: oldest,
+        tone: "danger",
+        link: "/admin/finance?tab=versements",
+        actionLabel: "Payer les commissions"
+      });
+    }
+  } catch (err) {
+    logger.error("Alerte commissions indisponible", { message: err.message });
+  }
+
+  // Réclamations de commission ouvertes.
+  try {
+    const claims = await require("./commissionClaimService").listAll("OPEN");
+    for (const claim of claims) {
+      alerts.push({
+        id: `claim-${claim.id}`,
+        studentId: claim.studentId || null,
+        student: claim.studentName || "Réclamation",
+        sales: claim.userName || "—",
+        problem: `Réclamation de ${claim.userName || "un employé"} à traiter`,
+        sinceDays: daysSince(claim.createdAt),
+        tone: "warning",
+        link: `/admin/finance?tab=commissions&claim=${claim.id}`,
+        actionLabel: "Traiter la réclamation"
+      });
+    }
+  } catch (err) {
+    logger.error("Alerte réclamations indisponible", { message: err.message });
+  }
+}
+
+
 function daysSince(iso) {
   if (!iso) return 0;
   return Math.floor((Date.now() - new Date(iso).getTime()) / 86400000);
@@ -151,7 +283,7 @@ async function getBoard() {
   };
 }
 
-async function getDashboard(query = {}) {
+async function getDashboard(query = {}, auth = null) {
   const period = ["week", "month", "year", "all"].includes(query.period) ? query.period : "month";
   const salesId = String(query.salesId || "").trim();
   const destination = String(query.destination || "").trim();
@@ -226,29 +358,27 @@ async function getDashboard(query = {}) {
       percent: destTotal ? Math.round((count / destTotal) * 1000) / 10 : 0
     }));
 
-  const alerts = [];
-  
-  // Fetch recent successes (last 14 days)
-  const recentSuccesses = await universityApplications.findRecentSuccesses(14);
-  for (const success of recentSuccesses) {
-    const isVisa = success.visa_status === 'OBTAINED';
-    alerts.push({
-      id: `success-${success.id}-${isVisa ? 'visa' : 'accepted'}`,
-      studentId: success.student_id,
-      student: `${success.student_prenom} ${success.student_nom}`,
-      sales: success.sales_id ? `${success.sales_prenom} ${success.sales_nom}` : "—",
-      problem: isVisa 
-        ? `Visa obtenu pour ${success.country_name} !` 
-        : `Accepté à ${success.university_name} !`,
-      sinceDays: daysSince(success.updated_at),
-      tone: "success",
-      // Bonne nouvelle : rien à régler, on ouvre la fiche de l'étudiant.
-      link: `/conseiller/etudiants/${success.student_id}`,
-      actionLabel: "Voir le dossier"
-    });
+  // Régions tunisiennes les plus inscrites (top 5) et répartition par genre, sur la même période que les destinations.
+  const regionCounts = {};
+  const genderCounts = { MALE: 0, FEMALE: 0 };
+  for (const student of destSource) {
+    if (student.governorate) regionCounts[student.governorate] = (regionCounts[student.governorate] || 0) + 1;
+    if (student.gender === "MALE" || student.gender === "FEMALE") genderCounts[student.gender] += 1;
   }
+  const regionTotal = Object.values(regionCounts).reduce((sum, value) => sum + value, 0);
+  const regions = Object.entries(regionCounts)
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "fr"))
+    .slice(0, 5)
+    .map(([name, count]) => ({ name, count, percent: regionTotal ? Math.round((count / regionTotal) * 1000) / 10 : 0 }));
+  const genderTotal = genderCounts.MALE + genderCounts.FEMALE;
+  const genders = [
+    { name: "Hommes", count: genderCounts.MALE, percent: genderTotal ? Math.round((genderCounts.MALE / genderTotal) * 1000) / 10 : 0 },
+    { name: "Femmes", count: genderCounts.FEMALE, percent: genderTotal ? Math.round((genderCounts.FEMALE / genderTotal) * 1000) / 10 : 0 }
+  ].filter((item) => item.count > 0);
+  const regionStats = { regions, withRegion: regionTotal, total: destSource.length };
+  const genderStats = { genders, withGender: genderTotal, total: destSource.length };
 
-  // « Acceptés sans RDV » : suivi par la carte du Dashboard (Indicateurs clés), plus d'alerte en doublon.
+  const alerts = [];
 
   for (const student of all.filter(matches)) {
     if (student.onboardingCompleted && !student.assignedSalesId) {
@@ -282,21 +412,18 @@ async function getDashboard(query = {}) {
       });
     }
   }
-  const loads = activeSales.map((item) => item.students.length);
-  if (loads.length >= 2 && Math.max(...loads) - Math.min(...loads) > 2) {
-    alerts.push({
-      id: "imbalance",
-      studentId: null,
-      student: "Équipe conseillers",
-      sales: "Tous",
-      problem: `Charge inégale : ${Math.min(...loads)} à ${Math.max(...loads)} étudiants`,
-      sinceDays: 0,
-      tone: "warning",
-      link: "/admin/users?tab=conseillers&focus=affectation",
-      actionLabel: "Rééquilibrer"
-    });
-  }
+  await pushWorkAlerts(alerts, { scopedApplications, scopedIds });
   alerts.sort((a, b) => b.sinceDays - a.sinceDays);
+  // Entretien université / rendez-vous visa à J-15 et dossier visa non déposé : en tête, avec « Reporter » / « Terminer » propres à chaque utilisateur.
+  let finalAlerts = alerts;
+  if (auth?.sub) {
+    const priority = require("./priorityActionService");
+    const dossierAlerts = (await priority.itemsForUser(auth, { role: "ADMIN" })).map((item) => ({
+      id: item.key, studentId: item.studentId, student: item.student, sales: "—", problem: item.problem,
+      sinceDays: item.sinceDays ?? item.daysLeft, tone: item.tone, link: item.link, actionLabel: item.actionLabel, actionKey: item.key, countdown: item.daysLeft ?? null
+    }));
+    finalAlerts = [...dossierAlerts, ...(await priority.filterGrouped(auth.sub, alerts))];
+  }
 
   const salesPerformance = board.sales
     .map((item) => {
@@ -376,8 +503,10 @@ async function getDashboard(query = {}) {
     ],
     funnel,
     monthlyGrowth,
-    alerts: alerts.slice(0, 12),
+    alerts: finalAlerts.slice(0, 12),
     destinations,
+    regionStats,
+    genderStats,
     salesPerformance,
     rdvPerformance,
     autoAssignSales: board.autoAssignSales
@@ -385,10 +514,23 @@ async function getDashboard(query = {}) {
 }
 
 async function getStudentsOverview() {
-  const [rows, applications] = await Promise.all([
+  const [rows, applications, blockedKeys, registrationKeys, plans] = await Promise.all([
     students.listAllOverview(),
-    universityApplications.listAllActive()
+    universityApplications.listAllActive(),
+    require("./paymentService").blockedVisaKeys(),
+    require("./paymentService").blockedRegistrationKeys(),
+    require("../repositories/paymentRepository").listPlans()
   ]);
+
+  // Paiement d'un étudiant = son plan le plus avancé : « full » (tout réglé), « tranche1 » (tranche 1 réglée), sinon « none ».
+  const paymentByStudent = new Map();
+  const rank = { none: 0, tranche1: 1, full: 2 };
+  for (const plan of plans) {
+    const paid = (due, amount) => Math.round(Number(amount || 0) * 100) >= Math.round(Number(due || 0) * 100);
+    const t1 = paid(plan.tranche1_due, plan.paid1);
+    const state = t1 && paid(plan.tranche2_due, plan.paid2) ? "full" : t1 ? "tranche1" : "none";
+    if (rank[state] >= rank[paymentByStudent.get(plan.student_id) || "none"]) paymentByStudent.set(plan.student_id, state);
+  }
 
   const appsByStudent = new Map();
   for (const app of applications) {
@@ -405,8 +547,11 @@ async function getStudentsOverview() {
       ...student,
       isActive: row.is_active !== false,
       dossierStage: row.dossier_stage || "DOCUMENTS",
+      paymentStatus: paymentByStudent.get(row.id) || "none",
+      birthDate: student.dateNaissance,
+      targetIntake: row.target_intake || "",
       assignedSalesName: row.sales_prenom ? `${row.sales_prenom} ${row.sales_nom}` : null,
-      stage: computeStage(student, latestApp),
+      stage: stageForStudent(student, apps, blockedKeys, registrationKeys),
       applications: apps.map((app) => ({
         id: app.id,
         countryName: app.country_name,
@@ -414,6 +559,10 @@ async function getStudentsOverview() {
         status: app.status,
         visaStatus: app.visa_status,
         rdvName: app.rdv_name || null,
+        rdvId: app.assigned_rdv_id || null,
+        countryId: app.country_id,
+        universityId: app.university_id,
+        conventionnee: Boolean(app.conventionnee),
         updatedAt: app.updated_at ? new Date(app.updated_at).toISOString() : null
       }))
     };
@@ -426,7 +575,7 @@ async function getStudentsOverview() {
     for (const s of noApplication) s.blockers = blockers.get(s.id) || null;
   }
 
-  return { stages: PIPELINE_STAGES, students: overview };
+  return { stages: PIPELINE_STAGES, intakes: require("./intakes").upcomingIntakes(), students: overview };
 }
 
 async function setStudentActive(studentId, isActive) {

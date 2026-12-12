@@ -276,6 +276,7 @@ async function listConversations({ userId, ownerId, search, contactId = null, an
      SELECT c.id, c.phone, c.profile_name, c.student_id, c.student_prenom, c.student_nom,
             c.owner_id, ou.prenom AS owner_prenom, ou.nom AS owner_nom,
             c.last_inbound_at, c.last_message_at, c.muted_at, c.blocked_at,
+            c.closed_at, c.closed_reason, c.closed_follow_up_on,
             lm.body AS last_body, lm.direction AS last_direction, lm.status AS last_status,
             lm.hidden_at IS NOT NULL AS last_hidden,
             (SELECT COUNT(*)::int FROM whatsapp_messages m
@@ -400,7 +401,85 @@ async function listOrphanContactIds() {
   return result.rows.map((row) => row.id);
 }
 
+// ── Conversations terminées ──────────────────────────────────────────────
+async function closeContact({ contactId, reason, closedBy, auto, followUpOn, ownerId }) {
+  await query(
+    "UPDATE whatsapp_contacts SET closed_at = NOW(), closed_by = $2, closed_reason = $3, closed_follow_up_on = $4, updated_at = NOW() WHERE id = $1",
+    [contactId, closedBy || null, reason, followUpOn || null]
+  );
+  await query("UPDATE whatsapp_closures SET reopened_at = NOW() WHERE contact_id = $1 AND reopened_at IS NULL", [contactId]);
+  await query(
+    "INSERT INTO whatsapp_closures (contact_id, reason, owner_id, closed_by, auto, follow_up_on) VALUES ($1, $2, $3, $4, $5, $6)",
+    [contactId, reason, ownerId || null, closedBy || null, Boolean(auto), followUpOn || null]
+  );
+}
+
+async function reopenContact(contactId) {
+  await query(
+    "UPDATE whatsapp_contacts SET closed_at = NULL, closed_by = NULL, closed_reason = NULL, closed_follow_up_on = NULL, updated_at = NOW() WHERE id = $1",
+    [contactId]
+  );
+  await query("UPDATE whatsapp_closures SET reopened_at = NOW() WHERE contact_id = $1 AND reopened_at IS NULL", [contactId]);
+}
+
+// Conversations terminées (ou rouvertes depuis) : une ligne par fermeture, avec qui, quand, pourquoi.
+async function listClosures({ ownerId, reason, search, limit = 500 }) {
+  const result = await query(
+    `${CONVERSATIONS_CTE}
+     SELECT cl.id, cl.contact_id, cl.reason, cl.auto, cl.follow_up_on, cl.closed_at, cl.reopened_at,
+            cl.owner_id AS closure_owner_id, c.owner_id AS current_owner_id, c.phone, c.profile_name, c.student_id, c.student_prenom, c.student_nom,
+            (cl.reopened_at IS NULL AND c.closed_at IS NOT NULL) AS is_current,
+            ou.prenom AS owner_prenom, ou.nom AS owner_nom, bu.prenom AS by_prenom, bu.nom AS by_nom
+     FROM whatsapp_closures cl
+     JOIN conv c ON c.id = cl.contact_id
+     LEFT JOIN users ou ON ou.id = COALESCE(cl.owner_id, c.owner_id)
+     LEFT JOIN users bu ON bu.id = cl.closed_by
+     WHERE ($1::uuid IS NULL OR COALESCE(cl.owner_id, c.owner_id) = $1)
+       AND ($2 = '' OR cl.reason = $2)
+       AND ($3 = '' OR c.phone ILIKE '%' || $3 || '%' OR c.profile_name ILIKE '%' || $3 || '%' OR (c.student_prenom || ' ' || c.student_nom) ILIKE '%' || $3 || '%')
+     ORDER BY cl.closed_at DESC
+     LIMIT $4`,
+    [ownerId || null, reason || "", search || "", limit]
+  );
+  return result.rows;
+}
+
+// Conversations à clôturer automatiquement « Sans suite » : le dernier vrai message date de plus de N jours et
+// le client n'a pas avancé (ni inscrit, ni message utile en attente de réponse du conseiller).
+async function listStaleCandidates(days) {
+  const result = await query(
+    `${CONVERSATIONS_CTE}
+     SELECT c.id, c.owner_id, lm.direction, lm.type, lm.body
+     FROM conv c
+     JOIN LATERAL (
+       SELECT direction, type, LEFT(body, 200) AS body, created_at FROM whatsapp_messages
+       WHERE contact_id = c.id AND is_auto = FALSE ORDER BY created_at DESC LIMIT 1
+     ) lm ON TRUE
+     WHERE c.closed_at IS NULL AND c.blocked_at IS NULL AND c.student_id IS NULL
+       AND lm.created_at < NOW() - make_interval(days => $1)
+       AND EXISTS (SELECT 1 FROM whatsapp_messages o WHERE o.contact_id = c.id AND o.direction = 'out' AND o.is_auto = FALSE)`,
+    [days]
+  );
+  return result.rows;
+}
+
+// Conversations « À recontacter plus tard » dont la date est arrivée.
+async function listFollowUpsDue() {
+  const result = await query(
+    `${CONVERSATIONS_CTE}
+     SELECT c.id, c.owner_id, c.phone, c.profile_name, c.student_prenom, c.student_nom
+     FROM conv c
+     WHERE c.closed_at IS NOT NULL AND c.closed_reason = 'LATER' AND c.closed_follow_up_on IS NOT NULL AND c.closed_follow_up_on <= CURRENT_DATE`
+  );
+  return result.rows;
+}
+
 module.exports = {
+  closeContact,
+  reopenContact,
+  listClosures,
+  listStaleCandidates,
+  listFollowUpsDue,
   upsertContact,
   findContactByPhone,
   findContactByStudent,

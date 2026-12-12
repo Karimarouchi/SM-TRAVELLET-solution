@@ -5,6 +5,7 @@ const compression = require("compression");
 const rateLimit = require("express-rate-limit");
 const env = require("./config/env");
 const logger = require("./logger");
+const { managerGuard, requireTrueAdmin } = require("./security/managerGuard");
 const { authRoles, requireAuth, requireRoles, requirePermission, requireAnyPermission, requireRolesOrPermissions } = require("./security/rbac");
 const authController = require("./controllers/authController");
 const studentController = require("./controllers/studentController");
@@ -34,6 +35,7 @@ const salesDashboardController = require("./controllers/salesDashboardController
 const backupController = require("./controllers/backupController");
 const commissionController = require("./controllers/commissionController");
 const commissionPayoutController = require("./controllers/commissionPayoutController");
+const commissionClaimController = require("./controllers/commissionClaimController");
 const archiveController = require("./controllers/archiveController");
 const archiveService = require("./services/archiveService");
 const stalledAlertService = require("./services/stalledAlertService");
@@ -105,6 +107,9 @@ app.get("/api/public/universities", countryUniversityController.listPublic);
 // (c'est le navigateur de l'admin qui revient de Google), protégé par le
 // « state » signé.
 app.get("/api/google/callback", googleController.callback);
+// Comptes Manager : restreints aux pages cochées par l'admin (voir security/managerGuard.js).
+app.use("/api", managerGuard);
+
 app.get("/api/google/status", requireAuth, requireRoles("ADMIN", "RDV"), googleController.status);
 app.get("/api/admin/google/connect", requireAuth, requireRoles("ADMIN"), googleController.connect);
 app.delete("/api/admin/google", requireAuth, requireRoles("ADMIN"), googleController.disconnect);
@@ -158,6 +163,9 @@ app.get("/api/whatsapp/templates", requireAuth, requireRoles("SALES", "ADMIN"), 
 app.post("/api/whatsapp/conversations/:contactId/template", requireAuth, requireRoles("SALES", "ADMIN"), whatsappController.sendTemplate);
 app.get("/api/whatsapp/conversations/:contactId/messages/:messageId/media", requireAuth, requireRoles("SALES", "ADMIN"), whatsappController.getMedia);
 app.post("/api/whatsapp/conversations/:contactId/messages/:messageId/hide", requireAuth, requireRoles("SALES", "ADMIN"), whatsappController.hideMessage);
+app.get("/api/whatsapp/closures", requireAuth, requireRoles("SALES", "ADMIN"), whatsappController.listClosures);
+app.patch("/api/whatsapp/conversations/:contactId/close", requireAuth, requireRoles("SALES", "ADMIN"), whatsappController.closeConversation);
+app.patch("/api/whatsapp/conversations/:contactId/reopen", requireAuth, requireRoles("SALES", "ADMIN"), whatsappController.reopenConversation);
 app.patch("/api/whatsapp/conversations/:contactId/mute", requireAuth, requireRoles("SALES", "ADMIN"), whatsappController.setMuted);
 app.patch("/api/whatsapp/conversations/:contactId/block", requireAuth, requireRoles("SALES", "ADMIN"), whatsappController.setBlocked);
 app.patch("/api/whatsapp/conversations/:contactId/student", requireAuth, requireRoles("SALES", "ADMIN"), whatsappController.linkStudent);
@@ -196,6 +204,9 @@ app.get("/api/students", requireAuth, requireRoles("SALES", "ADMIN"), studentCon
 app.get("/api/students/:id/application-blockers", requireAuth, requireRoles("SALES", "ADMIN"), studentController.blockers);
 app.get("/api/students/:id", requireAuth, requireRoles("SALES", "ADMIN", "RDV"), studentController.detail);
 app.patch("/api/students/:id/assign", requireAuth, requireRoles("ADMIN"), studentController.assign);
+app.patch("/api/students/:id/profile", requireAuth, requireRoles("SALES", "ADMIN"), studentController.staffProfile);
+// Sessions de départ proposées (les 4 prochaines, février / septembre).
+app.get("/api/intakes", requireAuth, (req, res) => res.json({ intakes: require("./services/intakes").upcomingIntakes() }));
 app.patch("/api/students/:id/destination", requireAuth, requireRoles("SALES", "ADMIN"), studentController.destination);
 app.post("/api/students/avis", requireAuth, requireRoles("STUDENT"), avisController.createStudentAvis);
 app.get("/api/documents/files/:filename", requireAuth, studentDocumentController.file);
@@ -212,6 +223,7 @@ app.delete("/api/university-choices/:id", requireAuth, requireRoles("STUDENT", "
 app.get("/api/students/me/interviews", requireAuth, requireRoles("STUDENT"), universityChoiceController.listInterviewsMine);
 app.get("/api/students/:id/interviews", requireAuth, requireRoles("SALES", "ADMIN", "RDV"), universityChoiceController.listInterviewsForStaff);
 app.patch("/api/interviews/:id/assign", requireAuth, requireRoles("SALES", "ADMIN"), universityChoiceController.assignInterviewRdv);
+app.get("/api/rdv/me/pipeline", requireAuth, requireRoles("RDV", "ADMIN"), universityChoiceController.rdvPipeline);
 app.get("/api/rdv/me/interviews", requireAuth, requireRoles("RDV", "ADMIN"), universityChoiceController.listInterviewsForRdv);
 app.patch("/api/interviews/:id/schedule", requireAuth, requireRoles("RDV", "ADMIN"), universityChoiceController.scheduleInterview);
 app.post("/api/interviews/:id/universities", requireAuth, requireRoles("RDV", "ADMIN"), universityChoiceController.chooseInterviewUniversities);
@@ -230,8 +242,8 @@ app.get("/api/students/me/visa-documents", requireAuth, requireRoles("STUDENT"),
 app.post("/api/students/me/visa-documents", requireAuth, requireRoles("STUDENT"), studentDocumentController.uploadVisa);
 app.get("/api/applications/:id/visa-documents", requireAuth, requireRoles("SALES", "RDV", "ADMIN"), studentDocumentController.visaChecklistForApplication);
 app.get("/api/applications/:id/study-documents", requireAuth, requireRoles("SALES", "RDV", "ADMIN"), studentDocumentController.studyDocumentsForApplication);
-app.post("/api/applications/:id/visa-documents/reuse", requireAuth, requireRoles("SALES", "ADMIN"), studentDocumentController.reuseStudyDocument);
-app.post("/api/applications/:id/visa-documents", requireAuth, requireRoles("SALES", "ADMIN"), studentDocumentController.uploadVisaForStudent);
+app.post("/api/applications/:id/visa-documents/reuse", requireAuth, requireRoles("SALES", "RDV", "ADMIN"), studentDocumentController.reuseStudyDocument);
+app.post("/api/applications/:id/visa-documents", requireAuth, requireRoles("SALES", "RDV", "ADMIN"), studentDocumentController.uploadVisaForStudent);
 app.patch("/api/applications/:id/visa-documents/review", requireAuth, requireRoles("SALES", "RDV", "ADMIN"), studentDocumentController.reviewVisa);
 
 app.get("/api/students/me/applications", requireAuth, requireRoles("STUDENT"), universityApplicationController.listMine);
@@ -251,7 +263,8 @@ app.patch("/api/applications/:id/interview-completed", requireAuth, requireRoles
 app.patch("/api/applications/:id/accept", requireAuth, requireRoles("RDV", "ADMIN"), universityApplicationController.markAccepted);
 app.patch("/api/applications/:id/reject", requireAuth, requireRoles("RDV", "ADMIN"), universityApplicationController.markRejected);
 app.patch("/api/applications/:id/close", requireAuth, requireRoles("RDV", "ADMIN"), universityApplicationController.closeApplication);
-app.post("/api/applications/:id/visa-docs-confirm", requireAuth, requireRoles("SALES", "ADMIN"), universityApplicationController.confirmVisaDocs);
+app.post("/api/applications/:id/payment-contact", requireAuth, requireRoles("SALES", "ADMIN"), universityApplicationController.markPaymentContacted);
+app.patch("/api/applications/:id/payment-followup", requireAuth, requireRoles("SALES", "ADMIN"), universityApplicationController.setPaymentFollowup);
 app.patch("/api/applications/:id/postpone", requireAuth, requireRoles("RDV", "ADMIN"), universityApplicationController.postpone);
 app.post("/api/applications/:id/retry", requireAuth, requireRoles("RDV", "ADMIN"), universityApplicationController.retryPostponed);
 app.post("/api/applications/:id/reapply", requireAuth, requireRoles("RDV", "ADMIN"), universityApplicationController.reapply);
@@ -276,6 +289,7 @@ app.post("/api/archive/purge", requireAuth, requireRoles("ADMIN"), archiveContro
 app.get("/api/sales/me", requireAuth, requireRoles("SALES", "ADMIN"), salesController.me);
 app.get("/api/sales", requireAuth, requireRoles("SALES", "ADMIN"), salesController.list);
 app.get("/api/sales/me/overview", requireAuth, requireRoles("SALES"), salesDashboardController.overview);
+app.post("/api/sales/students/:id/action-contact", requireAuth, requireRoles("SALES", "ADMIN"), salesDashboardController.contactAction);
 app.get("/api/sales/me/codes", requireAuth, requireRoles("SALES"), salesCodeController.list);
 app.post("/api/sales/me/codes", requireAuth, requireRoles("SALES"), salesCodeController.create);
 
@@ -319,6 +333,11 @@ app.get("/api/admin/commission-payouts", requireAuth, requireRoles("ADMIN"), com
 app.get("/api/admin/commission-payouts/users/:userId", requireAuth, requireRoles("ADMIN"), commissionPayoutController.userCommissions);
 app.post("/api/admin/commission-payouts/users/:userId/pay", requireAuth, requireRoles("ADMIN"), commissionPayoutController.payUser);
 app.post("/api/admin/commission-payouts/pay-all", requireAuth, requireRoles("ADMIN"), commissionPayoutController.payAll);
+app.get("/api/me/commission-claims", requireAuth, requireRoles("SALES", "RDV"), commissionClaimController.listMine);
+app.get("/api/me/commission-claims/students", requireAuth, requireRoles("SALES", "RDV"), commissionClaimController.myStudents);
+app.post("/api/me/commission-claims", requireAuth, requireRoles("SALES", "RDV"), commissionClaimController.create);
+app.get("/api/admin/commission-claims", requireAuth, requireRoles("ADMIN"), commissionClaimController.listAll);
+app.patch("/api/admin/commission-claims/:id", requireAuth, requireRoles("ADMIN"), commissionClaimController.resolve);
 app.get("/api/me/commissions", requireAuth, requireRoles("SALES", "RDV"), commissionController.myEarnings);
 app.get("/api/admin/hr/inbox", requireAuth, requireRoles("ADMIN"), hrController.inbox);
 app.get("/api/admin/hr/employees", requireAuth, requireRoles("ADMIN"), hrController.employees);
@@ -394,6 +413,8 @@ app.post("/api/hr/me/absences", requireAuth, requireRoles("ADMIN", "SALES", "RDV
 app.get("/api/hr/me/absences/file", requireAuth, requireRoles("ADMIN", "SALES", "RDV"), hrController.myAbsenceCertificateFile);
 
 app.get("/api/admin/insights", requireAuth, requireRoles("ADMIN"), adminController.insights);
+app.get("/api/admin/insights/lists/:kind", requireAuth, requireRoles("ADMIN"), adminController.indicatorList);
+app.get("/api/admin/insights/universities/:id/students", requireAuth, requireRoles("ADMIN"), adminController.universityStudents);
 app.get("/api/admin/insights/universities", requireAuth, requireRoles("ADMIN"), adminController.universitySuccess);
 app.get("/api/admin/dashboard", requireAuth, requireRoles("ADMIN"), adminController.dashboard);
 app.get("/api/admin/board", requireAuth, requireRoles("ADMIN"), adminController.board);
@@ -411,6 +432,14 @@ app.post("/api/admin/sales", requireAuth, requireRoles("ADMIN"), adminController
 app.patch("/api/admin/sales/:id/active", requireAuth, requireRoles("ADMIN"), adminController.setSalesActive);
 app.post("/api/admin/sales/:id/transfer", requireAuth, requireRoles("ADMIN"), adminController.transferSales);
 app.delete("/api/admin/sales/:id", requireAuth, requireRoles("ADMIN"), adminController.deleteSales);
+app.get("/api/rdv/me/priority-actions", requireAuth, requireRoles("RDV"), adminController.myPriorityActions);
+app.post("/api/priority-actions", requireAuth, requireRoles("ADMIN", "RDV"), adminController.actOnPriority);
+app.get("/api/admin/managers", requireAuth, requireRoles("ADMIN"), requireTrueAdmin, adminController.listManagers);
+app.post("/api/admin/managers", requireAuth, requireRoles("ADMIN"), requireTrueAdmin, adminController.createManager);
+app.patch("/api/admin/managers/:id/pages", requireAuth, requireRoles("ADMIN"), requireTrueAdmin, adminController.setManagerPages);
+app.patch("/api/admin/managers/:id/active", requireAuth, requireRoles("ADMIN"), requireTrueAdmin, adminController.setManagerActive);
+app.post("/api/admin/managers/:id/password", requireAuth, requireRoles("ADMIN"), requireTrueAdmin, adminController.resetManagerPassword);
+app.delete("/api/admin/managers/:id", requireAuth, requireRoles("ADMIN"), requireTrueAdmin, adminController.deleteManager);
 app.get("/api/admin/users/:id/access", requireAuth, requireRoles("ADMIN"), adminController.getUserAccess);
 app.patch("/api/admin/users/:id/roles", requireAuth, requireRoles("ADMIN"), adminController.setUserRoles);
 app.patch("/api/admin/users/:id/permissions", requireAuth, requireRoles("ADMIN"), adminController.setUserPermissions);
@@ -423,6 +452,8 @@ app.post("/api/admin/rdv", requireAuth, requireRoles("ADMIN"), adminController.c
 app.get("/api/admin/rdv", requireAuth, requireRoles("ADMIN", "SALES"), adminController.listRdv);
 app.get("/api/admin/rdv-assignments", requireAuth, requireRoles("ADMIN"), adminController.listRdvAssignments);
 app.put("/api/admin/rdv-assignments/:id", requireAuth, requireRoles("ADMIN"), adminController.setRdvCountries);
+app.get("/api/admin/rdv/:id/pipeline", requireAuth, requireRoles("ADMIN"), universityChoiceController.rdvPipeline);
+app.get("/api/admin/rdv/:id/applications", requireAuth, requireRoles("ADMIN"), universityApplicationController.listMineForRdv);
 app.get("/api/admin/rdv/:id/students", requireAuth, requireRoles("ADMIN"), adminController.listRdvStudents);
 app.get("/api/admin/rdv-unassigned-applications", requireAuth, requireRoles("ADMIN"), adminController.listUnassignedVisaApplications);
 
@@ -484,8 +515,13 @@ app.use((error, req, res, _next) => {
   if (error.type === "entity.parse.failed") {
     return res.status(400).json({ error: "Requête invalide." });
   }
+  // Erreur de validation PostgreSQL déjà rendue lisible (db.js) : on garde son statut 400 / 409.
+  if (error.dbMessage && (error.status === 400 || error.status === 409)) {
+    logger.warn("Requête refusée par la base", { message: error.dbMessage, method: req.method, path: req.originalUrl });
+    return res.status(error.status).json({ error: error.message });
+  }
   logger.error("Erreur non gérée sur une requête", {
-    message: error.message,
+    message: error.dbMessage || error.message,
     stack: error.stack,
     method: req.method,
     path: req.originalUrl
@@ -524,6 +560,25 @@ function visaDocumentReminders() {
   universityApplicationService.sendVisaDocumentReminders().catch((error) => logger.error("Échec des rappels de documents visa", { message: error.message }));
 }
 setInterval(visaDocumentReminders, 24 * 60 * 60 * 1000);
+
+// Jour J du rendez-vous ambassade : notification au Gestionnaire (une seule fois, vérifiée toutes les heures).
+function embassyDayNotifications() {
+  require("./services/commissionPayoutService").notifyPayoutDue().catch((error) => logger.error("Échec du rappel de paiement des commissions", { message: error.message }));
+  universityApplicationService.sendStudyDateReminders().catch((error) => logger.error("Échec des rappels de date d'étude", { message: error.message }));
+  universityApplicationService.sendEmbassyDayNotifications().catch((error) => logger.error("Échec des notifications du jour du rendez-vous ambassade", { message: error.message }));
+}
+setInterval(embassyDayNotifications, 60 * 60 * 1000);
+setTimeout(embassyDayNotifications, 2 * 60 * 1000);
+
+// Rappels de date limite du paiement visa (tranche 2) : 2 jours avant puis le jour J.
+const paymentServiceForReminders = require("./services/paymentService");
+function visaPaymentDeadlineReminders() {
+  universityApplicationService.openReadyVisaFiles().catch((error) => logger.error("Échec de l'ouverture des dossiers visa", { message: error.message }));
+  universityApplicationService.sendPaymentFollowups().catch((error) => logger.error("Échec des relances de paiement visa", { message: error.message }));
+  paymentServiceForReminders.sendVisaDeadlineReminders().catch((error) => logger.error("Échec des rappels de paiement visa", { message: error.message }));
+}
+setInterval(visaPaymentDeadlineReminders, 6 * 60 * 60 * 1000);
+setTimeout(visaPaymentDeadlineReminders, 3 * 60 * 1000);
 setTimeout(visaDocumentReminders, 2 * 60 * 1000);
 setTimeout(retryReminders, 120 * 1000);
 
@@ -540,6 +595,13 @@ function holidayAutoReplies() {
   require("./services/whatsappService").sendHolidayMorningReplies().catch((error) => logger.error("Échec de la réponse automatique des jours fériés", { message: error.message }));
 }
 setInterval(holidayAutoReplies, 15 * 60 * 1000);
+
+// Conversations WhatsApp : « Sans suite » automatique après 14 jours sans nouvelles, et rappel des « À recontacter ».
+function whatsappClosureMaintenance() {
+  require("./services/whatsappService").runClosureMaintenance().catch((error) => logger.error("Échec de la maintenance des conversations WhatsApp", { message: error.message }));
+}
+setInterval(whatsappClosureMaintenance, 6 * 60 * 60 * 1000);
+setTimeout(whatsappClosureMaintenance, 90 * 1000);
 setTimeout(holidayAutoReplies, 2 * 60 * 1000);
 
 function certificateReminders() {

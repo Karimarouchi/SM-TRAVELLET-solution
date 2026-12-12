@@ -132,9 +132,17 @@ async function reapply(req, res) {
   }
 }
 
-async function confirmVisaDocs(req, res) {
+async function markPaymentContacted(req, res) {
   try {
-    res.json(await service.confirmVisaDocs(req.auth, req.params.id));
+    res.json(await service.markPaymentContacted(req.auth, req.params.id));
+  } catch (error) {
+    handle(res, error);
+  }
+}
+
+async function setPaymentFollowup(req, res) {
+  try {
+    res.json(await service.setPaymentFollowup(req.auth, req.params.id, req.body?.date));
   } catch (error) {
     handle(res, error);
   }
@@ -198,7 +206,7 @@ async function markVisaRejected(req, res) {
 
 async function listMineForRdv(req, res) {
   try {
-    res.json(await service.listMineForRdv(req.auth));
+    res.json(await service.listMineForRdv(req.auth, req.params.id));
   } catch (error) {
     handle(res, error);
   }
@@ -264,7 +272,8 @@ module.exports = {
   markRejected,
   closeApplication,
   reapply,
-  confirmVisaDocs,
+  markPaymentContacted,
+  setPaymentFollowup,
   postpone,
   retryPostponed,
   scheduleStaffMeet,

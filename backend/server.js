@@ -49,7 +49,7 @@ async function start() {
 }
 
 start().catch((error) => {
-  logger.error("Impossible de démarrer le backend. Vérifiez PostgreSQL.", { message: error.message, stack: error.stack });
+  logger.error("Impossible de démarrer le backend. Vérifiez PostgreSQL.", { message: error.dbMessage || error.message, stack: error.stack });
   console.error("Impossible de démarrer le backend. Vérifiez PostgreSQL.");
   console.error(error);
   process.exit(1);

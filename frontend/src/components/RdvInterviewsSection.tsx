@@ -1,7 +1,6 @@
 import { FancySelect } from "@/components/ui/fancy-select";
 import {
   chooseInterviewUniversities,
-  fetchRdvInterviews,
   fetchUniversityPicker,
   scheduleStudentInterview,
   type InterviewPick,
@@ -20,7 +19,7 @@ const MAX = 3;
 type Row = { universityId: string; customName: string; field: string };
 const emptyRow = (): Row => ({ universityId: "", customName: "", field: "" });
 
-function InterviewCard({ interview, onChanged }: { interview: StudentInterview; onChanged: () => void }) {
+export function InterviewCard({ interview, onChanged }: { interview: StudentInterview; onChanged: () => void }) {
   const { t } = useLanguage();
   const [open, setOpen] = useState<"" | "schedule" | "choose">("");
   const [date, setDate] = useState("");
@@ -154,39 +153,5 @@ function InterviewCard({ interview, onChanged }: { interview: StudentInterview; 
         </div>
       )}
     </div>
-  );
-}
-
-// Entretiens d'orientation : l'étudiant a ses documents validés pour son pays ; le RDV s'entretient avec lui
-// puis choisit les universités (1 à 3) auxquelles il postulera.
-export default function RdvInterviewsSection({ onChanged }: { onChanged?: () => void }) {
-  const { t } = useLanguage();
-  const [items, setItems] = useState<StudentInterview[] | null>(null);
-
-  const load = () => fetchRdvInterviews().then(setItems).catch(() => setItems([]));
-  useEffect(() => {
-    load();
-  }, []);
-
-  if (!items || items.length === 0) return null;
-  const pending = items.filter((i) => i.status !== "COMPLETED");
-  const completed = items.filter((i) => i.status === "COMPLETED").slice(0, 5);
-
-  return (
-    <section className="mt-6 rounded-[24px] border border-line bg-white p-5 shadow-sm sm:p-6">
-      <h2 className="flex items-center gap-2 font-display text-lg font-bold text-dark">
-        <GraduationCap className="h-5 w-5 text-brand" aria-hidden />
-        {t("Entretiens d'orientation", "Orientation interviews")}
-        {pending.length > 0 && <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-bold text-amber-700">{pending.length}</span>}
-      </h2>
-      <p className="mt-1 text-xs text-muted">
-        {t("Documents du pays validés : organisez l'entretien avec l'étudiant puis choisissez avec lui l'université et la filière.", "Country documents approved: hold the interview with the student, then choose the university and field together.")}
-      </p>
-      <div className="mt-4 space-y-3">
-        {[...pending, ...completed].map((interview) => (
-          <InterviewCard key={interview.id} interview={interview} onChanged={() => { load(); onChanged?.(); }} />
-        ))}
-      </div>
-    </section>
   );
 }

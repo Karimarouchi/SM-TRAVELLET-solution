@@ -76,7 +76,7 @@ function DocumentRow({ doc, onUploaded, onReload }: { doc: StudentDocumentCheckl
   };
 
   return (
-    <div className="rounded-2xl border border-line bg-white p-4 shadow-sm">
+    <div data-focus={`doc:${doc.universityId || "pays"}:${doc.name}`} className="rounded-2xl border border-line bg-white p-4 shadow-sm">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-start gap-3">
           <FileText className="mt-0.5 h-4 w-4 shrink-0 text-brand" />
@@ -159,7 +159,7 @@ export default function DocumentsPage() {
         setDocuments(dossierDocs);
         setVisaDocuments(visaData.checklist);
         setVisaAvailable(Boolean(visaData.application));
-        setVisaUploadsOpen(visaData.application?.uploadsOpen !== false && Boolean(visaData.application?.appointmentAt || visaData.application?.uploadsOpen));
+        setVisaUploadsOpen(Boolean(visaData.application?.uploadsOpen));
         setVisaStatus(visaData.application?.visaStatus || "");
         setVisaCountryName(visaData.application?.countryName || "");
       })
@@ -282,9 +282,10 @@ export default function DocumentsPage() {
         <>
           {!visaUploadsOpen && (
             <p className="mt-6 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-              {t("Les documents visa se déposent une fois que le Gestionnaire de dossiers a fixé le rendez-vous.", "Visa documents can be uploaded once the visa officer has set the appointment.")}
+              {t("Vos documents visa se déposent dès que votre tranche visa est réglée (totalité, ou une partie avec une date limite pour le reste). Voyez avec votre conseiller.", "Your visa documents can be uploaded once your visa instalment is paid (in full, or partly with a deadline for the rest). Check with your advisor.")}
             </p>
           )}
+          <div id="visa-documents" className="scroll-mt-24" />
           <VisaDocumentsChecklist
             documents={visaDocuments}
             onUploaded={handleVisaUploaded}

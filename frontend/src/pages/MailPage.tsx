@@ -122,7 +122,6 @@ function ConnectMailbox({ onConnected }: { onConnected: () => void }) {
 function ComposeModal({ initial, mailbox, onClose, onSent }: { initial: Draft; mailbox?: string; onClose: () => void; onSent: () => void }) {
   const { t } = useLanguage();
   const [draft, setDraft] = useState<Draft>(initial);
-  const isAdmin = getSession()?.user.role === "ADMIN";
   const [showCc, setShowCc] = useState(Boolean(initial.cc));
   const [attachments, setAttachments] = useState<Array<OutgoingAttachment & { size: number }>>([]);
   const [busy, setBusy] = useState(false);
@@ -193,13 +192,13 @@ function ComposeModal({ initial, mailbox, onClose, onSent }: { initial: Draft; m
               <label className="text-[11px] font-bold uppercase tracking-wide text-muted">{t("À", "To")}</label>
               {!showCc && <button type="button" onClick={() => setShowCc(true)} className="text-[11px] font-bold text-brand hover:underline">{t("Ajouter Cc", "Add Cc")}</button>}
             </div>
-            <RecipientInput value={draft.to} onChange={(to) => setDraft({ ...draft, to })} allowFree={isAdmin} names={draft.names} placeholder={isAdmin ? t("Nom d'un étudiant ou adresse e-mail", "Student name or email address") : t("Nom d'un de vos étudiants", "Name of one of your students")} />
-            {!isAdmin && <p className="mt-1 text-[11px] text-muted">{t("Vous pouvez écrire aux étudiants qui vous sont assignés.", "You can write to the students assigned to you.")}</p>}
+            <RecipientInput value={draft.to} onChange={(to) => setDraft({ ...draft, to })} allowFree names={draft.names} placeholder={t("Nom d'un étudiant ou n'importe quelle adresse e-mail", "Student name or any email address")} />
+            <p className="mt-1 text-[11px] text-muted">{t("Écrivez à n'importe qui : tapez une adresse e-mail puis Entrée, ou cherchez un de vos étudiants.", "Write to anyone: type an email address then Enter, or search one of your students.")}</p>
           </div>
           {showCc && (
             <div>
               <label className="mb-1 block text-[11px] font-bold uppercase tracking-wide text-muted">Cc</label>
-              <RecipientInput value={draft.cc} onChange={(cc) => setDraft({ ...draft, cc })} allowFree={isAdmin} names={draft.names} placeholder={isAdmin ? t("Nom d'un étudiant ou adresse e-mail", "Student name or email address") : t("Nom d'un de vos étudiants", "Name of one of your students")} />
+              <RecipientInput value={draft.cc} onChange={(cc) => setDraft({ ...draft, cc })} allowFree names={draft.names} placeholder={t("Nom d'un étudiant ou n'importe quelle adresse e-mail", "Student name or any email address")} />
             </div>
           )}
           <div>

@@ -1,7 +1,9 @@
 import ImpersonationBanner from "@/components/ImpersonationBanner";
+import FocusScroller from "@/components/FocusScroller";
 import LeaveCoverBanner from "@/components/LeaveCoverBanner";
 import { Navbar1 } from "@/components/ui/navbar-1";
-import { getSession } from "@/lib/auth";
+import { fetchMe, getSession } from "@/lib/auth";
+import { firstAllowedPath, pathAllowed } from "@/lib/managerAccess";
 import { useEffect } from "react";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
 
@@ -36,6 +38,14 @@ export default function AppLayout() {
     const hasVisaDocsAccess = Boolean(session.user.permissions?.includes("MANAGE_VISA_DOCUMENTS")) || role === "RDV";
     const onVisaDocsPage = path.startsWith("/admin/visa-documents");
     const shared = path === "/notifications" || path === "/archive" || path === "/mail" || path === "/rh" || (role !== "STUDENT" && path === "/compte");
+    // Manager : une page non cochée renvoie vers la première page autorisée.
+    if (session.user.isManager && !pathAllowed(path)) {
+      const target = firstAllowedPath();
+      if (target !== path) {
+        navigate(target, { replace: true });
+        return;
+      }
+    }
     if (role === "ADMIN" && !path.startsWith("/admin") && !shared && !path.startsWith("/whatsapp") && !path.startsWith("/conseiller/etudiants")) {
       navigate("/admin", { replace: true });
       return;
@@ -52,6 +62,11 @@ export default function AppLayout() {
       navigate("/espace", { replace: true });
     }
   }, [navigate, location.pathname]);
+
+  // Les pages d'un manager peuvent changer pendant sa session : on relit ses droits à chaque page.
+  useEffect(() => {
+    if (getSession()?.user.isManager) fetchMe().catch(() => undefined);
+  }, [location.pathname]);
 
   // Une seule fois pour toutes les pages : si le serveur a une version plus
   // récente, on recharge. Sinon la page demandée s'affiche tout de suite.
@@ -97,6 +112,7 @@ export default function AppLayout() {
       <div className="relative z-10 min-h-screen pt-24 text-dark">
         <ImpersonationBanner />
         <LeaveCoverBanner />
+        <FocusScroller />
         {adminArea ? <AdminAreaTransition /> : <Outlet key={location.pathname} />}
       </div>
     </div>

@@ -3,10 +3,12 @@ import { SkeletonStats } from "@/components/ui/skeleton";
 import { decideHrLeave, fetchHrInbox, type HrInbox } from "@/lib/hr";
 import { cn } from "@/lib/utils";
 import {
+  AlertTriangle,
   ArrowRight,
   CalendarClock,
   CheckCircle2,
   Clock,
+  Coins,
   Eye,
   EyeOff,
   FileText,
@@ -23,18 +25,22 @@ const money = (value: number) => `${value.toLocaleString("fr-FR", { minimumFract
 const fr = (iso: string) => new Date(`${iso.slice(0, 10)}T12:00:00`).toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
 const monthLabel = (key: string) => new Date(`${key}-01T12:00:00`).toLocaleDateString("fr-FR", { month: "long", year: "numeric" });
 
-type Tone = "danger" | "warning" | "accent";
+// Une alerte = un type d'action (« 5 fiches de paie en brouillon »), avec les premières personnes concernées dessous.
+type Kind = "salary" | "commission" | "absence" | "certificate" | "leave" | "contract" | "documents" | "payroll" | "setup";
+
+type Person = { key: string; label: string; sub: string; href: string; amount?: string; leaveId?: string };
 
 type Action = {
   id: string;
-  tone: Tone;
+  kind: Kind;
+  weight: number;
   icon: typeof Clock;
   title: string;
   detail: string;
   amount?: string;
   href: string;
   action: string;
-  leaveId?: string;
+  people: Person[];
 };
 
 function CountUp({ value, suffix = "" }: { value: number; suffix?: string }) {
@@ -73,133 +79,143 @@ function Kpi({ icon: Icon, title, tone, children }: { icon: typeof Clock; title:
   );
 }
 
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n > 1 ? many : one}`;
+const fullName = (row: { prenom: string; nom: string }) => `${row.prenom} ${row.nom}`.trim();
+
 function actionsOf(inbox: HrInbox): Action[] {
   const items: Action[] = [];
-  for (const row of inbox.lateCertificates) {
+  const unpaid = inbox.unpaidSalaries || [];
+  if (unpaid.length) {
     items.push({
-      id: `cert-${row.userId}-${row.day}`,
-      tone: "danger",
-      icon: FileWarning,
-      title: `${row.prenom} ${row.nom}`,
-      detail: `Certificat hors délai · ${fr(row.day)}`,
-      href: `/admin/rh/absences?user=${row.userId}`,
-      action: "Examiner"
+      id: "salary", kind: "salary", weight: 95, icon: Wallet,
+      title: plural(unpaid.length, "salaire impayé", "salaires impayés"),
+      detail: `Salaire de ${monthLabel(unpaid[0].month)} à verser`,
+      amount: money(unpaid.reduce((sum, row) => sum + row.amount, 0)),
+      href: "/admin/rh/paie", action: "Payer les salaires",
+      people: unpaid.map((row) => ({ key: row.userId, label: fullName(row), sub: "", amount: money(row.amount), href: `/admin/rh/paie?user=${row.userId}` }))
     });
   }
-  for (const row of inbox.leave) {
+  if (inbox.lateCertificates.length) {
+    const byPerson = new Map<string, { row: HrInbox["lateCertificates"][number]; days: string[] }>();
+    for (const row of inbox.lateCertificates) {
+      const entry = byPerson.get(row.userId) || { row, days: [] };
+      entry.days.push(row.day);
+      byPerson.set(row.userId, entry);
+    }
     items.push({
-      id: `leave-${row.id}`,
-      tone: "warning",
-      icon: Palmtree,
-      title: `${row.prenom} ${row.nom}`,
-      detail: `Congé · ${fr(row.startOn)} – ${fr(row.endOn)} · ${row.days} j${row.reason ? ` · ${row.reason}` : ""}`,
-      href: `/admin/rh/conges?user=${row.userId}`,
-      action: "Décider",
-      leaveId: row.id
+      id: "certificate", kind: "certificate", weight: 90, icon: FileWarning,
+      title: plural(inbox.lateCertificates.length, "certificat hors délai", "certificats hors délai"),
+      detail: "Justificatifs reçus après le délai : à accepter ou refuser",
+      href: "/admin/rh/absences", action: "Examiner",
+      people: [...byPerson.values()].map(({ row, days }) => ({ key: row.userId, label: fullName(row), sub: days.length > 1 ? `${days.length} jours` : fr(days[0]), href: `/admin/rh/absences?user=${row.userId}` }))
     });
   }
-  for (const row of inbox.contracts) {
+  if (inbox.absences?.length) {
+    // Une ligne par personne (et non par jour) : « 21 jours non confirmés ».
+    const byPerson = new Map<string, { row: HrInbox["absences"][number]; days: string[] }>();
+    for (const row of inbox.absences) {
+      const entry = byPerson.get(row.userId) || { row, days: [] };
+      entry.days.push(row.day);
+      byPerson.set(row.userId, entry);
+    }
+    const people = [...byPerson.values()].sort((x, y) => y.days.length - x.days.length);
     items.push({
-      id: `cdd-${row.userId}`,
-      tone: row.daysLeft <= 7 ? "danger" : "warning",
-      icon: CalendarClock,
-      title: `${row.prenom} ${row.nom}`,
-      detail: row.daysLeft === 0 ? "CDD terminé aujourd'hui" : `Fin de CDD dans ${row.daysLeft} jour${row.daysLeft > 1 ? "s" : ""} · ${fr(row.contractEndsOn)}`,
-      href: `/admin/rh/employes?user=${row.userId}`,
-      action: "Ouvrir la fiche"
+      id: "absence", kind: "absence", weight: 88, icon: AlertTriangle,
+      title: plural(people.length, "employé avec absences non confirmées", "employés avec absences non confirmées"),
+      detail: `${plural(inbox.absences.length, "jour")} absent ou sans réponse : à confirmer ou justifier`,
+      href: "/admin/rh/presences", action: "Confirmer",
+      people: people.map(({ row, days }) => ({ key: row.userId, label: fullName(row), sub: `${plural(days.length, "jour")} · du ${fr([...days].sort()[0])} au ${fr([...days].sort().slice(-1)[0])}`, href: `/admin/rh/presences?user=${row.userId}` }))
     });
   }
-  if (inbox.summary.openYears > 0) {
+  if (inbox.leave.length) {
     items.push({
-      id: "years",
-      tone: "accent",
-      icon: Palmtree,
-      title: "Années de congé ouvertes",
-      detail: `${inbox.summary.openYears} année${inbox.summary.openYears > 1 ? "s" : ""} à reporter ou à payer`,
-      href: "/admin/rh/conges",
-      action: "Régler"
+      id: "leave", kind: "leave", weight: 85, icon: Palmtree,
+      title: plural(inbox.leave.length, "congé à décider", "congés à décider"),
+      detail: "Demandes en attente de votre décision",
+      href: "/admin/rh/conges", action: "Voir les demandes",
+      people: inbox.leave.map((row) => ({ key: row.id, label: fullName(row), sub: `${fr(row.startOn)} – ${fr(row.endOn)} · ${row.days} j${row.reason ? ` · ${row.reason}` : ""}`, href: `/admin/rh/conges?user=${row.userId}`, leaveId: row.id }))
+    });
+  }
+  const due = inbox.commissionsDue;
+  if (due && due.employees > 0 && due.total > 0) {
+    items.push({
+      id: "commission", kind: "commission", weight: 80, icon: Coins,
+      title: `Commissions à payer · ${plural(due.employees, "employé")}`,
+      detail: "Cycles clôturés (payables le 26)",
+      amount: money(due.total),
+      href: "/admin/finance?tab=versements", action: "Payer les commissions",
+      people: []
+    });
+  }
+  if ((inbox.documentRequests || []).length) {
+    const requests = inbox.documentRequests;
+    items.push({
+      id: "documents", kind: "documents", weight: 75, icon: FileText,
+      title: plural(requests.length, "demande de document", "demandes de documents"),
+      detail: "Attestations et fiches de paie demandées par les employés",
+      href: "/admin/rh/paie", action: "Valider",
+      people: requests.map((row) => ({ key: row.id, label: fullName(row), sub: row.kind === "WORK" ? "Attestation de travail" : `Fiche de paie ${monthLabel(row.month || "")}${row.hasFiche === false ? " · pas encore de fiche" : ""}`, href: `/admin/rh/paie?user=${row.userId}` }))
+    });
+  }
+  if (inbox.contracts.length) {
+    const soon = inbox.contracts.some((row) => row.daysLeft <= 7);
+    items.push({
+      id: "contract", kind: "contract", weight: soon ? 82 : 70, icon: CalendarClock,
+      title: plural(inbox.contracts.length, "fin de CDD proche", "fins de CDD proches"),
+      detail: "Renouveler ou clôturer le contrat",
+      href: "/admin/rh/employes", action: "Ouvrir les fiches",
+      people: [...inbox.contracts].sort((x, y) => x.daysLeft - y.daysLeft).map((row) => ({ key: row.userId, label: fullName(row), sub: row.daysLeft === 0 ? "termine aujourd'hui" : `dans ${plural(row.daysLeft, "jour")} · ${fr(row.contractEndsOn)}`, href: `/admin/rh/employes?user=${row.userId}` }))
+    });
+  }
+  if (inbox.payrollDrafts.length) {
+    items.push({
+      id: "payroll", kind: "payroll", weight: 60, icon: Wallet,
+      title: plural(inbox.payrollDrafts.length, "fiche de paie en brouillon", "fiches de paie en brouillon"),
+      detail: `${monthLabel(inbox.summary.month)} : à vérifier et valider`,
+      amount: money(inbox.payrollDrafts.reduce((sum, row) => sum + row.net, 0)),
+      href: "/admin/rh/paie", action: "Valider la paie",
+      people: inbox.payrollDrafts.map((row) => ({ key: row.userId, label: fullName(row), sub: "", amount: money(row.net), href: `/admin/rh/paie?user=${row.userId}` }))
     });
   }
   if (inbox.summary.incomplete > 0) {
     items.push({
-      id: "fiches",
-      tone: "accent",
-      icon: Users,
-      title: "Fiches incomplètes",
-      detail: `${inbox.summary.incomplete} personne${inbox.summary.incomplete > 1 ? "s" : ""} sans contrat ou sans date d'embauche`,
-      href: "/admin/rh/employes",
-      action: "Compléter"
+      id: "fiches", kind: "setup", weight: 45, icon: Users,
+      title: plural(inbox.summary.incomplete, "fiche incomplète", "fiches incomplètes"),
+      detail: "Sans contrat ou sans date d'embauche : la paie ne peut pas être calculée",
+      href: "/admin/rh/employes", action: "Compléter", people: []
     });
   }
-  for (const row of inbox.unpaidSalaries || []) {
+  if (inbox.summary.openYears > 0) {
     items.push({
-      id: `unpaid-${row.userId}-${row.month}`,
-      tone: "danger",
-      icon: Wallet,
-      title: `${row.prenom} ${row.nom}`,
-      detail: `N'a pas payé le salaire de ${monthLabel(row.month)}`,
-      amount: money(row.amount),
-      href: `/admin/rh/paie?user=${row.userId}`,
-      action: "Payer"
-    });
-  }
-  for (const row of inbox.documentRequests || []) {
-    items.push({
-      id: `doc-${row.id}`,
-      tone: "accent",
-      icon: FileText,
-      title: `${row.prenom} ${row.nom}`,
-      detail: row.kind === "WORK" ? "Attestation de travail à valider" : row.hasFiche === false ? `Fiche de paie ${monthLabel(row.month || "")} demandée : ce mois n'a pas encore de fiche` : `Fiche de paie ${monthLabel(row.month || "")} à valider`,
-      href: `/admin/rh/paie?user=${row.userId}`,
-      action: "Valider"
-    });
-  }
-  for (const row of inbox.payrollDrafts) {
-    items.push({
-      id: `pay-${row.userId}`,
-      tone: "accent",
-      icon: Wallet,
-      title: `${row.prenom} ${row.nom}`,
-      detail: "Fiche de paie en brouillon",
-      amount: money(row.net),
-      href: `/admin/rh/paie?user=${row.userId}`,
-      action: "Ouvrir"
+      id: "years", kind: "setup", weight: 40, icon: Palmtree,
+      title: plural(inbox.summary.openYears, "année de congé ouverte", "années de congé ouvertes"),
+      detail: "À reporter ou à payer",
+      href: "/admin/rh/conges", action: "Régler", people: []
     });
   }
   if (!inbox.summary.payroll.hasSignature || !inbox.summary.payroll.hasStamp) {
     const missing = [!inbox.summary.payroll.hasSignature && "la signature", !inbox.summary.payroll.hasStamp && "le cachet"].filter(Boolean).join(" et ");
     items.push({
-      id: "brand",
-      tone: "warning",
-      icon: FileWarning,
+      id: "brand", kind: "setup", weight: 50, icon: FileWarning,
       title: "Signature ou cachet manquant",
       detail: `Déposez ${missing} avant d'imprimer les fiches.`,
-      href: "/admin/rh/parametres",
-      action: "Déposer"
+      href: "/admin/rh/parametres", action: "Déposer", people: []
     });
   }
-  return items;
+  return items.sort((x, y) => y.weight - x.weight);
 }
 
-const TONE = {
-  danger: {
-    card: "border-red-100 bg-gradient-to-r from-red-50 to-white hover:border-red-200",
-    icon: "bg-red-500",
-    chip: "bg-red-100 text-red-700",
-    link: "text-red-700"
-  },
-  warning: {
-    card: "border-amber-100 bg-gradient-to-r from-amber-50 to-white hover:border-amber-200",
-    icon: "bg-amber-500",
-    chip: "bg-amber-100 text-amber-700",
-    link: "text-amber-700"
-  },
-  accent: {
-    card: "border-orange-100 bg-gradient-to-r from-orange-50 to-white hover:border-orange-200",
-    icon: "bg-orange-500",
-    chip: "bg-orange-100 text-orange-700",
-    link: "text-orange-700"
-  }
+// Une couleur par type d'alerte (cohérente avec le code couleur des actions des autres espaces).
+const KIND_STYLE: Record<Kind, { card: string; icon: string; chip: string; link: string }> = {
+  salary: { card: "border-red-200 bg-red-50/50", icon: "bg-red-500", chip: "bg-red-100 text-red-700", link: "text-red-700" },
+  commission: { card: "border-red-200 bg-red-50/50", icon: "bg-red-500", chip: "bg-red-100 text-red-700", link: "text-red-700" },
+  absence: { card: "border-rose-200 bg-rose-50/50", icon: "bg-rose-500", chip: "bg-rose-100 text-rose-700", link: "text-rose-700" },
+  certificate: { card: "border-amber-200 bg-amber-50/50", icon: "bg-amber-500", chip: "bg-amber-100 text-amber-800", link: "text-amber-800" },
+  leave: { card: "border-sky-200 bg-sky-50/50", icon: "bg-sky-500", chip: "bg-sky-100 text-sky-700", link: "text-sky-700" },
+  contract: { card: "border-indigo-200 bg-indigo-50/50", icon: "bg-indigo-500", chip: "bg-indigo-100 text-indigo-700", link: "text-indigo-700" },
+  documents: { card: "border-emerald-200 bg-emerald-50/50", icon: "bg-emerald-500", chip: "bg-emerald-100 text-emerald-700", link: "text-emerald-700" },
+  payroll: { card: "border-violet-200 bg-violet-50/50", icon: "bg-violet-500", chip: "bg-violet-100 text-violet-700", link: "text-violet-700" },
+  setup: { card: "border-orange-200 bg-orange-50/50", icon: "bg-orange-500", chip: "bg-orange-100 text-orange-700", link: "text-orange-700" }
 };
 
 export default function RhHomePage() {
@@ -225,6 +241,8 @@ export default function RhHomePage() {
   const actions = useMemo(() => (inbox ? actionsOf(inbox) : []), [inbox]);
   const summary = inbox?.summary;
   const waiting = actions.length;
+  const [showAll, setShowAll] = useState(false);
+  const shownActions = showAll ? actions : actions.slice(0, 6);
   const blur = revealed ? "" : "select-none blur-[8px]";
   const payable = summary ? summary.payroll.drafts + summary.payroll.issued : 0;
   const issuedRate = payable ? Math.round((summary!.payroll.issued / payable) * 100) : 0;
@@ -379,53 +397,59 @@ export default function RhHomePage() {
           <div className="flex items-center justify-between">
             <div>
               <h2 className="font-display text-xl font-bold text-dark">Actions prioritaires</h2>
-              <p className="mt-0.5 text-xs text-muted">Ce qui attend une décision, regroupé par personne.</p>
+              <p className="mt-0.5 text-xs text-muted">Ce qui attend une décision, regroupé par type d'alerte.</p>
             </div>
             {waiting > 0 && (
               <span className="flex h-7 min-w-7 items-center justify-center rounded-full bg-orange-500 px-2 text-[11px] font-bold text-white">{waiting}</span>
             )}
           </div>
           <div className="-mx-2 mt-5 max-h-[520px] space-y-3 overflow-y-auto px-2 py-1 pr-3">
-            {actions.map((item) => {
-              const tone = TONE[item.tone];
+            {shownActions.map((item) => {
+              const tone = KIND_STYLE[item.kind];
               const Icon = item.icon;
-              const body = (
-                <>
-                  <span className={cn("flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white", tone.icon)}>
-                    <Icon className="h-5 w-5" />
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block font-display text-[15px] font-bold text-dark">{item.title}</span>
-                    <span className={cn("mt-2 inline-flex max-w-full items-center gap-1 truncate rounded-lg px-2.5 py-1 text-[11px] font-semibold", tone.chip)}>
-                      {item.detail}
-                      {item.amount && <span className={cn("transition", blur)}>{item.amount}</span>}
-                    </span>
-                    {item.leaveId ? (
-                      <span className="mt-2 flex flex-wrap gap-1">
-                        <button type="button" disabled={busyId === item.leaveId} onClick={() => setApproving(inbox?.leave.find((row) => row.id === item.leaveId) || null)} className="rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white disabled:opacity-60">Accepter</button>
-                        <button type="button" disabled={busyId === item.leaveId} onClick={() => void decide(item.leaveId!, "REJECTED")} className="rounded-lg bg-red-50 px-2.5 py-1 text-[11px] font-bold text-red-600 disabled:opacity-60">Refuser</button>
-                      </span>
-                    ) : (
-                      <span className={cn("mt-2 flex items-center gap-1 text-[11px] font-bold", tone.link)}>
-                        {item.action} <ArrowRight className="h-3 w-3 transition group-hover:translate-x-1" />
-                      </span>
-                    )}
-                  </span>
-                </>
-              );
-              if (item.leaveId) {
-                return (
-                  <article key={item.id} className={cn("flex items-start gap-4 rounded-2xl border p-4", tone.card)}>
-                    {body}
-                  </article>
-                );
-              }
+              const extra = Math.max(0, item.people.length - 3);
               return (
-                <Link key={item.id} to={item.href} className={cn("group flex items-start gap-4 rounded-2xl border p-4 transition hover:-translate-y-0.5 hover:shadow-[0_8px_30px_rgb(0,0,0,0.06)]", tone.card)}>
-                  {body}
-                </Link>
+                <article key={item.id} className={cn("rounded-2xl border p-4 transition hover:shadow-[0_8px_30px_rgb(0,0,0,0.06)]", tone.card)}>
+                  <Link to={item.href} className="group flex items-start gap-4">
+                    <span className={cn("flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white", tone.icon)}>
+                      <Icon className="h-5 w-5" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block font-display text-[15px] font-bold text-dark">{item.title}</span>
+                      <span className="mt-0.5 block text-xs text-mid">{item.detail}</span>
+                      {item.amount && <span className={cn("mt-1.5 inline-flex rounded-lg px-2.5 py-1 text-[11px] font-bold transition", tone.chip, blur)}>{item.amount}</span>}
+                    </span>
+                    <span className={cn("mt-1 inline-flex shrink-0 items-center gap-1 text-[11px] font-bold", tone.link)}>
+                      {item.action} <ArrowRight className="h-3 w-3 transition group-hover:translate-x-1" />
+                    </span>
+                  </Link>
+                  {item.people.length > 0 && (
+                    <ul className="mt-3 space-y-1.5 border-t border-black/5 pt-3">
+                      {item.people.slice(0, 3).map((person) => (
+                        <li key={person.key} className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                          <Link to={person.href} className="min-w-0 truncate font-semibold text-dark hover:text-brand hover:underline">
+                            {person.label}{person.sub ? <span className="font-normal text-muted"> · {person.sub}</span> : null}
+                          </Link>
+                          {person.amount && <span className={cn("shrink-0 font-bold text-dark transition", blur)}>{person.amount}</span>}
+                          {person.leaveId && (
+                            <span className="flex shrink-0 gap-1">
+                              <button type="button" disabled={busyId === person.leaveId} onClick={() => setApproving(inbox?.leave.find((row) => row.id === person.leaveId) || null)} className="rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white disabled:opacity-60">Accepter</button>
+                              <button type="button" disabled={busyId === person.leaveId} onClick={() => void decide(person.leaveId!, "REJECTED")} className="rounded-lg bg-red-50 px-2.5 py-1 text-[11px] font-bold text-red-600 disabled:opacity-60">Refuser</button>
+                            </span>
+                          )}
+                        </li>
+                      ))}
+                      {extra > 0 && <li><Link to={item.href} className={cn("text-[11px] font-bold hover:underline", tone.link)}>+ {extra} autre{extra > 1 ? "s" : ""}</Link></li>}
+                    </ul>
+                  )}
+                </article>
               );
             })}
+            {actions.length > 6 && (
+              <button type="button" onClick={() => setShowAll((v) => !v)} className="w-full rounded-xl border border-line bg-white py-2 text-xs font-bold text-brand hover:bg-slate-50">
+                {showAll ? "Réduire" : `Voir les ${actions.length} alertes`}
+              </button>
+            )}
             {inbox && actions.length === 0 && (
               <div className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-emerald-200 bg-emerald-50 py-10">
                 <div className="flex h-12 w-12 items-center justify-center rounded-full bg-emerald-100">

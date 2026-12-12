@@ -10,7 +10,7 @@ import {
   type AppNotification
 } from "@/lib/notifications";
 import { getSession } from "@/lib/auth";
-import { cn } from "@/lib/utils";
+import { cn, notificationHref } from "@/lib/utils";
 import { Bell, CheckCheck, ChevronRight } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -75,7 +75,7 @@ export default function NotificationsPage() {
       await markNotificationRead(item.id).catch(() => undefined);
       emitNotificationsChanged();
     }
-    if (item.link) navigate(item.link);
+    navigate(notificationHref(item.link, item.type, getSession()?.user.role));
   }
 
   async function onReadAll() {
@@ -151,7 +151,7 @@ export default function NotificationsPage() {
                 </span>
                 <span className="flex shrink-0 items-center gap-2 self-center">
                   {!item.read && <span className="h-2.5 w-2.5 rounded-full bg-brand" />}
-                  {item.link && <ChevronRight className="h-4 w-4 text-slate-300 transition group-hover:text-brand" />}
+                  {<ChevronRight className="h-4 w-4 text-slate-300 transition group-hover:text-brand" />}
                 </span>
               </button>
             </div>

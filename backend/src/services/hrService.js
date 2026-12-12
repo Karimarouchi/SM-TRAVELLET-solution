@@ -306,7 +306,14 @@ async function inbox(now = new Date()) {
   const unpaidSalaries = due
     ? due.unpaid.map((row) => ({ userId: row.id, prenom: row.prenom, nom: row.nom, amount: row.amount, month: due.month }))
     : [];
-  return { leave, absences, lateCertificates, contracts, payrollDrafts, documentRequests, unpaidSalaries, summary };
+  let commissionsDue = { employees: 0, total: 0 };
+  try {
+    const due = await require("./commissionPayoutService").listDue();
+    commissionsDue = { employees: due.employees.length, total: Number(due.totals?.due || 0) };
+  } catch (err) {
+    require("../logger").error("Commissions à payer indisponibles pour l'inbox RH", { message: err.message });
+  }
+  return { leave, absences, lateCertificates, contracts, payrollDrafts, documentRequests, unpaidSalaries, commissionsDue, summary };
 }
 
 async function listHolidays() {

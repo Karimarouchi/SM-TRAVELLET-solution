@@ -10,6 +10,7 @@ const notificationService = require("./notificationService");
 const { canAccessStudent, handlesApplication, authRoles } = require("../security/rbac");
 const { canViewStudent } = require("../security/studentView");
 const universityApplicationService = require("./universityApplicationService");
+const paymentService = require("./paymentService");
 const logger = require("../logger");
 
 const DOC_DIR = path.join(__dirname, "../../uploads/documents");
@@ -214,7 +215,7 @@ async function uploadDocument(studentUserId, name, fileBase64, originalFilename,
       type: "DOCUMENT_UPLOADED",
       title: "Document déposé à vérifier",
       body: `${await studentName(studentUserId)} a déposé « ${trimmedName} ».`,
-      link: `/conseiller/etudiants/${studentUserId}`
+      link: notificationService.focusLink(`/conseiller/etudiants/${studentUserId}`, `doc:${universityId || "pays"}:${trimmedName}`)
     });
   }
 
@@ -248,7 +249,7 @@ async function uploadDocumentForStudent(auth, studentId, name, fileBase64, origi
     type: "DOCUMENT_VALIDATED",
     title: `Document ajouté et validé : ${trimmedName}`,
     body: "Votre conseiller a ajouté ce document à votre dossier.",
-    link: "/documents"
+    link: notificationService.focusLink("/documents", `doc:${universityId || "pays"}:${trimmedName}`)
   });
   await universityApplicationService.checkAndAdvanceReadyToApply(studentId).catch((err) => {
     logger.error("Échec du calcul READY_TO_APPLY", { message: err.message, stack: err.stack });
@@ -307,13 +308,13 @@ async function reviewDocument(auth, studentId, name, status, reason, universityI
         type: "DOCUMENT_REJECTED",
         title: `Document refusé : ${trimmedName}${group[0].university_name ? ` (${group[0].university_name})` : ""}`,
         body: `${trimmedReason}. Merci de le redéposer dans votre espace Documents.`,
-        link: "/documents"
+        link: notificationService.focusLink("/documents", `doc:${universityId || "pays"}:${trimmedName}`)
       }
     : {
         type: "DOCUMENT_VALIDATED",
         title: `Document validé : ${trimmedName}`,
         body: "Votre document a été vérifié et accepté.",
-        link: "/documents"
+        link: notificationService.focusLink("/documents", `doc:${universityId || "pays"}:${trimmedName}`)
       });
 
   if (status === "VALIDATED") {
@@ -372,14 +373,14 @@ async function rejectDocumentAsRdv(auth, studentId, name, reason, universityId =
     type: "DOCUMENT_REJECTED",
     title: `Document refusé : ${label}`,
     body: `${trimmedReason}. Merci de le redéposer dans votre espace Documents.`,
-    link: "/documents"
+    link: notificationService.focusLink("/documents", `doc:${universityId || "pays"}:${trimmedName}`)
   });
   if (profile.assigned_sales_id) {
     await notificationService.notify(profile.assigned_sales_id, {
       type: "DOCUMENT_REJECTED_BY_RDV",
       title: `Document refusé par le Gestionnaire de dossiers : ${label}`,
       body: `${studentName} : ${rdvName} a refusé ce document (${trimmedReason}). Faites redéposer un autre document ; le dossier sera à revalider.`,
-      link: `/conseiller/etudiants/${studentId}`
+      link: notificationService.focusLink(`/conseiller/etudiants/${studentId}`, `doc:${universityId || "pays"}:${trimmedName}`)
     });
   }
 
@@ -436,11 +437,19 @@ function assertVisaDocAccess(auth, application) {
   throw fail("Vous n’avez pas accès à ce dossier visa.", 403);
 }
 
-function assertSalesFilesVisa(auth, application) {
+// Le conseiller et le Gestionnaire de dossiers du dossier (ou l'admin) peuvent déposer un document visa
+// à la place de l'étudiant ; le fichier est alors validé directement.
+function assertStaffFilesVisa(auth, application) {
   const roles = authRoles(auth);
   if (roles.includes("ADMIN")) return;
   if (handlesApplication(auth, application, "SALES")) return;
-  throw fail("Seul le conseiller dépose les fichiers des documents visa.", 403);
+  if (handlesApplication(auth, application, "RDV")) return;
+  throw fail("Seuls le conseiller et le Gestionnaire de dossiers du dossier déposent les fichiers des documents visa.", 403);
+}
+
+// Le dossier visa s'ouvre quand la tranche visa est réglée (totalité, ou une partie avec date limite).
+async function assertVisaFileOpenForPayment(application) {
+  await paymentService.assertVisaGateOpen(application.student_id, application.country_id);
 }
 
 function assertVisaFileStillOpen(application) {
@@ -466,23 +475,19 @@ function visaAppointmentAt(application) {
   return upcoming[0] || null;
 }
 
-function assertVisaAppointment(application) {
-  if (!visaAppointmentAt(application)) {
-    throw fail("Les documents visa se déposent une fois le rendez-vous fixé par le Gestionnaire de dossiers.", 409);
-  }
-}
-
 async function getMyVisaChecklist(studentUserId) {
   const application = await findActiveVisaApplicationForStudent(studentUserId);
   if (!application) return { application: null, checklist: [] };
   const checklist = await getVisaChecklist(application.country_id, studentUserId);
   const appointment = visaAppointmentAt(application);
+  const paymentOpen = await paymentService.isVisaGateOpen(studentUserId, application.country_id);
   return {
     application: {
       id: application.id,
       countryName: application.country_name,
       visaStatus: application.visa_status,
-      uploadsOpen: Boolean(appointment),
+      uploadsOpen: paymentOpen,
+      paymentBlocked: !paymentOpen,
       appointmentAt: appointment ? appointment.toISOString() : null
     },
     checklist
@@ -525,7 +530,7 @@ async function uploadVisaDocument(studentUserId, requirementId, fileBase64, orig
 
   const application = await findActiveVisaApplicationForStudent(studentUserId);
   if (!application) throw fail("Aucun dossier visa actif.", 404);
-  assertVisaAppointment(application);
+  await assertVisaFileOpenForPayment(application);
   assertVisaFileStillOpen(application);
 
   const requirements = await studentDocRepo.findActiveVisaRequirementsByCountryId(application.country_id);
@@ -540,7 +545,15 @@ async function uploadVisaDocument(studentUserId, requirementId, fileBase64, orig
       type: "VISA_DOCUMENT_UPLOADED",
       title: "Document visa déposé à vérifier",
       body: `${await studentName(studentUserId)} a déposé « ${requirement.name} » (${application.country_name || "visa"}).`,
-      link: `/conseiller/etudiants/${studentUserId}`
+      link: notificationService.focusLink(`/conseiller/etudiants/${studentUserId}`, `visadoc:${requirement.id}`)
+    });
+  }
+  if (application.assigned_rdv_id && application.visa_status === "PREPARATION") {
+    await notificationService.notify(application.assigned_rdv_id, {
+      type: "VISA_DOCUMENT_UPLOADED",
+      title: "Document visa déposé à vérifier",
+      body: `${await studentName(studentUserId)} a déposé « ${requirement.name} » (${application.country_name || "visa"}).`,
+      link: notificationService.focusLink(`/rdv/etudiants/${studentUserId}`, `visadoc:${requirement.id}`)
     });
   }
 
@@ -553,8 +566,8 @@ async function uploadVisaDocument(studentUserId, requirementId, fileBase64, orig
 async function uploadVisaDocumentForStudent(auth, applicationId, requirementId, fileBase64, originalFilename) {
   const application = await appRepo.findById(applicationId);
   if (!application) throw fail("Candidature introuvable.", 404);
-  assertSalesFilesVisa(auth, application);
-  assertVisaAppointment(application);
+  assertStaffFilesVisa(auth, application);
+  await assertVisaFileOpenForPayment(application);
   assertVisaFileStillOpen(application);
 
   const requirements = await studentDocRepo.findActiveVisaRequirementsByCountryId(application.country_id);
@@ -569,8 +582,16 @@ async function uploadVisaDocumentForStudent(auth, applicationId, requirementId, 
     type: "VISA_DOCUMENT_VALIDATED",
     title: `Document visa ajouté et validé : ${requirement.name}`,
     body: "Votre dossier visa a été complété par l'équipe SM Edu Travel.",
-    link: "/documents?tab=visa"
+    link: notificationService.focusLink("/documents?tab=visa", `visadoc:${requirement.id}`)
   });
+  if (application.sales_id && application.sales_id !== auth.sub) {
+    await notificationService.notify(application.sales_id, {
+      type: "VISA_DOCUMENT_ADDED_BY_STAFF",
+      title: `Document visa ajouté : ${requirement.name}`,
+      body: `${await studentName(application.student_id)} : « ${requirement.name} » a été déposé et validé par l'équipe.`,
+      link: notificationService.focusLink(`/conseiller/etudiants/${application.student_id}`, `visadoc:${requirement.id}`)
+    });
+  }
   await universityApplicationService.maybeAdvanceVisaAfterDocs(application.id);
 
   const checklist = await getVisaChecklist(application.country_id, application.student_id);
@@ -600,8 +621,8 @@ async function listStudyDocumentsForApplication(auth, applicationId) {
 async function reuseStudyDocumentForVisa(auth, applicationId, payload) {
   const application = await appRepo.findById(applicationId);
   if (!application) throw fail("Candidature introuvable.", 404);
-  assertSalesFilesVisa(auth, application);
-  assertVisaAppointment(application);
+  assertStaffFilesVisa(auth, application);
+  await assertVisaFileOpenForPayment(application);
   assertVisaFileStillOpen(application);
 
   const source = await studentDocRepo.findFiledStudyDocument(application.student_id, String(payload?.sourceDocumentId || ""));
@@ -660,22 +681,15 @@ async function reviewVisaDocument(auth, applicationId, requirementId, status, re
   const isAdmin = roles.includes("ADMIN");
   const isRdv = handlesApplication(auth, application, "RDV");
   const isSales = handlesApplication(auth, application, "SALES");
-  const officerReject = status === "REJECTED"
-    && current.status === "VALIDATED"
-    && application.visa_status === "PREPARATION"
-    && (isRdv || isAdmin);
-
-  if (status === "REJECTED" && current.status === "VALIDATED") {
-    if (!officerReject) {
-      throw fail("Seul le Gestionnaire de dossiers peut refuser un document visa déjà validé, pendant la préparation du visa.", 403);
-    }
-  } else if (!(isSales || isAdmin)) {
-    throw fail("La validation des documents visa est réservée au conseiller.", 403);
-  } else if (status === "REJECTED" && application.visa_status && current.status !== "SUBMITTED") {
-    throw fail("Une fois le dossier chez le Gestionnaire de dossiers, seul lui peut refuser un document déjà validé.", 403);
-  } else if (status === "VALIDATED" && !["SUBMITTED", "REJECTED", "VALIDATED"].includes(current.status)) {
+  if (!(isSales || isRdv || isAdmin)) {
+    throw fail("La validation des documents visa est réservée au conseiller et au Gestionnaire de dossiers du dossier.", 403);
+  }
+  if (status === "REJECTED") {
+    if (!["SUBMITTED", "VALIDATED"].includes(current.status)) throw fail("Ce document n'est pas en attente de validation.", 409);
+  } else if (!["SUBMITTED", "REJECTED", "VALIDATED"].includes(current.status)) {
     throw fail("Ce document n'est pas en attente de validation.", 409);
   }
+  const rejectedAfterValidation = status === "REJECTED" && current.status === "VALIDATED";
 
   await studentDocRepo.updateStatusForRequirementIds(
     application.student_id,
@@ -685,36 +699,38 @@ async function reviewVisaDocument(auth, applicationId, requirementId, status, re
     status === "REJECTED" ? trimmedReason : null
   );
 
-  if (officerReject) {
+  if (rejectedAfterValidation) {
     await appRepo.addHistory({
       applicationId: application.id,
       studentId: application.student_id,
       oldStatus: application.status,
       newStatus: application.status,
       changedBy: auth.sub,
-      comment: `Document visa refusé par le Gestionnaire de dossiers : ${requirement.name} — ${trimmedReason}`
+      comment: `Document visa refusé après validation : ${requirement.name} — ${trimmedReason}`
     });
-    if (application.sales_id) {
-      await notificationService.notify(application.sales_id, {
-        type: "VISA_DOCUMENT_REJECTED_BY_RDV",
-        title: `Document visa refusé : ${requirement.name}`,
-        body: `${await studentName(application.student_id)} : le Gestionnaire de dossiers a refusé ce document (${trimmedReason}). Contactez l'étudiant et déposez le nouveau fichier. Le dossier reste chez le Gestionnaire de dossiers.`,
-        link: `/conseiller/etudiants/${application.student_id}`
-      });
-    }
-  } else if (status === "REJECTED") {
+  }
+  if (status === "REJECTED") {
+    // L'étudiant sait toujours pourquoi son document est refusé ; le conseiller aussi quand ce n'est pas lui.
     await notificationService.notify(application.student_id, {
       type: "VISA_DOCUMENT_REJECTED",
       title: `Document visa refusé : ${requirement.name}`,
       body: `${trimmedReason}. Merci de le redéposer dans votre espace Documents visa.`,
-      link: "/documents?tab=visa"
+      link: notificationService.focusLink("/documents?tab=visa", `visadoc:${requirement.id}`)
     });
+    if (application.sales_id && application.sales_id !== auth.sub) {
+      await notificationService.notify(application.sales_id, {
+        type: "VISA_DOCUMENT_REJECTED_BY_RDV",
+        title: `Document visa refusé : ${requirement.name}`,
+        body: `${await studentName(application.student_id)} : ce document a été refusé (${trimmedReason}). L'étudiant a été prévenu et doit le redéposer.`,
+        link: notificationService.focusLink(`/conseiller/etudiants/${application.student_id}`, `visadoc:${requirement.id}`)
+      });
+    }
   } else {
     await notificationService.notify(application.student_id, {
       type: "VISA_DOCUMENT_VALIDATED",
       title: `Document visa validé : ${requirement.name}`,
       body: "Votre document visa a été vérifié et accepté.",
-      link: "/documents?tab=visa"
+      link: notificationService.focusLink("/documents?tab=visa", `visadoc:${requirement.id}`)
     });
   }
 

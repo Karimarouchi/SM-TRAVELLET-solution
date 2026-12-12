@@ -8,24 +8,31 @@ import {
   reviewApplicationVisaDocument,
   scheduleVisaEmbassyAppointment,
   launchVisaExplainMeet,
+  openProtectedFile,
   scheduleVisaPrepMeeting,
   submitVisaFile,
   type RdvMyApplication,
   type VisaDocumentChecklistItem
 } from "@/lib/auth";
+import type { RdvPipelineStudent } from "@/lib/auth";
 import { SkeletonPage } from "@/components/ui/skeleton";
+import StaffVisaUploadButton from "@/components/StaffVisaUploadButton";
 import { useLanguage } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { MeetLinkButton } from "@/components/MeetLinkButton";
 import { confirmDialog } from "@/components/ui/dialog-host";
-import { AlertTriangle, ArrowRight, Banknote, Calendar, CalendarClock, CheckCircle2, ChevronDown, ClipboardList, Clock, FileText, GraduationCap, Landmark, Languages, Plane, Send, Sparkles, ThumbsDown, ThumbsUp, Video, XCircle } from "lucide-react";
+import { AlertTriangle, ArrowRight, Banknote, Calendar, CalendarClock, CheckCircle2, ChevronDown, ClipboardList, Clock, FileText, GraduationCap, Landmark, Plane, Send, Sparkles, ThumbsDown, ThumbsUp, Video, XCircle } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import ApplicationTimeline, { PostponeModal } from "@/components/admin/ApplicationTimeline";
 import MyCommissionsCard, { RDV_INSCRIPTION_STAGES, RDV_VISA_STAGES } from "@/components/MyCommissionsCard";
 import { Link } from "react-router-dom";
+import { AnimatePresence, motion } from "motion/react";
+import RdvPriorityActions from "@/components/RdvPriorityActions";
 import RdvStudentSearch from "@/components/RdvStudentSearch";
-import RdvInterviewsSection from "@/components/RdvInterviewsSection";
+import RdvPipeline, { useRdvPipeline } from "@/components/RdvPipeline";
 import { studentProfilePath } from "@/lib/utils";
+import { ACTION_STYLES, rdvTaskCategory } from "@/lib/actionStyles";
+import StageStudentsDrawer, { type StageDrawerData, type StageDrawerItem } from "@/components/StageStudentsDrawer";
 
 function docStatusMeta(t: (fr: string, en: string) => string): Record<VisaDocumentChecklistItem["status"], { label: string; color: string; icon: typeof Clock }> {
   return {
@@ -55,7 +62,20 @@ function VisaDocumentReviewRow({
   const [error, setError] = useState("");
   const meta = docStatusMeta(t)[doc.status];
   const StatusIcon = meta.icon;
-  const canReject = allowRejectValidated && doc.status === "VALIDATED";
+  const canReject = allowRejectValidated && (doc.status === "VALIDATED" || doc.status === "SUBMITTED");
+  const canValidate = allowRejectValidated && (doc.status === "SUBMITTED" || doc.status === "REJECTED") && Boolean(doc.fileUrl);
+
+  const handleValidate = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      onReviewed(await reviewApplicationVisaDocument(applicationId, doc.requirementId, "VALIDATED"));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t("Erreur.", "Error."));
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const handleReject = async () => {
     setBusy(true);
@@ -72,7 +92,7 @@ function VisaDocumentReviewRow({
   };
 
   return (
-    <div className="rounded-xl border border-line bg-slate-50/60 p-3">
+    <div data-focus={`visadoc:${doc.requirementId}`} className="rounded-xl border border-line bg-slate-50/60 p-3">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="flex items-start gap-2">
           <FileText className="mt-0.5 h-3.5 w-3.5 shrink-0 text-brand" />
@@ -82,7 +102,11 @@ function VisaDocumentReviewRow({
               {doc.required && <span className="ml-1 text-red-500">*</span>}
             </p>
             {doc.originalFilename && (
-              <p className="mt-0.5 text-[11px] text-muted">{doc.originalFilename}</p>
+              doc.fileUrl && allowRejectValidated ? (
+                <button type="button" onClick={() => openProtectedFile(doc.fileUrl!).catch((err) => setError(err instanceof Error ? err.message : t("Impossible d'ouvrir ce document.", "Unable to open this document.")))} className="mt-0.5 text-left text-[11px] text-brand underline">{doc.originalFilename}</button>
+              ) : (
+                <p className="mt-0.5 text-[11px] text-muted">{doc.originalFilename}</p>
+              )
             )}
           </div>
         </div>
@@ -98,9 +122,17 @@ function VisaDocumentReviewRow({
       )}
 
       {doc.status === "REJECTED" && (
-        <p className="mt-2 text-[11px] text-muted">{t("Le conseiller(ère) commercial(e) contacte l'étudiant et dépose le nouveau fichier. Le dossier reste ici.", "The advisor contacts the student and uploads the new file. The file stays here.")}</p>
+        <p className="mt-2 text-[11px] text-muted">{t("L'étudiant, le conseiller(ère) commercial(e) ou vous pouvez déposer le nouveau fichier. Le dossier reste ici.", "The student, the advisor or you can upload the new file. The file stays here.")}</p>
       )}
 
+      {allowRejectValidated && doc.status !== "VALIDATED" && (
+        <StaffVisaUploadButton applicationId={applicationId} doc={doc} onUploaded={onReviewed} />
+      )}
+      {canValidate && (
+        <button type="button" disabled={busy} onClick={handleValidate} className="mr-2 mt-2 inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white disabled:opacity-60">
+          <CheckCircle2 className="h-3 w-3" /> {t("Valider", "Approve")}
+        </button>
+      )}
       {canReject && (
         <div className="mt-2">
           {rejecting ? (
@@ -311,16 +343,10 @@ function EmbassyAppointmentModal({
 
 type VisaFilter = "all" | "preparation" | "submitted" | "done";
 type TaskTone = "danger" | "warning" | "info" | "success";
-type Task = { key: string; tone: TaskTone; icon: typeof Clock; title: string; text: string; weight: number; target: string; cta: string; href?: string; profileOf?: string };
+export type Task = { key: string; tone: TaskTone; icon: typeof Clock; title: string; text: string; weight: number; target: string; cta: string; href?: string; profileOf?: string };
 
-const TASK_STYLES: Record<TaskTone, { box: string; icon: string }> = {
-  danger: { box: "border-red-200 bg-red-50/60", icon: "bg-red-100 text-red-600" },
-  warning: { box: "border-amber-200 bg-amber-50/60", icon: "bg-amber-100 text-amber-700" },
-  info: { box: "border-violet-200 bg-violet-50/60", icon: "bg-violet-100 text-brand" },
-  success: { box: "border-emerald-200 bg-emerald-50/60", icon: "bg-emerald-100 text-emerald-600" }
-};
 
-function KpiTile({ icon: Icon, label, value, hint, tone, onClick }: { icon: typeof Clock; label: string; value: ReactNode; hint: string; tone: string; onClick: () => void }) {
+export function KpiTile({ icon: Icon, label, value, hint, tone, onClick }: { icon: typeof Clock; label: string; value: ReactNode; hint: string; tone: string; onClick: () => void }) {
   return (
     <button type="button" onClick={onClick} className="min-w-0 rounded-2xl border border-line bg-white p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-brand/40 hover:shadow-md">
       <div className="flex items-center gap-2.5">
@@ -333,9 +359,138 @@ function KpiTile({ icon: Icon, label, value, hint, tone, onClick }: { icon: type
   );
 }
 
-function scrollToId(id: string) {
+export function appDrawerItems(apps: RdvMyApplication[], detail?: (a: RdvMyApplication) => Partial<StageDrawerItem>): StageDrawerItem[] {
+  return apps.map((a) => ({
+    key: a.id,
+    studentId: a.studentId,
+    name: a.studentName,
+    line: a.universityName || "",
+    country: a.countryName || undefined,
+    ...(detail ? detail(a) : {})
+  }));
+}
+
+export type OpenApplication = Parameters<typeof ApplicationTimeline>[0]["applications"][number] & { studentId: string; studentName: string };
+
+// Une ligne par étudiant : on l'ouvre pour voir toutes les universités où il a postulé.
+export function StudentApplicationGroups({ applications, onChanged, readOnly = false, profilePath = (id: string) => studentProfilePath("RDV", id) }: { applications: OpenApplication[]; onChanged: () => void; readOnly?: boolean; profilePath?: (studentId: string) => string }) {
+  const { t } = useLanguage();
+  // Ordre : 1) dossiers avec une action à faire, 2) réponse d'université attendue dont la date
+  // d'étude (jour J) est arrivée, 3) le reste par ordre alphabétique.
+  const groups = useMemo(() => {
+    const now = Date.now();
+    const needsAction = (a: OpenApplication) =>
+      (a.status === "READY_TO_APPLY" && !a.registrationPaymentDue && !(a as { translationsPending?: unknown[] }).translationsPending?.length && !!a.translationDoneAt) ||
+      a.status === "INTERVIEW_REQUIRED" ||
+      a.status === "INTERVIEW_COMPLETED" ||
+      a.status === "REJECTED" ||
+      (a.status === "INTERVIEW_SCHEDULED" && !!a.interviewDate && new Date(a.interviewDate).getTime() < now - 2 * 3600 * 1000) ||
+      (a.status === "WAITING_UNIVERSITY_RESPONSE" && !!a.appliedAt && now - new Date(a.appliedAt).getTime() > 10 * DAY);
+    const dayJReached = (a: OpenApplication) =>
+      ["WAITING_UNIVERSITY_RESPONSE", "INTERVIEW_REQUIRED", "INTERVIEW_SCHEDULED", "INTERVIEW_COMPLETED"].includes(a.status) &&
+      !!a.studyDate && new Date(`${String(a.studyDate).slice(0, 10)}T00:00:00`).getTime() <= now;
+    const map = new Map<string, { studentId: string; name: string; apps: OpenApplication[]; rank: number }>();
+    for (const app of applications) {
+      const group = map.get(app.studentId) ?? { studentId: app.studentId, name: app.studentName, apps: [], rank: 2 };
+      group.apps.push(app);
+      group.rank = Math.min(group.rank, needsAction(app) ? 0 : dayJReached(app) ? 1 : 2);
+      map.set(app.studentId, group);
+    }
+    return [...map.values()].sort((a, b) => a.rank - b.rank || a.name.localeCompare(b.name, "fr"));
+  }, [applications]);
+  const [opened, setOpened] = useState<Set<string>>(new Set());
+  const PAGE_SIZE = 10;
+  const [page, setPage] = useState(0);
+  const pageCount = Math.max(1, Math.ceil(groups.length / PAGE_SIZE));
+  const safePage = Math.min(page, pageCount - 1);
+  const visible = groups.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE);
+
+  useEffect(() => {
+    const onOpenApp = (event: Event) => {
+      const appId = String((event as CustomEvent).detail);
+      const owner = applications.find((a) => String(a.id) === appId);
+      if (owner) {
+        setOpened((prev) => new Set(prev).add(owner.studentId));
+        const index = groups.findIndex((g) => g.studentId === owner.studentId);
+        if (index >= 0) setPage(Math.floor(index / PAGE_SIZE));
+      }
+    };
+    window.addEventListener("rdv-open-app", onOpenApp);
+    return () => window.removeEventListener("rdv-open-app", onOpenApp);
+  }, [applications, groups]);
+
+  const toggle = (id: string) => setOpened((prev) => {
+    const next = new Set(prev);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    return next;
+  });
+
+  return (
+    <div className="space-y-3">
+      {visible.map((group) => {
+        const open = opened.has(group.studentId);
+        const universities = [...new Set(group.apps.map((a) => a.universityName))];
+        return (
+          <div key={group.studentId} className="rounded-2xl border border-line bg-white">
+            <div role="button" tabIndex={0} aria-expanded={open} onClick={() => toggle(group.studentId)}
+              onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(group.studentId); } }}
+              className="flex cursor-pointer items-center justify-between gap-3 p-4">
+              <div className="flex min-w-0 items-center gap-3">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand/10 text-sm font-bold text-brand">{group.name.trim().charAt(0).toUpperCase()}</span>
+                <div className="min-w-0">
+                  <Link to={profilePath(group.studentId)} onClick={(e) => e.stopPropagation()} className="block truncate font-bold text-dark hover:text-brand hover:underline">{group.name}</Link>
+                  <p className="truncate text-xs text-muted">{universities.join(" · ")}</p>
+                </div>
+              </div>
+              <div className="flex shrink-0 items-center gap-3">
+                {group.rank === 0 && <span className="rounded-full bg-amber-100 px-2.5 py-1 text-xs font-bold text-amber-700">{t("Action à faire", "Action needed")}</span>}
+                {group.rank === 1 && <span className="rounded-full bg-sky-100 px-2.5 py-1 text-xs font-bold text-sky-700">{t("Jour J atteint", "Day J reached")}</span>}
+                <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600">
+                  {group.apps.length} {t(group.apps.length > 1 ? "universités" : "université", group.apps.length > 1 ? "universities" : "university")}
+                </span>
+                <ChevronDown className={cn("h-4 w-4 text-muted transition-transform", open && "rotate-180")} aria-hidden />
+              </div>
+            </div>
+            <AnimatePresence initial={false}>
+              {open && (
+                <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.22 }} className="overflow-hidden">
+                  <div className="border-t border-line p-4">
+                    <ApplicationTimeline applications={group.apps} canAct={!readOnly} collapsible onChanged={onChanged} />
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
+        );
+      })}
+      {pageCount > 1 && (
+        <nav className="flex flex-wrap items-center justify-between gap-2 pt-1" aria-label={t("Pagination", "Pagination")}>
+          <p className="text-xs text-muted">
+            {safePage * PAGE_SIZE + 1}–{Math.min(groups.length, (safePage + 1) * PAGE_SIZE)} {t("sur", "of")} {groups.length}
+          </p>
+          <div className="flex items-center gap-1.5">
+            <button type="button" disabled={safePage === 0} onClick={() => setPage(safePage - 1)} className="rounded-lg border border-line bg-white px-3 py-1.5 text-xs font-bold text-mid transition hover:border-brand hover:text-brand disabled:opacity-40">{t("Précédent", "Previous")}</button>
+            {Array.from({ length: pageCount }, (_, i) => (
+              <button key={i} type="button" onClick={() => setPage(i)} aria-current={i === safePage ? "page" : undefined} className={cn("h-8 min-w-8 rounded-lg border px-2 text-xs font-bold transition", i === safePage ? "border-brand bg-brand text-white" : "border-line bg-white text-mid hover:border-brand hover:text-brand")}>{i + 1}</button>
+            ))}
+            <button type="button" disabled={safePage >= pageCount - 1} onClick={() => setPage(safePage + 1)} className="rounded-lg border border-line bg-white px-3 py-1.5 text-xs font-bold text-mid transition hover:border-brand hover:text-brand disabled:opacity-40">{t("Suivant", "Next")}</button>
+          </div>
+        </nav>
+      )}
+    </div>
+  );
+}
+
+function scrollToId(id: string, retry = true) {
   const el = document.getElementById(id);
-  if (!el) return;
+  if (!el) {
+    // La candidature est dans la fiche d'un étudiant fermée : on l'ouvre puis on réessaie.
+    if (retry && id.startsWith("app-")) {
+      window.dispatchEvent(new CustomEvent("rdv-open-app", { detail: id.slice(4) }));
+      window.setTimeout(() => scrollToId(id, false), 350);
+    }
+    return;
+  }
   el.scrollIntoView({ behavior: "smooth", block: "start" });
   // Une carte précise est mise en évidence un instant pour qu'on la repère.
   if (id.startsWith("app-")) {
@@ -414,7 +569,76 @@ function ErrorBanner({ message }: { message: string }) {
   );
 }
 
-function TaskList({ tasks, title }: { tasks: Task[]; title: string }) {
+// Actions du jour côté Inscriptions : même logique pour l'espace du Gestionnaire et la vue admin.
+export function buildInscriptionTasks(applications: RdvMyApplication[], pipeline: RdvPipelineStudent[], t: (fr: string, en: string) => string): Task[] {
+    const toApply = applications.filter((a) => a.status === "READY_TO_APPLY");
+    const waiting = applications.filter((a) => ["WAITING_UNIVERSITY_RESPONSE", "INTERVIEW_REQUIRED", "INTERVIEW_SCHEDULED", "INTERVIEW_COMPLETED"].includes(a.status));
+    const postponed = applications.filter((a) => a.status === "POSTPONED" && a.postponedKind !== "VISA" && postponedVisible(a));
+    const tasks: Task[] = [];
+    for (const a of toApply.filter((x) => !x.registrationPaymentDue && !x.translationsPending?.length && x.translationDoneAt)) {
+      tasks.push({ key: `apply-${a.id}`, tone: "warning", icon: GraduationCap, weight: 80, title: t("Déposer la candidature", "Submit the application"), text: `${a.studentName} · ${a.universityName}${a.fieldOfStudy ? ` · ${a.fieldOfStudy}` : ""}`, target: `app-${a.id}`, cta: t("Ouvrir", "Open") });
+    }
+    for (const a of applications.filter((x) => x.status === "INTERVIEW_REQUIRED")) {
+      tasks.push({ key: `planint-${a.id}`, tone: "warning", icon: CalendarClock, weight: 88, title: t("Planifier l'entretien université", "Schedule the university interview"), text: `${a.studentName} · ${a.universityName}`, target: `app-${a.id}`, cta: t("Planifier", "Schedule"), profileOf: a.studentId });
+    }
+    for (const a of applications.filter((x) => x.status === "INTERVIEW_COMPLETED" || (x.status === "INTERVIEW_SCHEDULED" && x.interviewDate && new Date(x.interviewDate).getTime() < Date.now() - 2 * 3600 * 1000))) {
+      tasks.push({ key: `intdone-${a.id}`, tone: "warning", icon: CalendarClock, weight: 92, title: t("Saisir la réponse de l'université", "Record the university's answer"), text: `${a.studentName} · ${a.universityName} · ${t("entretien passé", "interview done")}`, target: `app-${a.id}`, cta: t("Saisir", "Record"), profileOf: a.studentId });
+    }
+    for (const a of waiting.filter((x) => x.status === "WAITING_UNIVERSITY_RESPONSE" && x.appliedAt && Date.now() - new Date(x.appliedAt).getTime() > 10 * DAY)) {
+      const days = Math.floor((Date.now() - new Date(a.appliedAt!).getTime()) / DAY);
+      tasks.push({ key: `wait-${a.id}`, tone: "info", icon: Clock, weight: 60, title: t("Vérifier le traitement du dossier", "Check the application's progress"), text: `${a.studentName} · ${a.universityName} · ${t(`sans réponse depuis ${days} jours`, `no answer for ${days} days`)}`, target: `app-${a.id}`, cta: t("Voir", "View"), profileOf: a.studentId });
+    }
+    for (const a of applications.filter((x) => x.status === "REJECTED")) {
+      tasks.push({ key: `rej-${a.id}`, tone: "warning", icon: ThumbsDown, weight: 75, title: t("Candidature refusée à retraiter", "Rejected application to follow up"), text: `${a.studentName} · ${a.universityName} · ${t("proposer une autre université", "suggest another university")}`, target: `app-${a.id}`, cta: t("Voir", "View"), profileOf: a.studentId });
+    }
+    for (const a of postponed.filter((x) => x.retryOn && new Date(x.retryOn).getTime() <= Date.now() + 30 * DAY)) {
+      tasks.push({ key: `retry-${a.id}`, tone: "info", icon: Clock, weight: 65, title: t("Dossier reporté à reprendre", "Postponed file to resume"), text: `${a.studentName} · ${a.universityName} · ${t("nouvelle tentative le", "retry on")} ${new Date(a.retryOn!).toLocaleDateString("fr-FR", { day: "2-digit", month: "short" })}`, target: `app-${a.id}`, cta: t("Voir", "View"), profileOf: a.studentId });
+    }
+    // Étudiants dont les documents sont validés : l'entretien d'orientation (et le choix des universités) reste à faire.
+    for (const s of pipeline.filter((x) => x.stage === "orientation")) {
+      tasks.push({ key: `orient-${s.id}`, tone: "warning", icon: GraduationCap, weight: 90, title: t("Entretien d'orientation à organiser", "Orientation interview to organise"), text: `${s.prenom} ${s.nom}${s.interview ? ` · ${s.interview.countryName}` : ""}`, target: "", cta: t("Ouvrir la fiche", "Open file"), profileOf: s.id });
+    }
+    tasks.sort((x, y) => y.weight - x.weight);
+    return tasks;
+}
+
+// Actions du jour côté Visas : même logique pour l'espace du Gestionnaire et la vue admin.
+export function buildVisaTasks(applications: RdvMyApplication[], docsByApp: Record<string, VisaDocumentChecklistItem[]>, t: (fr: string, en: string) => string): Task[] {
+    const visaPrep = applications.filter((a) => a.status === "ACCEPTED" && a.visaStatus === "PREPARATION");
+    const visaSubmitted = applications.filter((a) => a.status === "ACCEPTED" && a.visaStatus === "SUBMITTED");
+    const readyToFile = visaPrep.filter((a) => {
+      const docs = docsByApp[a.id];
+      return Boolean(a.visaDocsValidatedAt) && !a.visaPaymentDue && docs && docs.filter((d) => d.required).every((d) => d.status === "VALIDATED");
+    });
+    const tasks: Task[] = [];
+    const now = Date.now();
+    const sameDay = (iso: string) => new Date(iso).toDateString() === new Date().toDateString();
+    const hour = (iso: string) => new Date(iso).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+    for (const a of visaPrep.filter((x) => !x.visaPaymentDue)) {
+      const toReview = (docsByApp[a.id] || []).filter((d) => d.status === "SUBMITTED");
+      if (toReview.length) {
+        tasks.push({ key: `docs-${a.id}`, tone: "warning", icon: FileText, weight: 95, title: t("Documents visa à valider", "Visa documents to review"), text: `${a.studentName} · ${toReview.length} ${t(toReview.length > 1 ? "documents en attente" : "document en attente", toReview.length > 1 ? "documents waiting" : "document waiting")}`, target: `app-${a.id}`, cta: t("Examiner", "Review"), profileOf: a.studentId });
+      }
+      if (a.visaPrepMeetingAt && sameDay(a.visaPrepMeetingAt) && new Date(a.visaPrepMeetingAt).getTime() > now - 2 * 3600 * 1000) {
+        tasks.push({ key: `meet-${a.id}`, tone: "info", icon: Video, weight: 92, title: t("Réunion de préparation aujourd'hui", "Preparation meeting today"), text: `${a.studentName} · ${hour(a.visaPrepMeetingAt)}`, target: `app-${a.id}`, cta: a.visaPrepMeetingType === "ONLINE" && a.visaPrepMeetingLocation ? t("Rejoindre", "Join") : t("Voir", "View"), href: a.visaPrepMeetingType === "ONLINE" && a.visaPrepMeetingLocation ? a.visaPrepMeetingLocation : undefined, profileOf: a.studentId });
+      } else if (!a.visaPrepMeetingAt) {
+        tasks.push({ key: `plan-${a.id}`, tone: "warning", icon: CalendarClock, weight: 80, title: t("Planifier la réunion de préparation", "Schedule the preparation meeting"), text: `${a.studentName} · ${t("paiement réglé, aucune réunion prévue", "payment settled, no meeting planned")}`, target: `app-${a.id}`, cta: t("Planifier", "Schedule"), profileOf: a.studentId });
+      }
+    }
+    for (const a of [...visaPrep, ...visaSubmitted].filter((x) => !x.visaEmbassyAppointmentAt && !x.visaPaymentDue)) {
+      tasks.push({ key: `embdate-${a.id}`, tone: "info", icon: Landmark, weight: 70, title: t("Fixer le rendez-vous ambassade", "Set the embassy appointment"), text: `${a.studentName} · ${t("aucune date enregistrée", "no date recorded")}`, target: `app-${a.id}`, cta: t("Saisir la date", "Set date"), profileOf: a.studentId });
+    }
+    for (const a of readyToFile) {
+      tasks.push({ key: `file-${a.id}`, tone: "success", icon: Send, weight: 85, title: t("Prêt à déposer le visa", "Ready to file the visa"), text: `${a.studentName} · ${t("documents validés et paiement réglé", "documents approved and payment settled")}`, target: `app-${a.id}`, cta: t("Déposer", "File") });
+    }
+    for (const a of visaSubmitted.filter((x) => x.visaEmbassyAppointmentAt && new Date(x.visaEmbassyAppointmentAt).getTime() <= now)) {
+      tasks.push({ key: `dec-${a.id}`, tone: "warning", icon: Plane, weight: 90, title: t("Saisir la décision du visa", "Record the visa decision"), text: `${a.studentName} · ${t("rendez-vous ambassade passé", "embassy appointment done")}`, target: `app-${a.id}`, cta: t("Saisir", "Record"), profileOf: a.studentId });
+    }
+    tasks.sort((x, y) => y.weight - x.weight);
+    return tasks;
+}
+
+export function TaskList({ tasks, title, readOnly = false }: { tasks: Task[]; title: string; readOnly?: boolean }) {
   const { t } = useLanguage();
   return (
     <section aria-labelledby="todo-title" className="min-w-0">
@@ -432,7 +656,7 @@ function TaskList({ tasks, title }: { tasks: Task[]; title: string }) {
       ) : (
         <div className="space-y-2.5">
           {tasks.slice(0, 8).map((task) => {
-            const st = TASK_STYLES[task.tone];
+            const st = ACTION_STYLES[rdvTaskCategory(task.key)];
             const Icon = task.icon;
             const className = "inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-brand px-3.5 py-2 text-xs font-bold text-white transition hover:bg-brand-hover";
             return (
@@ -442,7 +666,7 @@ function TaskList({ tasks, title }: { tasks: Task[]; title: string }) {
                   <p className="text-sm font-bold text-dark">{task.title}</p>
                   <p className="mt-0.5 text-xs leading-relaxed text-mid">{task.text}</p>
                 </div>
-                {task.href ? (
+                {readOnly ? null : task.href ? (
                   <a href={task.href} target="_blank" rel="noreferrer" className={className}>{task.cta} <ArrowRight className="h-3.5 w-3.5" aria-hidden /></a>
                 ) : task.profileOf ? (
                   <Link to={studentProfilePath("RDV", task.profileOf)} className={className}>{task.cta} <ArrowRight className="h-3.5 w-3.5" aria-hidden /></Link>
@@ -478,6 +702,8 @@ export default function RdvDossiersPage() {
   const { t } = useLanguage();
   const session = getSession();
   const { applications, loaded, error, load } = useRdvData();
+  const pipeline = useRdvPipeline();
+  const [drawer, setDrawer] = useState<StageDrawerData | null>(null);
 
   const board = useMemo(() => {
     const toApply = applications.filter((a) => a.status === "READY_TO_APPLY");
@@ -489,28 +715,9 @@ export default function RdvDossiersPage() {
     const open = applications.filter((a) => a.status !== "ACCEPTED" && a.status !== "CLOSED" && a.status !== "POSTPONED");
     const postponed = applications.filter((a) => a.status === "POSTPONED" && a.postponedKind !== "VISA" && postponedVisible(a));
 
-    const tasks: Task[] = [];
-    for (const a of toApply.filter((x) => x.registrationPaymentDue)) {
-      tasks.push({ key: `regpay-${a.id}`, tone: "danger", icon: Banknote, weight: 100, title: t("Paiement inscription non réglé", "Registration payment not settled"), text: `${a.studentName} · ${t("reste", "left")} ${formatMoney(a.registrationPaymentDue!.remaining, a.registrationPaymentDue!.currency)} · ${t("dépôt bloqué, prévenez le conseiller(ère) commercial(e)", "filing blocked, notify the advisor")}`, target: "candidatures", cta: t("Voir", "View"), profileOf: a.studentId });
-    }
-    for (const a of toApply.filter((x) => !x.registrationPaymentDue && x.translationsPending?.length)) {
-      tasks.push({ key: `trad-${a.id}`, tone: "danger", icon: Languages, weight: 95, title: t("Traduction à valider", "Translation to approve"), text: `${a.studentName} · ${a.translationsPending!.join(", ")} · ${t("dépôt bloqué, prévenez le conseiller(ère) commercial(e)", "filing blocked, notify the advisor")}`, target: `app-${a.id}`, cta: t("Voir", "View"), profileOf: a.studentId });
-    }
-    for (const a of toApply.filter((x) => !x.registrationPaymentDue && !x.translationsPending?.length)) {
-      tasks.push({ key: `apply-${a.id}`, tone: "warning", icon: GraduationCap, weight: 80, title: t("Déposer la candidature", "Submit the application"), text: `${a.studentName} · ${a.universityName}${a.fieldOfStudy ? ` · ${a.fieldOfStudy}` : ""}`, target: `app-${a.id}`, cta: t("Ouvrir", "Open") });
-    }
-    for (const a of interviews) {
-      const when = new Date(a.interviewDate!);
-      const soon = when.getTime() - Date.now() < 2 * DAY;
-      tasks.push({ key: `int-${a.id}`, tone: soon ? "warning" : "info", icon: CalendarClock, weight: soon ? 82 : 55, title: t("Entretien université", "University interview"), text: `${a.studentName} · ${a.universityName} · ${when.toLocaleString("fr-FR", { weekday: "short", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}`, target: "candidatures", cta: a.interviewLink ? t("Rejoindre", "Join") : t("Voir", "View"), href: a.interviewLink || undefined, profileOf: a.studentId });
-    }
-    for (const a of waiting.filter((x) => x.status === "WAITING_UNIVERSITY_RESPONSE" && x.appliedAt && Date.now() - new Date(x.appliedAt).getTime() > 10 * DAY)) {
-      const days = Math.floor((Date.now() - new Date(a.appliedAt!).getTime()) / DAY);
-      tasks.push({ key: `wait-${a.id}`, tone: "info", icon: Clock, weight: 40, title: t("Relancer l'université", "Chase the university"), text: `${a.studentName} · ${a.universityName} · ${t(`sans réponse depuis ${days} jours`, `no answer for ${days} days`)}`, target: "candidatures", cta: t("Voir", "View"), profileOf: a.studentId });
-    }
-    tasks.sort((x, y) => y.weight - x.weight);
+    const tasks = buildInscriptionTasks(applications, pipeline, t);
     return { toApply, waiting, interviews, accepted, open, postponed, tasks };
-  }, [applications, t]);
+  }, [applications, pipeline, t]);
 
   if (!session?.user) return null;
 
@@ -532,22 +739,22 @@ export default function RdvDossiersPage() {
 
       <ErrorBanner message={error} />
 
-      <RdvInterviewsSection />
+      <RdvPipeline students={pipeline} mode="university" />
 
       <RdvStudentSearch applications={applications} />
 
+      <RdvPriorityActions />
+
       <section className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label={t("Indicateurs", "Indicators")}>
-        <KpiTile icon={GraduationCap} label={t("À déposer", "To submit")} value={board.toApply.length} hint={t("candidatures prêtes", "applications ready")} tone="bg-amber-100 text-amber-600" onClick={() => scrollToId("candidatures")} />
-        <KpiTile icon={CalendarClock} label={t("Entretiens", "Interviews")} value={board.interviews.length} hint={t("à venir", "upcoming")} tone="bg-violet-100 text-brand" onClick={() => scrollToId("candidatures")} />
-        <KpiTile icon={Clock} label={t("Réponses", "Replies")} value={board.waiting.length} hint={t("en attente des universités", "awaiting universities")} tone="bg-sky-100 text-sky-600" onClick={() => scrollToId("candidatures")} />
-        <Link to="/rdv/visas" className="min-w-0 rounded-2xl border border-line bg-white p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-brand/40 hover:shadow-md">
-          <div className="flex items-center gap-2.5">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-600"><Plane className="h-[18px] w-[18px]" aria-hidden /></span>
-            <p className="min-w-0 truncate text-[11px] font-bold uppercase tracking-wide text-muted">{t("Acceptées", "Accepted")}</p>
-          </div>
-          <p className="mt-3 font-display text-3xl font-extrabold leading-none text-dark">{board.accepted.length}</p>
-          <p className="mt-1 text-[11px] text-muted">{t("suivies dans « Mes dossiers visa »", "followed in \"My visa files\"")}</p>
-        </Link>
+        <KpiTile icon={GraduationCap} label={t("À déposer", "To submit")} value={board.toApply.length} hint={t("candidatures prêtes", "applications ready")} tone="bg-amber-100 text-amber-600"
+          onClick={() => setDrawer({ title: t("À déposer", "To submit"), hint: t("candidatures prêtes", "applications ready"), tone: "bg-amber-100 text-amber-600", icon: GraduationCap, items: appDrawerItems(board.toApply), profilePath: (id) => studentProfilePath("RDV", id) })} />
+        <KpiTile icon={CalendarClock} label={t("Entretiens", "Interviews")} value={board.interviews.length} hint={t("à venir", "upcoming")} tone="bg-violet-100 text-brand"
+          onClick={() => setDrawer({ title: t("Entretiens", "Interviews"), hint: t("à venir", "upcoming"), tone: "bg-violet-100 text-brand", icon: CalendarClock, items: appDrawerItems(board.interviews, (a) => ({ detail: a.interviewDate ? new Date(a.interviewDate!).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : undefined })), profilePath: (id) => studentProfilePath("RDV", id) })} />
+        <KpiTile icon={Clock} label={t("Réponses", "Replies")} value={board.waiting.length} hint={t("en attente des universités", "awaiting universities")} tone="bg-sky-100 text-sky-600"
+          onClick={() => setDrawer({ title: t("Réponses", "Replies"), hint: t("en attente des universités", "awaiting universities"), tone: "bg-sky-100 text-sky-600", icon: Clock, items: appDrawerItems(board.waiting), profilePath: (id) => studentProfilePath("RDV", id) })} />
+        <KpiTile icon={Plane} label={t("Acceptées", "Accepted")} value={board.accepted.length} hint={t("passent au visa", "moving on to visa")} tone="bg-emerald-100 text-emerald-600"
+          onClick={() => setDrawer({ title: t("Acceptées", "Accepted"), hint: t("passent au visa", "moving on to visa"), tone: "bg-emerald-100 text-emerald-600", icon: Plane, items: appDrawerItems(board.accepted), profilePath: (id) => studentProfilePath("RDV", id) })} />
+        <StageStudentsDrawer data={drawer} onClose={() => setDrawer(null)} />
       </section>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
@@ -561,9 +768,9 @@ export default function RdvDossiersPage() {
         <section id="candidatures" className="mt-8 scroll-mt-24">
           <h2 className="mb-3 flex items-center gap-2 font-display text-lg font-bold text-dark">
             <ClipboardList className="h-5 w-5 text-brand" aria-hidden /> {t("Candidatures universitaires", "University applications")}
-            <span className="inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-brand/10 px-2 text-xs font-extrabold text-brand">{board.open.length}</span>
+            <span className="inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-brand/10 px-2 text-xs font-extrabold text-brand">{new Set(board.open.map((a) => a.studentId)).size}</span>
           </h2>
-          <ApplicationTimeline applications={board.open} canAct collapsible onChanged={load} />
+          <StudentApplicationGroups applications={board.open} onChanged={load} />
         </section>
       ) : (
         <p className="mt-8 rounded-[20px] border border-dashed border-line bg-white p-8 text-sm text-muted">
@@ -660,11 +867,13 @@ export function RdvVisasPage() {
   const { t } = useLanguage();
   const session = getSession();
   const { applications, loaded, error, busyId, docsByApp, setDocsByApp, load, run } = useRdvData();
+  const pipeline = useRdvPipeline();
   const [rejectTarget, setRejectTarget] = useState<string | null>(null);
   const [postponeTarget, setPostponeTarget] = useState<RdvMyApplication | null>(null);
   const [prepMeetingTarget, setPrepMeetingTarget] = useState<RdvMyApplication | null>(null);
   const [embassyTarget, setEmbassyTarget] = useState<RdvMyApplication | null>(null);
   const [visaFilter, setVisaFilter] = useState<VisaFilter>("all");
+  const [drawer, setDrawer] = useState<StageDrawerData | null>(null);
 
   const board = useMemo(() => {
     const visaPrep = applications.filter((a) => a.status === "ACCEPTED" && a.visaStatus === "PREPARATION");
@@ -672,26 +881,14 @@ export function RdvVisasPage() {
     const visaDone = applications.filter((a) => a.status === "ACCEPTED" && (a.visaStatus === "ACCEPTED" || a.visaStatus === "REJECTED"));
     const visaPostponed = applications.filter((a) => a.status === "POSTPONED" && a.postponedKind === "VISA" && postponedVisible(a));
     const waitingAdvisor = applications.filter((a) => a.status === "ACCEPTED" && !a.visaStatus);
-    const blocked = visaPrep.filter((a) => a.visaPaymentDue);
+    // Bloqués : dossiers acceptés sans dossier visa ouvert (tranche 2 non réglée) + dossiers ouverts dont le paiement est redevenu dû.
+    const blocked = [...waitingAdvisor, ...visaPrep.filter((a) => a.visaPaymentDue)];
     const readyToFile = visaPrep.filter((a) => {
       const docs = docsByApp[a.id];
       return Boolean(a.visaDocsValidatedAt) && !a.visaPaymentDue && docs && docs.filter((d) => d.required).every((d) => d.status === "VALIDATED");
     });
 
-    const tasks: Task[] = [];
-    for (const a of blocked) {
-      tasks.push({ key: `pay-${a.id}`, tone: "danger", icon: Banknote, weight: 100, title: t("Paiement visa non réglé", "Visa payment not settled"), text: `${a.studentName} · ${t("reste", "left")} ${formatMoney(a.visaPaymentDue!.remaining, a.visaPaymentDue!.currency)} · ${t("dépôt bloqué, prévenez le conseiller(ère) commercial(e)", "filing blocked, notify the advisor")}`, target: `app-${a.id}`, cta: t("Voir", "View"), profileOf: a.studentId });
-    }
-    for (const a of applications.filter((x) => x.visaEmbassyAppointmentAt && new Date(x.visaEmbassyAppointmentAt).getTime() > Date.now() - 2 * 3600 * 1000)) {
-      tasks.push({ key: `emb-${a.id}`, tone: "warning", icon: Landmark, weight: 88, title: t("Rendez-vous ambassade", "Embassy appointment"), text: `${a.studentName} · ${new Date(a.visaEmbassyAppointmentAt!).toLocaleString("fr-FR", { weekday: "short", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}`, target: `app-${a.id}`, cta: t("Voir", "View"), profileOf: a.studentId });
-    }
-    for (const a of readyToFile) {
-      tasks.push({ key: `file-${a.id}`, tone: "success", icon: Send, weight: 85, title: t("Prêt à déposer le visa", "Ready to file the visa"), text: `${a.studentName} · ${t("documents validés et paiement réglé", "documents approved and payment settled")}`, target: `app-${a.id}`, cta: t("Déposer", "File") });
-    }
-    for (const a of visaSubmitted) {
-      tasks.push({ key: `dec-${a.id}`, tone: "info", icon: Plane, weight: 50, title: t("Décision du visa attendue", "Visa decision pending"), text: a.studentName, target: `app-${a.id}`, cta: t("Voir", "View"), profileOf: a.studentId });
-    }
-    tasks.sort((x, y) => y.weight - x.weight);
+    const tasks = buildVisaTasks(applications, docsByApp, t);
     return { visaPrep, visaSubmitted, visaDone, visaPostponed, waitingAdvisor, blocked, readyToFile, tasks };
   }, [applications, docsByApp, t]);
 
@@ -778,14 +975,21 @@ export function RdvVisasPage() {
 
       <ErrorBanner message={error} />
 
+      <RdvPipeline students={pipeline} mode="visa" />
+
       <RdvStudentSearch applications={applications} />
 
       <section className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label={t("Indicateurs", "Indicators")}>
-        <KpiTile icon={FileText} label={t("En préparation", "In preparation")} value={board.visaPrep.length} hint={t("dossiers en cours", "files in progress")} tone="bg-sky-100 text-sky-600" onClick={() => { setVisaFilter("preparation"); scrollToId("visas"); }} />
-        <KpiTile icon={Send} label={t("Prêts à déposer", "Ready to file")} value={board.readyToFile.length} hint={t("documents validés, paiement réglé", "documents approved, paid")} tone="bg-emerald-100 text-emerald-600" onClick={() => { setVisaFilter("preparation"); scrollToId("visas"); }} />
-        <KpiTile icon={Plane} label={t("Déposés", "Filed")} value={board.visaSubmitted.length} hint={t("décision attendue", "decision pending")} tone="bg-violet-100 text-brand" onClick={() => { setVisaFilter("submitted"); scrollToId("visas"); }} />
-        <KpiTile icon={Banknote} label={t("Bloqués", "Blocked")} value={board.blocked.length} hint={t("paiement visa non réglé", "visa payment due")} tone="bg-red-100 text-red-600" onClick={() => { setVisaFilter("preparation"); scrollToId("visas"); }} />
+        <KpiTile icon={FileText} label={t("En préparation", "In preparation")} value={board.visaPrep.length} hint={t("dossiers en cours", "files in progress")} tone="bg-sky-100 text-sky-600"
+          onClick={() => setDrawer({ title: t("En préparation", "In preparation"), hint: t("dossiers en cours", "files in progress"), tone: "bg-sky-100 text-sky-600", icon: FileText, items: appDrawerItems(board.visaPrep, () => ({ badge: t("Paiement dû", "Payment due"), badgeTone: "bg-red-100 text-red-600" })), profilePath: (id) => studentProfilePath("RDV", id) })} />
+        <KpiTile icon={Send} label={t("Prêts à déposer", "Ready to file")} value={board.readyToFile.length} hint={t("documents validés, paiement réglé", "documents approved, paid")} tone="bg-emerald-100 text-emerald-600"
+          onClick={() => setDrawer({ title: t("Prêts à déposer", "Ready to file"), hint: t("documents validés, paiement réglé", "documents approved, paid"), tone: "bg-emerald-100 text-emerald-600", icon: Send, items: appDrawerItems(board.readyToFile), profilePath: (id) => studentProfilePath("RDV", id) })} />
+        <KpiTile icon={Plane} label={t("Déposés", "Filed")} value={board.visaSubmitted.length} hint={t("décision attendue", "decision pending")} tone="bg-violet-100 text-brand"
+          onClick={() => setDrawer({ title: t("Déposés", "Filed"), hint: t("décision attendue", "decision pending"), tone: "bg-violet-100 text-brand", icon: Plane, items: appDrawerItems(board.visaSubmitted), profilePath: (id) => studentProfilePath("RDV", id) })} />
+        <KpiTile icon={Banknote} label={t("Bloqués", "Blocked")} value={board.blocked.length} hint={t("paiement visa non réglé", "visa payment due")} tone="bg-red-100 text-red-600"
+          onClick={() => setDrawer({ title: t("Bloqués", "Blocked"), hint: t("paiement visa non réglé", "visa payment due"), tone: "bg-red-100 text-red-600", icon: Banknote, items: appDrawerItems(board.blocked, () => ({ badge: t("Paiement dû", "Payment due"), badgeTone: "bg-red-100 text-red-600" })), profilePath: (id) => studentProfilePath("RDV", id) })} />
       </section>
+      <StageStudentsDrawer data={drawer} onClose={() => setDrawer(null)} />
 
       <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
         <TaskList tasks={board.tasks} title={t("À faire aujourd'hui", "To do today")} />
@@ -795,25 +999,28 @@ export function RdvVisasPage() {
       </div>
 
       {board.waitingAdvisor.length > 0 && (
-        <section className="mt-6 rounded-[20px] border border-amber-200 bg-amber-50 p-5 text-sm text-amber-800">
-          <p>
-            {t(`${board.waitingAdvisor.length} dossier${board.waitingAdvisor.length > 1 ? "s" : ""} en attente des documents visa chez le conseiller(ère) commercial(e). ${board.waitingAdvisor.length > 1 ? "Ils vous reviendront" : "Il vous reviendra"} automatiquement (même Gestionnaire de dossiers, ou le moins chargé s'il n'est plus actif).`, `${board.waitingAdvisor.length} file(s) waiting for visa documents with the advisor. They will return to you automatically (same officer, or the least loaded if they are inactive).`)}
-            {" "}{t("Vous pouvez lancer un Meet tout de suite pour expliquer les documents visa, ou planifier la réunion et le rendez-vous ambassade.", "You can start a Meet right away to explain the visa documents, or schedule the meeting and the embassy appointment.")}
+        <section className="mt-6 rounded-[20px] border border-red-200 bg-red-50/70 p-5 text-sm text-red-800">
+          <p className="flex items-start gap-2 font-semibold">
+            <Banknote className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+            <span>
+              {t(
+                `${board.waitingAdvisor.length} dossier${board.waitingAdvisor.length > 1 ? "s" : ""} bloqué${board.waitingAdvisor.length > 1 ? "s" : ""} : tranche visa non réglée. Le dossier s'ouvre chez vous dès qu'un paiement est enregistré (total, ou partiel avec date limite) ; le Meet, les rendez-vous et les documents visa sont alors possibles.`,
+                `${board.waitingAdvisor.length} blocked file${board.waitingAdvisor.length > 1 ? "s" : ""}: visa instalment unpaid. The file opens on your side as soon as a payment is recorded (full, or partial with a deadline); the Meet, appointments and visa documents then become possible.`
+              )}
+            </span>
           </p>
           <ul className="mt-3 space-y-2">
             {board.waitingAdvisor.map((app) => (
-              <li key={app.id} id={`app-${app.id}`} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white/70 px-3 py-2.5">
+              <li key={app.id} id={`app-${app.id}`} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white/80 px-3 py-2.5">
                 <span className="min-w-0">
                   <Link to={studentProfilePath("RDV", app.studentId)} className="block truncate font-bold text-dark hover:text-brand">{app.studentName}</Link>
                   <span className="block truncate text-xs text-mid">{app.universityName} · {app.countryName}</span>
-                  {(app.visaPrepMeetingAt || app.visaEmbassyAppointmentAt) && (
-                    <span className="mt-1 flex flex-wrap gap-1.5 text-[11px] font-semibold">
-                      {app.visaPrepMeetingAt && <span className="rounded-md bg-violet-50 px-2 py-0.5 text-violet-700">{t("Préparation", "Prep")} : {new Date(app.visaPrepMeetingAt).toLocaleString("fr-FR")}</span>}
-                      {app.visaEmbassyAppointmentAt && <span className="rounded-md bg-amber-100 px-2 py-0.5 text-amber-800">{t("Ambassade", "Embassy")} : {new Date(app.visaEmbassyAppointmentAt).toLocaleString("fr-FR")}</span>}
-                    </span>
-                  )}
                 </span>
-                <span className="flex flex-wrap gap-2">{appointmentButtons(app, busyId === app.id)}</span>
+                <span className="rounded-full bg-red-100 px-2.5 py-1 text-[11px] font-bold text-red-700">
+                  {app.visaPaymentDue
+                    ? `${t("Paiement non réglé", "Payment due")} · ${t("reste", "left")} ${formatMoney(app.visaPaymentDue.remaining, app.visaPaymentDue.currency)}`
+                    : t("Ouverture en cours", "Opening")}
+                </span>
               </li>
             ))}
           </ul>

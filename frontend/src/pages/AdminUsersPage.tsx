@@ -1,10 +1,12 @@
-import { fetchStudentsOverview, setStudentActive, type StudentOverview } from "@/lib/auth";
+import { getSession, fetchStudentsOverview, setStudentActive, type StudentOverview } from "@/lib/auth";
 import { SkeletonPage } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
-import { Ban, CheckCircle2, ChevronLeft, ChevronRight, GraduationCap, Search, Trash2, Unlock, UserCog, Users } from "lucide-react";
+import { ShieldCheck, Ban, CheckCircle2, ChevronLeft, ChevronRight, GraduationCap, Search, Trash2, Unlock, UserCog, Users } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { TeamSection } from "@/pages/AdminSalesPage";
+import { EMPTY_PIPELINE_FILTERS, EMPTY_TABLE_FILTERS, PipelineFilterBar, TableFilterBar, applyPipelineFilters, applyTableFilters, type PipelineFilters, type TableFilters } from "@/components/admin/StudentFilters";
+import ManagersSection from "@/components/admin/ManagersSection";
 import StudentsPipelineBoard, { StageBadge } from "@/components/admin/StudentsPipelineBoard";
 import DeleteStudentModal from "@/components/admin/DeleteStudentModal";
 import { PassportBadge } from "@/components/PassportBadge";
@@ -193,21 +195,26 @@ function StudentsTable({
   );
 }
 
-type UsersTab = "etudiants" | "conseillers" | "rdv";
+type UsersTab = "etudiants" | "conseillers" | "rdv" | "managers";
 
 const USERS_TABS: Array<{ id: UsersTab; label: string; icon: typeof Users }> = [
   { id: "etudiants", label: "Étudiants", icon: GraduationCap },
   { id: "conseillers", label: "Conseillers(ères) commerciaux(ales)", icon: Users },
-  { id: "rdv", label: "Gestionnaires de dossiers", icon: UserCog }
+  { id: "rdv", label: "Gestionnaires de dossiers", icon: UserCog },
+  { id: "managers", label: "Managers", icon: ShieldCheck }
 ];
 
 function tabFromParam(value: string | null): UsersTab {
-  return value === "conseillers" || value === "rdv" ? value : "etudiants";
+  return value === "conseillers" || value === "rdv" || value === "managers" ? value : "etudiants";
 }
 
 export default function AdminUsersPage() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const requestedTab = tabFromParam(searchParams.get("tab"));
+  // Seul l'admin gère les comptes Manager : l'onglet n'existe pas pour un manager.
+  const isManager = Boolean(getSession()?.user.isManager);
+  const visibleTabs = USERS_TABS.filter((item) => item.id !== "managers" || !isManager);
+  const requestedParam = tabFromParam(searchParams.get("tab"));
+  const requestedTab = requestedParam === "managers" && isManager ? "etudiants" : requestedParam;
   const [tab, setTab] = useState<UsersTab>(requestedTab);
   // Un lien du Dashboard peut changer l'onglet sans recharger la page.
   useEffect(() => { setTab(requestedTab); }, [requestedTab]);
@@ -216,6 +223,7 @@ export default function AdminUsersPage() {
     setSearchParams(next === "etudiants" ? {} : { tab: next }, { replace: true });
   };
   const [students, setStudents] = useState<StudentOverview[]>([]);
+  const [intakes, setIntakes] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
@@ -226,7 +234,7 @@ export default function AdminUsersPage() {
   const load = () => {
     setLoading(true);
     fetchStudentsOverview()
-      .then((data) => { setStudents(data.students || []); setError(""); })
+      .then((data) => { setStudents(data.students || []); setIntakes(data.intakes || []); setError(""); })
       .catch((err) => setError(err instanceof Error ? err.message : "Impossible de charger les utilisateurs."))
       .finally(() => setLoading(false));
   };
@@ -254,6 +262,11 @@ export default function AdminUsersPage() {
     }
   }
 
+  const [pipelineFilters, setPipelineFilters] = useState<PipelineFilters>(EMPTY_PIPELINE_FILTERS);
+  const [tableFilters, setTableFilters] = useState<TableFilters>(EMPTY_TABLE_FILTERS);
+  const pipelineList = useMemo(() => applyPipelineFilters(filtered, pipelineFilters), [filtered, pipelineFilters]);
+  const tableList = useMemo(() => applyTableFilters(filtered, tableFilters, intakes), [filtered, tableFilters, intakes]);
+
   const blockedCount = students.filter((s) => !s.isActive).length;
 
   return (
@@ -267,7 +280,9 @@ export default function AdminUsersPage() {
             <p className="mt-2 max-w-2xl text-sm text-white/85">
               {tab === "etudiants"
                 ? "Vue d'ensemble des étudiants, leur avancement réel dans le pipeline (candidature + visa), et le statut de leur compte."
-                : "Conseillers(ères) commerciaux(ales) et gestionnaires de dossiers : comptes, rôles, permissions et répartition des étudiants."}
+                : tab === "managers"
+                  ? "Comptes managers : accès complet comme l'administrateur, limité aux pages que vous cochez."
+                  : "Conseillers(ères) commerciaux(ales) et gestionnaires de dossiers : comptes, rôles, permissions et répartition des étudiants."}
             </p>
           </div>
           <div className={cn("flex gap-3", tab !== "etudiants" && "hidden")}>
@@ -282,8 +297,8 @@ export default function AdminUsersPage() {
           </div>
         </div>
 
-        <div className="relative mt-6 grid grid-cols-3 gap-1 rounded-xl bg-white/10 p-1 backdrop-blur sm:inline-flex sm:items-center">
-          {USERS_TABS.map((item) => (
+        <div className="relative mt-6 grid grid-cols-2 gap-1 rounded-xl bg-white/10 p-1 backdrop-blur sm:inline-flex sm:items-center">
+          {visibleTabs.map((item) => (
             <button
               key={item.id}
               type="button"
@@ -299,7 +314,9 @@ export default function AdminUsersPage() {
         </div>
       </section>
 
-      {tab !== "etudiants" ? (
+      {tab === "managers" ? (
+        <ManagersSection />
+      ) : tab !== "etudiants" ? (
         <TeamSection tab={tab === "rdv" ? "rdv" : "sales"} />
       ) : (
       <>
@@ -322,10 +339,11 @@ export default function AdminUsersPage() {
 
       {loading && <SkeletonPage className="mt-6" />}
 
-      {/* ── Pipeline (colonnes toujours visibles, bulles avatar au survol) ── */}
+      {/* ── Pipeline : filtrable par gestionnaire de dossier et par conseiller ── */}
       {!loading && (
-        <div className="mt-6">
-          <StudentsPipelineBoard students={filtered} busyId={busyId} onToggleBlock={toggleBlock} />
+        <div className="mt-6 space-y-4">
+          <PipelineFilterBar students={students} value={pipelineFilters} onChange={setPipelineFilters} shown={pipelineList.length} />
+          <StudentsPipelineBoard students={pipelineList} busyId={busyId} onToggleBlock={toggleBlock} />
         </div>
       )}
 
@@ -335,11 +353,15 @@ export default function AdminUsersPage() {
         </p>
       )}
 
-      {/* Sous le pipeline, le tableau complet reste toujours visible pour un
-          accès exhaustif (tri, lecture rapide de tous les champs). */}
+      {/* Tableau complet, avec tous les autres filtres : destination, université, paiement, région, spécialité, âge, sexe. */}
       {!loading && filtered.length > 0 && (
-        <div className="mt-2">
-          <StudentsTable students={filtered} busyId={busyId} onToggleBlock={toggleBlock} onDelete={setDeleteTarget} />
+        <div className="mt-6 space-y-4">
+          <TableFilterBar students={students} filtered={tableList} value={tableFilters} onChange={setTableFilters} intakes={intakes} />
+          {tableList.length > 0 ? (
+            <StudentsTable students={tableList} busyId={busyId} onToggleBlock={toggleBlock} onDelete={setDeleteTarget} />
+          ) : (
+            <p className="rounded-[20px] border border-dashed border-line bg-white p-8 text-center text-sm text-muted">Aucun étudiant ne correspond à ces filtres.</p>
+          )}
         </div>
       )}
 

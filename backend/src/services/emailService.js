@@ -445,6 +445,42 @@ async function sendPaymentReceiptEmail(to, prenom, details) {
   });
 }
 
+// Paiement de la tranche visa : demande à l'acceptation, rappel avant/le jour de la date limite.
+function visaPaymentEmailHtml(prenom, { kind, countryName, remainingLabel, deadlineLabel }) {
+  const reminder = kind === "reminder_d2" || kind === "reminder_d0";
+  const intro = kind === "request"
+    ? `Votre candidature a été acceptée. Pour ouvrir votre dossier visa (documents et rendez-vous de préparation), merci de régler la <strong>tranche visa</strong> (totalité ou une partie, à convenir avec votre conseiller).`
+    : kind === "reminder_d2"
+      ? `Rappel : la date limite promise pour le reste de votre paiement visa est dans <strong>2 jours</strong>.`
+      : `Rappel : la date limite promise pour le reste de votre paiement visa est <strong>aujourd'hui</strong>.`;
+  return renderEmail({
+    preheader: reminder ? "Rappel de paiement visa" : "Paiement de la tranche visa",
+    headerLabel: "Paiement visa",
+    badge: { label: reminder ? "Rappel" : "Paiement à régler", tone: "warning" },
+    title: `Bonjour ${prenom}`,
+    introHtml: intro,
+    blocks: [
+      rowsBlock([
+        ["Pays", countryName],
+        ["Reste à payer", remainingLabel, { strong: true }],
+        ["Date limite", deadlineLabel || ""]
+      ], { accent: "#d97706" })
+    ]
+  });
+}
+
+async function sendVisaPaymentEmail(to, prenom, details) {
+  const sender = await resolveSender();
+  const subject = details.kind === "request" ? "Paiement de la tranche visa — SM Edu Travel" : "Rappel : paiement visa — SM Edu Travel";
+  await sender.transporter.sendMail({
+    from: sender.from(),
+    to,
+    subject,
+    html: visaPaymentEmailHtml(prenom, details),
+    text: `Bonjour ${prenom}, reste à payer pour votre dossier visa (${details.countryName}) : ${details.remainingLabel}.${details.deadlineLabel ? ` Date limite : ${details.deadlineLabel}.` : ""}`
+  });
+}
+
 // Aperçus (pages HTML de test) : utilisé par les scripts de vérification visuelle.
 const templates = {
   verification: verificationEmailHtml,
@@ -457,11 +493,36 @@ const templates = {
   paymentReceipt: paymentReceiptEmailHtml
 };
 
+// Prévient l'étudiant que l'adresse de connexion de son compte a été modifiée par l'équipe.
+async function sendEmailChangedEmail(to, prenom) {
+  const sender = await resolveSender();
+  const subject = "Votre adresse e-mail a été mise à jour";
+  const text = `Bonjour ${prenom}, l'adresse e-mail de votre compte SM Edu Travel est désormais ${to}. Utilisez-la pour vous connecter ; votre mot de passe reste inchangé.`;
+  const info = await sender.transporter.sendMail({
+    from: sender.from(),
+    to,
+    subject,
+    html: renderEmail({
+      preheader: "Votre adresse e-mail a été mise à jour",
+      headerLabel: "Compte",
+      title: `Bonjour ${prenom}`,
+      introHtml: `L'adresse e-mail de votre compte a été mise à jour par votre conseiller. Vous pouvez désormais vous connecter avec <strong>${esc(to)}</strong> ; votre mot de passe reste inchangé.`,
+      blocks: [],
+      cta: { label: "Me connecter", url: appUrl("/login"), tone: "info" },
+      noteHtml: "Si vous n'êtes pas à l'origine de cette demande, contactez l'équipe SM Edu Travel."
+    }),
+    text
+  });
+  return { subject, text, messageId: info?.messageId || null };
+}
+
 module.exports = {
+  sendEmailChangedEmail,
   resolveSender,
   resolveMailboxConfig,
   templates,
   sendPaymentReceiptEmail,
+  sendVisaPaymentEmail,
   sendApplicationDecisionEmail,
   sendApplicationStepEmail,
   verifySmtp,

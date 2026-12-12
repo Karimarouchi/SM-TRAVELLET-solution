@@ -6,7 +6,23 @@ function handle(res, error) {
 
 async function dashboard(req, res) {
   try {
-    res.json(await adminService.getDashboard(req.query));
+    res.json(await adminService.getDashboard(req.query, req.auth));
+  } catch (error) {
+    handle(res, error);
+  }
+}
+
+async function indicatorList(req, res) {
+  try {
+    res.json(await require("../services/insightsService").indicatorList(req.params.kind));
+  } catch (err) {
+    res.status(err.status || 500).json({ message: err.message });
+  }
+}
+
+async function universityStudents(req, res) {
+  try {
+    res.json(await require("../services/insightsService").universityStudents(req.params.id, req.query.year));
   } catch (error) {
     handle(res, error);
   }
@@ -244,8 +260,37 @@ async function impersonateStaff(req, res) {
   }
 }
 
+const managerService = require("../services/managerService");
+const priorityActions = require("../services/priorityActionService");
+const actOnPriority = managerHandler_(async (req) => priorityActions.act(req.auth, req.auth.role === "ADMIN" || (req.auth.roles || []).includes("ADMIN") ? "ADMIN" : "RDV", req.body || {}));
+const myPriorityActions = managerHandler_(async (req) => ({ items: await priorityActions.itemsForUser(req.auth, { role: "RDV" }) }));
+function managerHandler_(fn) {
+  return async (req, res) => {
+    try {
+      res.json(await fn(req));
+    } catch (error) {
+      handle(res, error);
+    }
+  };
+}
+const managerHandler = (fn, status = 200) => async (req, res) => {
+  try {
+    res.status(status).json(await fn(req));
+  } catch (error) {
+    handle(res, error);
+  }
+};
+const listManagers = managerHandler(() => managerService.list());
+const createManager = managerHandler((req) => managerService.create(req.auth, req.body || {}), 201);
+const setManagerPages = managerHandler((req) => managerService.setPages(req.auth, req.params.id, (req.body || {}).pages));
+const setManagerActive = managerHandler((req) => managerService.setActive(req.auth, req.params.id, (req.body || {}).isActive));
+const resetManagerPassword = managerHandler((req) => managerService.resetPassword(req.auth, req.params.id, (req.body || {}).password));
+const deleteManager = managerHandler((req) => managerService.remove(req.auth, req.params.id));
+
 module.exports = {
+  actOnPriority, myPriorityActions,
+  listManagers, createManager, setManagerPages, setManagerActive, resetManagerPassword, deleteManager,
   updateStaffAccount,
   sendStaffPasswordReset,
   impersonateStaff,
-  insights, universitySuccess, dashboard, board, studentsOverview, setStudentActive, getSettings, updateSettings, teamPerformance, userPerformance, autoAssignShares, saveAutoAssignShares, studentDeletionPreview, deleteStudent, createSales, setSalesActive, transferSales, deleteSales, getUserAccess, setUserRoles, setUserPermissions, createRdv, listRdv, listRdvAssignments, listRdvStudents, setRdvCountries, listUnassignedVisaApplications };
+  insights, universitySuccess, universityStudents, indicatorList, dashboard, board, studentsOverview, setStudentActive, getSettings, updateSettings, teamPerformance, userPerformance, autoAssignShares, saveAutoAssignShares, studentDeletionPreview, deleteStudent, createSales, setSalesActive, transferSales, deleteSales, getUserAccess, setUserRoles, setUserPermissions, createRdv, listRdv, listRdvAssignments, listRdvStudents, setRdvCountries, listUnassignedVisaApplications };

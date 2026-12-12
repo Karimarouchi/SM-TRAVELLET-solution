@@ -122,10 +122,10 @@ async function notifyAdvisorOfNewChoice({ studentId, profile, university, countr
     type: "UNIVERSITY_CHOICE_ADDED",
     title: `${who} vise aussi : ${university.name}`,
     body: `Nouvelle candidature ${target} en ${country.name}${actor === "STUDENT" ? " ajoutée par l'étudiant" : actor === "RDV" ? " choisie lors de l'entretien avec le Gestionnaire de dossiers" : ""}.${missingDocs ? " Cette université est hors conventions : définissez ses documents spécifiques." : ""}`,
-    link: `/conseiller/etudiants/${studentId}`
+    link: notificationService.focusLink(`/conseiller/etudiants/${studentId}`, "section:choices")
   };
   if (profile.assigned_sales_id) await notificationService.notify(profile.assigned_sales_id, payload);
-  else await notificationService.notifyAdmins({ ...payload, link: `/conseiller/etudiants/${studentId}` });
+  else await notificationService.notifyAdmins({ ...payload, link: notificationService.focusLink(`/conseiller/etudiants/${studentId}`, "section:choices") });
 }
 
 // Ajout d'un vœu par l'étudiant, son conseiller ou un admin.

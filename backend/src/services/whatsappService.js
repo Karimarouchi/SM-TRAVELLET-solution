@@ -9,6 +9,7 @@ const settings = require("../repositories/settingsRepository");
 const { parseWorkHours, zonedParts, zonedLocalToUtc, addDays, nextOpenDay, isoDate } = require("./businessHours");
 const autoAssign = require("./autoAssignService");
 const leaveCover = require("./leaveCover");
+const { isCourtesyOnly } = require("./whatsappCourtesy");
 
 // Dernières traces (en mémoire, remises à zéro au redémarrage) : alimentent le diagnostic WhatsApp.
 const trace = { inbound: null, status: null, send: null };
@@ -222,6 +223,11 @@ async function handleIncomingMessage(message, profileNames, metadata = {}) {
 
   await repo.touchInbound(contact.id, createdAt);
   await ensureOwner(contact.id, { isNew });
+  // Conversation terminée : une vraie question la rouvre ; un simple « merci » la laisse terminée.
+  if (!isCourtesyOnly(message.type || "unknown", extractBody(message))) {
+    const current = await repo.findConversation(contact.id);
+    if (current?.closed_at) await repo.reopenContact(contact.id);
+  }
   // Jour non travaillé : réponse automatique (sans jamais bloquer la réception du message).
   const closedReply = await maybeAutoReply(contact.id);
   // Tout premier message d'un nouveau client : bienvenue, sauf un jour fermé où le message de repos
@@ -299,6 +305,9 @@ function mapConversation(row) {
     unread: row.unread || 0,
     muted: Boolean(row.muted_at),
     blocked: Boolean(row.blocked_at),
+    closedAt: row.closed_at ? new Date(row.closed_at).toISOString() : null,
+    closedReason: row.closed_reason || null,
+    closedFollowUpOn: row.closed_follow_up_on ? String(row.closed_follow_up_on instanceof Date ? row.closed_follow_up_on.toISOString() : row.closed_follow_up_on).slice(0, 10) : null,
     ...windowInfo(row.last_inbound_at)
   };
 }
@@ -1035,7 +1044,103 @@ async function distributeOrphans() {
   }
 }
 
+// ── Conversations terminées ──────────────────────────────────────────────
+// Motifs : un motif est obligatoire (il alimente les statistiques). « Sans suite » est réservé à la clôture automatique.
+const CLOSE_REASONS = ["RESOLVED", "NOT_INTERESTED", "TOO_EXPENSIVE", "WENT_ELSEWHERE", "LATER", "OFF_TARGET", "REGISTERED"];
+const STALE_DAYS = 14;
+
+async function closeConversation(auth, contactId, body) {
+  const conversation = await getAccessibleConversation(auth, contactId);
+  const reason = String(body?.reason || "").toUpperCase();
+  if (!CLOSE_REASONS.includes(reason)) throw fail("Choisissez le motif de fin de la conversation.", 400);
+  let followUpOn = null;
+  if (reason === "LATER") {
+    followUpOn = String(body?.followUpOn || "").slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(followUpOn) || followUpOn <= isoToday()) throw fail("Indiquez la date de rappel (dans le futur) pour « À recontacter plus tard ».", 400);
+  }
+  await repo.closeContact({ contactId, reason, closedBy: auth.sub, auto: false, followUpOn, ownerId: conversation.owner_id });
+  return mapConversationById(auth, contactId);
+}
+
+async function reopenConversation(auth, contactId) {
+  await getAccessibleConversation(auth, contactId);
+  await repo.reopenContact(contactId);
+  return mapConversationById(auth, contactId);
+}
+
+function isoToday() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+// Liste détaillée des conversations terminées : qui, quand, pourquoi. Le conseiller voit les siennes ; l'admin (et
+// les managers) voient celles de toute l'équipe, avec un résumé par motif et par conseiller pour repérer les abus.
+async function listClosures(auth, filters = {}) {
+  const admin = isAdmin(auth);
+  const rows = await repo.listClosures({
+    ownerId: admin ? (/^[0-9a-f-]{36}$/i.test(String(filters.ownerId || "")) ? filters.ownerId : null) : auth.sub,
+    reason: String(filters.reason || "").toUpperCase(),
+    search: String(filters.search || "").trim(),
+    limit: 500
+  });
+  const items = rows.map((row) => ({
+    id: row.id,
+    contactId: row.contact_id,
+    name: fullName(row.student_prenom, row.student_nom) || row.profile_name || `+${row.phone}`,
+    phone: row.phone,
+    segment: row.student_id ? "inscrits" : "prospects",
+    reason: row.reason,
+    auto: Boolean(row.auto),
+    followUpOn: row.follow_up_on ? String(row.follow_up_on instanceof Date ? row.follow_up_on.toISOString() : row.follow_up_on).slice(0, 10) : null,
+    closedAt: new Date(row.closed_at).toISOString(),
+    reopenedAt: row.reopened_at ? new Date(row.reopened_at).toISOString() : null,
+    stillClosed: Boolean(row.is_current),
+    ownerId: row.closure_owner_id || row.current_owner_id || null,
+    ownerName: fullName(row.owner_prenom, row.owner_nom),
+    closedByName: row.auto ? "Automatique" : fullName(row.by_prenom, row.by_nom)
+  }));
+  const byReason = {};
+  const byOwner = {};
+  for (const item of items) {
+    byReason[item.reason] = (byReason[item.reason] || 0) + 1;
+    const key = item.ownerId || "none";
+    byOwner[key] = byOwner[key] || { ownerId: item.ownerId, ownerName: item.ownerName || "Sans conseiller", total: 0, manual: 0, reasons: {} };
+    byOwner[key].total += 1;
+    if (!item.auto) byOwner[key].manual += 1;
+    byOwner[key].reasons[item.reason] = (byOwner[key].reasons[item.reason] || 0) + 1;
+  }
+  return { items, summary: { total: items.length, byReason, byOwner: admin ? Object.values(byOwner).sort((a, b) => b.total - a.total) : [] } };
+}
+
+// Tâche quotidienne : « Sans suite » automatique après N jours sans nouvelles, et rappel des « À recontacter plus tard ».
+async function runClosureMaintenance() {
+  let closed = 0;
+  for (const row of await repo.listStaleCandidates(STALE_DAYS)) {
+    // Dernier message = une question du client sans réponse : à traiter, pas à clôturer.
+    if (row.direction === "in" && !isCourtesyOnly(row.type, row.body)) continue;
+    await repo.closeContact({ contactId: row.id, reason: "NO_FOLLOWUP", closedBy: null, auto: true, followUpOn: null, ownerId: row.owner_id });
+    closed += 1;
+  }
+  let reminded = 0;
+  for (const row of await repo.listFollowUpsDue()) {
+    await repo.reopenContact(row.id);
+    reminded += 1;
+    if (row.owner_id) {
+      await notificationService.notify(row.owner_id, {
+        type: "WHATSAPP_FOLLOW_UP",
+        title: "Conversation à recontacter",
+        body: `${fullName(row.student_prenom, row.student_nom) || row.profile_name || `+${row.phone}`} : la date de rappel est arrivée.`,
+        link: "/whatsapp"
+      });
+    }
+  }
+  return { closed, reminded };
+}
+
 module.exports = {
+  closeConversation,
+  reopenConversation,
+  listClosures,
+  runClosureMaintenance,
   normalizePhone,
   getAccessibleConversation,
   attachStudentFromCode,

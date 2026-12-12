@@ -679,6 +679,7 @@ function ApplyModal({ app, onClose, onDone }: { app: UniversityApplication; onCl
   const [recap, setRecap] = useState<DepositRecap | null>(null);
   const [recapError, setRecapError] = useState("");
   const [appliedAt, setAppliedAt] = useState(new Date().toISOString().slice(0, 10));
+  const [studyDate, setStudyDate] = useState("");
   const [notes, setNotes] = useState("");
   const [portalLogin, setPortalLogin] = useState("");
   const [portalPassword, setPortalPassword] = useState("");
@@ -725,6 +726,7 @@ function ApplyModal({ app, onClose, onDone }: { app: UniversityApplication; onCl
         portalPassword,
         portalUrl: portalUrl.trim(),
         appliedAt,
+        studyDate: studyDate || undefined,
         notes: notes || undefined
       });
       onDone();
@@ -869,6 +871,11 @@ function ApplyModal({ app, onClose, onDone }: { app: UniversityApplication; onCl
         <div>
           <label className="mb-1 block text-[11px] font-bold uppercase text-muted">Date de dépôt *</label>
           <input type="date" value={appliedAt} onChange={(e) => setAppliedAt(e.target.value)} className="w-full rounded-lg border border-line bg-slate-50 px-3 py-2 text-sm" />
+        </div>
+        <div>
+          <label className="mb-1 block text-[11px] font-bold uppercase text-muted">Date d'étude du dossier (facultatif)</label>
+          <input type="date" value={studyDate} min={appliedAt} onChange={(e) => setStudyDate(e.target.value)} className="w-full rounded-lg border border-line bg-slate-50 px-3 py-2 text-sm" />
+          <p className="mt-1 text-[11px] text-muted">Si l'université indique quand elle étudie le dossier : vous serez prévenu la veille.</p>
         </div>
         <div>
           <label className="mb-1 block text-[11px] font-bold uppercase text-muted">Identifiant du compte *</label>
