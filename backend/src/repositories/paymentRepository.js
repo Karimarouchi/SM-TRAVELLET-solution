@@ -271,6 +271,59 @@ async function statsByMonth() {
   return { months: months.rows, countries: countries.rows, sales: sales.rows, billed: billed.rows };
 }
 
+// Encaissements découpés par étudiant, avec ses caractéristiques (université, genre, région, niveau, session).
+// L'université d'un plan (étudiant + pays) : celle qui l'a accepté dans ce pays, sinon sa candidature la plus récente.
+async function statsDimensions() {
+  const result = await query(
+    `SELECT to_char(p.paid_at, 'YYYY-MM') AS month, p.currency, p.student_id,
+            COALESCE(uni.name, 'Sans candidature') AS university,
+            COALESCE(sp.gender, '') AS gender,
+            COALESCE(NULLIF(TRIM(sp.governorate), ''), '') AS region,
+            COALESCE(NULLIF(TRIM(pp.level_name), ''), '') AS level,
+            COALESCE(NULLIF(TRIM(sp.target_intake), ''), '') AS intake,
+            SUM(p.amount)::float AS collected
+     FROM student_payments p
+     JOIN payment_plans pp ON pp.id = p.plan_id
+     LEFT JOIN student_profiles sp ON sp.user_id = p.student_id
+     LEFT JOIN LATERAL (
+       SELECT cu.name FROM university_applications ua
+       JOIN country_universities cu ON cu.id = ua.university_id
+       WHERE ua.student_id = pp.student_id AND ua.country_id = pp.country_id
+       ORDER BY (ua.status = 'ACCEPTED') DESC, ua.updated_at DESC
+       LIMIT 1
+     ) uni ON TRUE
+     WHERE p.status = 'ACTIVE'
+     GROUP BY 1, 2, 3, 4, 5, 6, 7, 8`
+  );
+  return result.rows;
+}
+
+// Remises actives (ce qu'elles coûtent) : qui les a accordées, sur quel pays.
+async function discountStats() {
+  const result = await query(
+    `SELECT to_char(d.created_at, 'YYYY-MM') AS month, pp.currency, d.tranche, d.amount::float AS amount,
+            c.name AS country_name, d.created_by_role AS role,
+            COALESCE(NULLIF(TRIM(CONCAT(u.prenom, ' ', u.nom)), ''), 'Inconnu') AS granted_by
+     FROM payment_discounts d
+     JOIN payment_plans pp ON pp.id = d.plan_id
+     JOIN countries c ON c.id = pp.country_id
+     LEFT JOIN users u ON u.id = d.created_by
+     WHERE d.status = 'ACTIVE'`
+  );
+  return result.rows;
+}
+
+// Date d'acceptation par une université du pays de chaque plan (début de l'exigibilité de la tranche 2).
+async function acceptedDates() {
+  const result = await query(
+    `SELECT pp.id AS plan_id, MIN(COALESCE(ua.decision_at, ua.updated_at)) AS accepted_at
+     FROM payment_plans pp
+     JOIN university_applications ua ON ua.student_id = pp.student_id AND ua.country_id = pp.country_id AND ua.status = 'ACCEPTED'
+     GROUP BY pp.id`
+  );
+  return new Map(result.rows.map((row) => [row.plan_id, row.accepted_at]));
+}
+
 // ── Remises ──
 const DISCOUNT_SELECT = `
   SELECT d.*, u.prenom AS by_prenom, u.nom AS by_nom, cu.prenom AS cancelled_prenom, cu.nom AS cancelled_nom
@@ -367,6 +420,9 @@ module.exports = {
   updateDiscountAmount,
   insertDiscountRecord,
   statsByMonth,
+  statsDimensions,
+  discountStats,
+  acceptedDates,
   listPricing,
   findPricing,
   upsertPricing,

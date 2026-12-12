@@ -41,9 +41,7 @@ async function start() {
     console.log(`SM Edu Travel backend prêt sur http://localhost:${env.port}`);
     console.log("PostgreSQL : sm_travel · JWT · Phase 1");
     if (!isProduction) {
-      console.log("STUDENT : demo@smtravel.fr / Demo2024!");
-      console.log("SALES   : sales@smtravel.fr / Sales2024!");
-      console.log("ADMIN   : admin@smtravel.fr / Admin2024!");
+      console.log("Comptes de démo : demo@ / sales@ / admin@smtravel.fr — mots de passe dans backend/.env (SEED_*_PASSWORD)");
     }
   });
 }

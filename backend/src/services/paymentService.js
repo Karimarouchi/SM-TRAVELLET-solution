@@ -1064,10 +1064,91 @@ async function overview() {
 
 // Statistiques détaillées par mois / par année (admin). Les montants restent
 // séparés par devise ; le découpage par année est fait côté interface.
+// Situation à aujourd'hui : ce qui reste dû (paiements partiels), taux de recouvrement et ancienneté des impayés.
+const AGING_BUCKETS = [
+  { id: "0-30", label: "0 à 30 jours", max: 30 },
+  { id: "31-60", label: "31 à 60 jours", max: 60 },
+  { id: "61-90", label: "61 à 90 jours", max: 90 },
+  { id: "90+", label: "Plus de 90 jours", max: Infinity }
+];
+
+async function receivablesSnapshot() {
+  const [rows, accepted] = await Promise.all([paymentRepo.listPlans(), paymentRepo.acceptedDates()]);
+  const today = todayYmd();
+  const daysSince = (ymd) => (ymd ? Math.max(0, Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${ymd}T00:00:00Z`)) / 86400000)) : 0);
+  const recovery = {};
+  const partial = [];
+  const aging = [];
+  for (const row of rows) {
+    const plan = planDto(row);
+    const c = plan.currency;
+    const r = recovery[c] || (recovery[c] = { billed: 0, collected: 0, exigible: 0, collectedExigible: 0, t1Due: 0, t1Paid: 0, t2Due: 0, t2Paid: 0, plans: 0, fullyPaid: 0, overpaid: 0 });
+    // Trop-perçu : payé au-delà de la tranche (impossible via l'application, signale une anomalie de données).
+    r.overpaid += Math.max(0, plan.tranche1.paid - plan.tranche1.due) + Math.max(0, plan.tranche2.paid - plan.tranche2.due);
+    r.plans += 1;
+    if (plan.status === "PAID") r.fullyPaid += 1;
+    r.billed += plan.total;
+    r.collected += plan.paidTotal;
+    r.t1Due += plan.tranche1.due;
+    r.t1Paid += Math.min(plan.tranche1.paid, plan.tranche1.due);
+    r.exigible += plan.tranche1.due;
+    r.collectedExigible += Math.min(plan.tranche1.paid, plan.tranche1.due);
+    if (plan.tranche2Due) {
+      r.t2Due += plan.tranche2.due;
+      r.t2Paid += Math.min(plan.tranche2.paid, plan.tranche2.due);
+      r.exigible += plan.tranche2.due;
+      r.collectedExigible += Math.min(plan.tranche2.paid, plan.tranche2.due);
+    }
+    const base = { planId: plan.id, studentId: plan.studentId, studentName: plan.studentName, countryName: plan.countryName, salesName: plan.salesName, currency: c };
+    if (plan.status === "PARTIAL") {
+      partial.push({
+        ...base,
+        total: plan.total,
+        paid: plan.paidTotal,
+        remaining1: plan.tranche1.remaining,
+        remaining2: plan.tranche2.remaining,
+        remainingTotal: plan.remainingTotal,
+        dueNow: plan.dueNow,
+        tranche2Due: plan.tranche2Due,
+        late: plan.late
+      });
+    }
+    // Impayé en retard : depuis la date limite promise, sinon depuis l'inscription (tranche 1) ou l'acceptation (tranche 2).
+    const t1 = plan.tranche1;
+    if (!t1.complete && !(t1.deadline && t1.deadline >= today)) {
+      aging.push({ ...base, tranche: 1, amount: t1.remaining, days: daysSince(t1.deadline || dateOnly(row.created_at)) });
+    }
+    const t2 = plan.tranche2;
+    if (plan.tranche2Due && !t2.complete && !(t2.deadline && t2.deadline >= today)) {
+      aging.push({ ...base, tranche: 2, amount: t2.remaining, days: daysSince(t2.deadline || dateOnly(accepted.get(plan.id)) || dateOnly(row.created_at)) });
+    }
+  }
+  for (const r of Object.values(recovery)) for (const key of Object.keys(r)) if (typeof r[key] === "number" && !["plans", "fullyPaid"].includes(key)) r[key] = money(r[key]);
+  partial.sort((a, b) => b.remainingTotal - a.remainingTotal);
+  aging.sort((a, b) => b.days - a.days);
+  return {
+    recovery,
+    partial,
+    aging: aging.map((item) => ({ ...item, bucket: AGING_BUCKETS.find((b) => item.days <= b.max).id })),
+    agingBuckets: AGING_BUCKETS.map(({ id, label }) => ({ id, label }))
+  };
+}
+
 async function stats() {
-  const rows = await paymentRepo.statsByMonth();
+  const [rows, dimensions, discounts, receivables] = await Promise.all([
+    paymentRepo.statsByMonth(),
+    paymentRepo.statsDimensions(),
+    paymentRepo.discountStats(),
+    receivablesSnapshot()
+  ]);
   const num = (v) => money(v);
   return {
+    dimensions: dimensions.map((r) => ({
+      month: r.month, currency: r.currency, studentId: r.student_id, university: r.university,
+      gender: r.gender, region: r.region, level: r.level, intake: r.intake, collected: num(r.collected)
+    })),
+    discounts: discounts.map((r) => ({ month: r.month, currency: r.currency, tranche: r.tranche, amount: num(r.amount), countryName: r.country_name, role: r.role, grantedBy: r.granted_by })),
+    receivables,
     months: rows.months.map((r) => ({
       month: r.month,
       currency: r.currency,

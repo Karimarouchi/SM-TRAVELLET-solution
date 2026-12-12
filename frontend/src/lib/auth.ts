@@ -2430,6 +2430,22 @@ export type FinanceStats = {
   byCountry: Array<{ month: string; currency: Currency; name: string; collected: number }>;
   bySales: Array<{ month: string; currency: Currency; name: string; collected: number }>;
   billed: Array<{ month: string; currency: Currency; plans: number; due: number }>;
+  /** Encaissé par étudiant et par mois, avec université, genre, région, niveau et session. */
+  dimensions: Array<{ month: string; currency: Currency; studentId: string; university: string; gender: string; region: string; level: string; intake: string; collected: number }>;
+  /** Remises actives (mois d'octroi). */
+  discounts: Array<{ month: string; currency: Currency; tranche: number; amount: number; countryName: string; role: string; grantedBy: string }>;
+  receivables: FinanceReceivables;
+};
+
+export type ReceivableLine = { planId: string; studentId: string; studentName: string; countryName: string; salesName: string | null; currency: Currency };
+export type FinanceReceivables = {
+  recovery: Partial<Record<Currency, {
+    billed: number; collected: number; exigible: number; collectedExigible: number;
+    t1Due: number; t1Paid: number; t2Due: number; t2Paid: number; plans: number; fullyPaid: number; overpaid: number;
+  }>>;
+  partial: Array<ReceivableLine & { total: number; paid: number; remaining1: number; remaining2: number; remainingTotal: number; dueNow: number; tranche2Due: boolean; late: boolean }>;
+  aging: Array<ReceivableLine & { tranche: number; amount: number; days: number; bucket: string }>;
+  agingBuckets: Array<{ id: string; label: string }>;
 };
 
 export async function fetchFinanceStats(): Promise<FinanceStats> {

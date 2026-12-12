@@ -1,4 +1,5 @@
 import PaymentDateEdit from "@/components/admin/PaymentDateEdit";
+import FinanceInsights from "@/components/admin/FinanceInsights";
 import { StatTile } from "@/components/admin/performance-ui";
 import { Amount, useAmountBlur, useAmountsHidden } from "@/components/ui/hidden-amounts";
 import {
@@ -326,6 +327,9 @@ export default function FinanceStatsSection() {
         <RankingCard title="Par pays" rows={countries} currency={currency} empty="Aucun encaissement sur cette période." />
         <RankingCard title="Par conseiller(ère) commercial(e)" rows={sales} currency={currency} empty="Aucun encaissement sur cette période." />
       </div>
+
+      {/* ── Recouvrement, impayés, partiels, universités, genre, session, région, niveau, remises ── */}
+      <FinanceInsights data={data} currency={currency} prefix={prefix} periodLabel={periodLabel} />
 
       {/* ── Tableau mensuel de l'année ── */}
       <section className="rounded-[24px] border border-line bg-white p-5 shadow-sm">

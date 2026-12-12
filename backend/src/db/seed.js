@@ -1,15 +1,20 @@
+const crypto = require("crypto");
 const users = require("../repositories/userRepository");
 const students = require("../repositories/studentRepository");
 const sales = require("../repositories/salesRepository");
 const { hashPassword } = require("../security/password");
 
+// Comptes de démo (dev uniquement). Aucun mot de passe n'est écrit dans le
+// code : il vient de backend/.env (SEED_*_PASSWORD, fichier non versionné).
+// S'il manque, un mot de passe aléatoire est généré et affiché une seule fois
+// dans la console, au moment où le compte est créé.
 const ACCOUNTS = [
   {
     prenom: "Amira",
     nom: "Ben Ali",
     email: "demo@smtravel.fr",
     dateNaissance: "2000-05-15",
-    password: "Demo2024!",
+    passwordEnv: "SEED_STUDENT_PASSWORD",
     role: "STUDENT"
   },
   {
@@ -17,7 +22,7 @@ const ACCOUNTS = [
     nom: "Mansour",
     email: "sales@smtravel.fr",
     dateNaissance: "1994-03-10",
-    password: "Sales2024!",
+    passwordEnv: "SEED_SALES_PASSWORD",
     role: "SALES"
   },
   {
@@ -25,18 +30,30 @@ const ACCOUNTS = [
     nom: "Haddad",
     email: "admin@smtravel.fr",
     dateNaissance: "1988-11-02",
-    password: "Admin2024!",
+    passwordEnv: "SEED_ADMIN_PASSWORD",
     role: "ADMIN"
   }
 ];
 
+function seedPassword(envName) {
+  const fromEnv = String(process.env[envName] || "").trim();
+  if (fromEnv) return { value: fromEnv, generated: false };
+  return { value: crypto.randomBytes(12).toString("base64url"), generated: true };
+}
+
 async function seed() {
-  for (const account of ACCOUNTS) {
+  // Double garde-fou : server.js ne l'appelle déjà pas en production.
+  if (process.env.NODE_ENV === "production") return;
+
+  for (const { passwordEnv, ...account } of ACCOUNTS) {
     let user = await users.findByEmail(account.email);
     if (!user) {
-      const { salt, hash } = hashPassword(account.password);
+      const secret = seedPassword(passwordEnv);
+      const { salt, hash } = hashPassword(secret.value);
       user = await users.createUser({ ...account, salt, hash });
-      console.log(`Compte créé : ${account.email} / ${account.password} (${account.role})`);
+      console.log(secret.generated
+        ? `Compte de démo créé : ${account.email} (${account.role}) — mot de passe généré : ${secret.value} (définissez ${passwordEnv} dans backend/.env pour le fixer)`
+        : `Compte de démo créé : ${account.email} (${account.role}) — mot de passe : ${passwordEnv} dans backend/.env`);
     }
     if (user.role !== account.role) {
       const { query } = require("../../db");
