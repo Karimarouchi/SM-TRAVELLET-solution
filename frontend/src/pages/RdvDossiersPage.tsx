@@ -570,7 +570,9 @@ function ErrorBanner({ message }: { message: string }) {
 }
 
 // Actions du jour côté Inscriptions : même logique pour l'espace du Gestionnaire et la vue admin.
-export function buildInscriptionTasks(applications: RdvMyApplication[], pipeline: RdvPipelineStudent[], t: (fr: string, en: string) => string): Task[] {
+export function buildInscriptionTasks(allApplications: RdvMyApplication[], pipeline: RdvPipelineStudent[], t: (fr: string, en: string) => string): Task[] {
+    // Étudiant en attente (pause complète) : aucune tâche jusqu'à la date de reprise.
+    const applications = allApplications.filter((a) => !a.studentHoldUntil);
     const toApply = applications.filter((a) => a.status === "READY_TO_APPLY");
     const waiting = applications.filter((a) => ["WAITING_UNIVERSITY_RESPONSE", "INTERVIEW_REQUIRED", "INTERVIEW_SCHEDULED", "INTERVIEW_COMPLETED"].includes(a.status));
     const postponed = applications.filter((a) => a.status === "POSTPONED" && a.postponedKind !== "VISA" && postponedVisible(a));
@@ -596,14 +598,20 @@ export function buildInscriptionTasks(applications: RdvMyApplication[], pipeline
     }
     // Étudiants dont les documents sont validés : l'entretien d'orientation (et le choix des universités) reste à faire.
     for (const s of pipeline.filter((x) => x.stage === "orientation")) {
-      tasks.push({ key: `orient-${s.id}`, tone: "warning", icon: GraduationCap, weight: 90, title: t("Entretien d'orientation à organiser", "Orientation interview to organise"), text: `${s.prenom} ${s.nom}${s.interview ? ` · ${s.interview.countryName}` : ""}`, target: "", cta: t("Ouvrir la fiche", "Open file"), profileOf: s.id });
+      // Réunion passée sans université saisie : l'action change et passe en tête.
+      const meetingPassed = Boolean(s.interview?.scheduledAt && new Date(s.interview.scheduledAt).getTime() < Date.now());
+      tasks.push(meetingPassed
+        ? { key: `orient-${s.id}`, tone: "danger", icon: GraduationCap, weight: 96, title: t("Saisir les universités choisies", "Enter the chosen universities"), text: `${s.prenom} ${s.nom}${s.interview ? ` · ${s.interview.countryName}` : ""} · ${t("réunion passée", "meeting done")}`, target: "", cta: t("Saisir", "Enter"), profileOf: s.id }
+        : { key: `orient-${s.id}`, tone: "warning", icon: GraduationCap, weight: 90, title: s.interview?.scheduledAt ? t("Réunion d'orientation prévue", "Orientation meeting scheduled") : t("Planifier la réunion d'orientation", "Schedule the orientation meeting"), text: `${s.prenom} ${s.nom}${s.interview ? ` · ${s.interview.countryName}` : ""}${s.interview?.scheduledAt ? ` · ${new Date(s.interview.scheduledAt).toLocaleString("fr-FR", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}` : ""}`, target: "", cta: t("Ouvrir la fiche", "Open file"), profileOf: s.id });
     }
     tasks.sort((x, y) => y.weight - x.weight);
     return tasks;
 }
 
 // Actions du jour côté Visas : même logique pour l'espace du Gestionnaire et la vue admin.
-export function buildVisaTasks(applications: RdvMyApplication[], docsByApp: Record<string, VisaDocumentChecklistItem[]>, t: (fr: string, en: string) => string): Task[] {
+export function buildVisaTasks(allApplications: RdvMyApplication[], docsByApp: Record<string, VisaDocumentChecklistItem[]>, t: (fr: string, en: string) => string): Task[] {
+    // Étudiant en attente (pause complète) : aucune tâche jusqu'à la date de reprise.
+    const applications = allApplications.filter((a) => !a.studentHoldUntil);
     const visaPrep = applications.filter((a) => a.status === "ACCEPTED" && a.visaStatus === "PREPARATION");
     const visaSubmitted = applications.filter((a) => a.status === "ACCEPTED" && a.visaStatus === "SUBMITTED");
     const readyToFile = visaPrep.filter((a) => {

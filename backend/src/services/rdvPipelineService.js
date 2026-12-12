@@ -68,11 +68,14 @@ async function getMine(auth, rdvUserId) {
 
   const blockedKeys = await require("./paymentService").blockedVisaKeys();
   const registrationKeys = await require("./paymentService").blockedRegistrationKeys();
+  const inTranslation = await require("../repositories/translationRepository").studentsWithPending(ids);
+  const holdUntil = await require("../repositories/studentHoldRepository").activeUntilByStudent(ids);
   const students = rows.map((row) => {
     const studentApps = byStudent.get(row.id) || [];
     const interview = interviewByStudent.get(row.id) || null;
-    let stage = stageForStudent({ onboardingCompleted: Boolean(row.onboarding_completed) }, studentApps, blockedKeys, registrationKeys);
-    if (!studentApps.length && interview && interview.status !== "COMPLETED") stage = "orientation";
+    const onHold = holdUntil.has(row.id);
+    let stage = stageForStudent({ onboardingCompleted: Boolean(row.onboarding_completed), onHold }, studentApps, blockedKeys, registrationKeys, inTranslation.has(row.id));
+    if (!onHold && !studentApps.length && interview && interview.status !== "COMPLETED") stage = "orientation";
     return {
       id: row.id,
       prenom: row.prenom,
@@ -82,6 +85,7 @@ async function getMine(auth, rdvUserId) {
       isActive: row.is_active !== false,
       assignedSalesName: row.sales_prenom ? `${row.sales_prenom} ${row.sales_nom}` : null,
       stage,
+      holdUntil: holdUntil.get(row.id) || null,
       interview: interview
         ? { id: interview.id, status: interview.status, countryName: interview.country_name, scheduledAt: interview.scheduled_at || null }
         : null,

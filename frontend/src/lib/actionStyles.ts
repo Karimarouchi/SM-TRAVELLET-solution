@@ -24,7 +24,9 @@ const SALES_KEYS: Record<string, ActionCategory> = {
   onboarding: "outreach",
   stalled: "outreach",
   rejected: "refusal",
-  intake: "answer"
+  intake: "answer",
+  gender: "answer",
+  "choose-rdv": "answer"
 };
 
 // Espace Gestionnaire de dossiers : préfixe de la clé de tâche → catégorie.

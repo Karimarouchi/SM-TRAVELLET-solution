@@ -7,7 +7,7 @@ async function listStudents(salesId) {
   const result = await query(
     `SELECT u.id, u.prenom, u.nom, u.email, u.created_at, u.avatar_url, u.is_active,
             sp.onboarding_completed, sp.onboarding_completed_at, sp.dossier_stage, sp.phone, sp.city,
-            sp.preferred_countries, sp.target_field, sp.has_passport, sp.passport_expires_on, sp.target_intake,
+            sp.preferred_countries, sp.target_field, sp.has_passport, sp.passport_expires_on, sp.target_intake, sp.gender,
             -- Étudiant d'un conseiller en congé, confié à $1 en remplacement.
             CASE WHEN sp.assigned_sales_id IS DISTINCT FROM $1 THEN TRIM(so.prenom || ' ' || so.nom) END AS cover_owner_name
      FROM student_profiles sp

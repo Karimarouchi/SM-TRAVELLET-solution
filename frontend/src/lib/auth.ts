@@ -280,9 +280,39 @@ export type PipelineStageKey =
   | "visa_rejected"
   | "postponed"
   | "visa_postponed"
+  | "on_hold"
   | "no_application";
 
 export type PipelineStage = { key: PipelineStageKey; label: string };
+
+/** « En attente » : tout le dossier est en pause jusqu'à une date (conseiller, Gestionnaire de dossiers, admin). */
+export type StudentHold = {
+  id: string;
+  untilOn: string;
+  reason: string;
+  createdAt: string;
+  createdByName: string | null;
+  createdByRole: string | null;
+  endedAt: string | null;
+  endKind: "RESUMED" | "EXPIRED" | null;
+};
+export type StudentHoldState = { active: StudentHold | null; history: StudentHold[] };
+
+export async function fetchStudentHold(studentId: string) {
+  return request<StudentHoldState>(`/api/students/${studentId}/hold`);
+}
+
+export async function setStudentHold(studentId: string, payload: { untilOn: string; reason: string }) {
+  return request<StudentHoldState>(`/api/students/${studentId}/hold`, { method: "PUT", body: JSON.stringify(payload) });
+}
+
+export async function resumeStudentHold(studentId: string) {
+  return request<StudentHoldState>(`/api/students/${studentId}/hold`, { method: "DELETE" });
+}
+
+export async function fetchMyHold() {
+  return request<{ untilOn: string } | null>("/api/students/me/hold");
+}
 
 export type StudentApplicationSummary = {
   id: string;
@@ -316,6 +346,8 @@ export type PipelineStudent = {
   isActive: boolean;
   assignedSalesName: string | null;
   stage: PipelineStageKey;
+  /** Date de reprise si le dossier est « En attente ». */
+  holdUntil?: string | null;
   applications: StudentApplicationSummary[];
 };
 
@@ -985,6 +1017,8 @@ export async function logout() {
     }
   }
   clearSession();
+  // Déconnexion pendant « Se connecter en tant que » : la session admin mise de côté ne doit pas rester dans le navigateur.
+  localStorage.removeItem(ADMIN_RETURN_KEY);
 }
 
 export type ProgrammeDetail = {
@@ -1874,7 +1908,7 @@ export async function scheduleVisaEmbassyAppointment(applicationId: string, date
 /** Tranche visa encore due : le dépôt du visa est bloqué tant qu'elle n'est pas payée. */
 export type VisaPaymentDue = { remaining: number; currency: Currency };
 
-export type RdvMyApplication = UniversityApplication & { studentName: string; studentEmail: string; visaPaymentDue?: VisaPaymentDue | null; translationsPending?: string[]; coverOwnerName?: string | null };
+export type RdvMyApplication = UniversityApplication & { studentName: string; studentEmail: string; visaPaymentDue?: VisaPaymentDue | null; translationsPending?: string[]; coverOwnerName?: string | null; studentHoldUntil?: string | null };
 
 export async function fetchMyRdvApplications(rdvUserId?: string): Promise<RdvMyApplication[]> {
   return request<RdvMyApplication[]>(rdvUserId ? `/api/admin/rdv/${rdvUserId}/applications` : "/api/rdv/me/applications");
@@ -2561,7 +2595,13 @@ export async function cancelStudentPayment(paymentId: string, reason: string): P
 // ==========================================
 // ESPACE CONSEILLER : vue d'ensemble de ses étudiants
 // ==========================================
-export type SalesAttentionItem = { key: string; tone: "danger" | "warning" | "info"; weight: number; text: string; action?: "payment-contact"; applicationId?: string; snoozable?: boolean };
+export type SalesAttentionItem = {
+  key: string; tone: "danger" | "warning" | "info"; weight: number; text: string; action?: string; applicationId?: string; snoozable?: boolean;
+  /** « choose-rdv » : entretien d'orientation en attente du choix du Gestionnaire de dossiers. */
+  interviewId?: string;
+  proposedRdvId?: string | null;
+  rdvOptions?: { id: string; name: string; specialist: boolean; activeLoad: number }[];
+};
 
 // Contact fait : l'action disparaît et revient le lendemain de la date de relance si rien n'a changé.
 export async function contactSalesAction(studentId: string, key: string, followupOn?: string): Promise<{ ok: boolean; followupOn: string }> {
@@ -2584,8 +2624,12 @@ export type SalesOverviewStudent = {
   targetField: string;
   /** Session de départ (ex. « Février 2027 ») ; fixée par le conseiller ou l'admin. */
   targetIntake: string;
+  /** "MALE" | "FEMALE" | "" (anciens comptes : à renseigner par le conseiller). */
+  gender?: string;
   onboardingCompleted: boolean;
   stage: PipelineStageKey;
+  /** Date de reprise si le dossier est « En attente ». */
+  holdUntil?: string | null;
   docs: { toReview: number; rejected: number; validated: number };
   passport: { status: PassportStatus; expiresOn: string; monthsLeft: number | null };
   payment: { late: boolean; status: "PAID" | "PARTIAL" | "UNPAID"; remaining: Array<{ currency: Currency; amount: number }> } | null;

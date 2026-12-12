@@ -11,8 +11,11 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { useEffect, useId, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import type { AdminDashboard } from "@/lib/auth";
+import { FunnelChart } from "@/components/ui/funnel-chart";
+import { type ChartConfig, ChartContainer, ChartLegend, ChartLegendContent, ChartTooltip, ChartTooltipContent } from "@/components/ui/area-chart";
 
 // ── Brand palette ──────────────────────────────────────────────────────────────
 const BRAND = "#6d28d9";
@@ -128,44 +131,101 @@ export function DestinationsPieChart({ destinations, emptyLabel = "Aucune destin
 //  2. Entonnoir de conversion réel (chaque étape ⊆ la précédente)
 // ─────────────────────────────────────────────────────────────────────────────
 
-const FUNNEL_COLORS = [BRAND, VIOLET_400, SKY, AMBER, EMERALD];
+// Une couleur par étape ; chaque étape passe en dégradé vers la couleur de la suivante.
+const FUNNEL_COLORS = ["#7c3aed", "#6366f1", SKY, AMBER, EMERALD];
+// Libellés courts dans le graphique (les libellés complets restent dans la légende).
+const FUNNEL_SHORT: Record<string, string> = {
+  inscrits: "Inscrits",
+  onboarding_complete: "Onboarding",
+  candidature: "Candidature",
+  accepte: "Acceptés",
+  visa_obtenu: "Visa obtenu",
+};
 
 interface ConversionFunnelChartProps {
   funnel: AdminDashboard["funnel"];
 }
 
 export function ConversionFunnelChart({ funnel }: ConversionFunnelChartProps) {
-  if (!funnel.length) return <EmptyState label="Aucune donnée de conversion." />;
+  const [hovered, setHovered] = useState<number | null>(null);
+  const boxRef = useRef<HTMLDivElement>(null);
+  const [compact, setCompact] = useState(false);
 
-  const reference = funnel[0]?.count || 1;
+  const ready = funnel.length > 0 && (funnel[0]?.count ?? 0) > 0;
+
+  // Sur un écran étroit, les libellés sous l'entonnoir se chevaucheraient : la légende suffit.
+  // (Relancé quand les données arrivent : avant, c'est l'état vide qui est affiché, sans boîte à mesurer.)
+  useEffect(() => {
+    const box = boxRef.current;
+    if (!box) return;
+    const ro = new ResizeObserver(([entry]) => setCompact((entry?.contentRect.width ?? 0) < 460));
+    ro.observe(box);
+    return () => ro.disconnect();
+  }, [ready]);
+
+  if (!funnel.length) return <EmptyState label="Aucune donnée de conversion." />;
+  if (!funnel[0]?.count) return <EmptyState label="Aucun étudiant inscrit pour le moment." />;
+
+  const reference = funnel[0].count;
+  const colorAt = (i: number) => FUNNEL_COLORS[i % FUNNEL_COLORS.length];
+  // Dégradé vers la couleur de l'étape suivante ; la dernière (visa obtenu) reste dans le vert.
+  const nextColorAt = (i: number) => (i + 1 < funnel.length ? colorAt(i + 1) : "#14b8a6");
+  const data = funnel.map((stage, i) => ({
+    label: FUNNEL_SHORT[stage.key] ?? stage.label,
+    value: stage.count,
+    gradient: [
+      { offset: "0%", color: colorAt(i) },
+      { offset: "100%", color: nextColorAt(i) },
+    ],
+  }));
 
   return (
-    <div className="space-y-4 py-1">
-      {funnel.map((stage, i) => {
-        const percent = reference ? Math.round((stage.count / reference) * 100) : 0;
-        const previous = i > 0 ? funnel[i - 1] : null;
-        const dropOff = previous && previous.count > 0 ? Math.round(((previous.count - stage.count) / previous.count) * 100) : null;
-        const color = FUNNEL_COLORS[i % FUNNEL_COLORS.length];
-        return (
-          <div key={stage.key}>
-            <div className="mb-1.5 flex items-center justify-between gap-2">
-              <span className="text-sm font-semibold text-dark">{stage.label}</span>
-              <span className="shrink-0 text-xs font-bold text-muted">
-                {stage.count} <span className="text-mid">· {percent}%</span>
-                {dropOff !== null && dropOff > 0 && (
-                  <span className="ml-1.5 text-rose-500">−{dropOff}%</span>
+    <div ref={boxRef} className="w-full">
+      <FunnelChart
+        data={data}
+        layers={3}
+        hoveredIndex={hovered}
+        onHoverChange={setHovered}
+        showLabels={!compact}
+        className="mx-auto max-w-3xl"
+      />
+      <ol className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+        {funnel.map((stage, i) => {
+          const percent = Math.round((stage.count / reference) * 100);
+          const previous = i > 0 ? funnel[i - 1] : null;
+          const dropOff = previous && previous.count > 0 ? Math.round(((previous.count - stage.count) / previous.count) * 100) : null;
+          return (
+            <li
+              key={stage.key}
+              onMouseEnter={() => setHovered(i)}
+              onMouseLeave={() => setHovered(null)}
+              className={cn(
+                "rounded-xl border bg-white px-3 py-2 transition",
+                hovered === i ? "border-transparent shadow-md ring-2" : "border-line",
+                hovered !== null && hovered !== i && "opacity-50"
+              )}
+              style={hovered === i ? { ["--tw-ring-color" as string]: colorAt(i) } : undefined}
+            >
+              <div className="flex items-center gap-1.5">
+                <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: `linear-gradient(135deg, ${colorAt(i)}, ${nextColorAt(i)})` }} />
+                <span className="min-w-0 text-[11px] font-semibold leading-tight text-mid">{stage.label}</span>
+              </div>
+              <p className="mt-1 font-display text-lg font-extrabold leading-none text-dark">
+                {stage.count.toLocaleString("fr-FR")} <span className="text-xs font-bold text-muted">· {percent}%</span>
+              </p>
+              <p className="mt-1 text-[10px] font-semibold">
+                {dropOff === null ? (
+                  <span className="text-muted">Point de départ</span>
+                ) : dropOff > 0 ? (
+                  <span className="text-rose-500" title="Part des étudiants perdus depuis l'étape précédente">−{dropOff}% perdus</span>
+                ) : (
+                  <span className="text-emerald-600">Aucune perte</span>
                 )}
-              </span>
-            </div>
-            <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
-              <div
-                className="h-full rounded-full transition-all duration-500"
-                style={{ width: `${Math.min(percent, 100)}%`, backgroundColor: color }}
-              />
-            </div>
-          </div>
-        );
-      })}
+              </p>
+            </li>
+          );
+        })}
+      </ol>
     </div>
   );
 }
@@ -181,72 +241,73 @@ interface GrowthAreaChartProps {
   currentYear?: number;
 }
 
+// Style « dégradé » : aires en fondu, trait en pointillés. Les deux années sont
+// SUPERPOSÉES (pas empilées) : empiler fausserait la comparaison d'une année à l'autre.
 export function GrowthAreaChart({ data, currentYear = new Date().getFullYear() }: GrowthAreaChartProps) {
   const prevYear = currentYear - 1;
+  const uid = useId().replace(/:/g, "");
+  const config = {
+    current: { label: String(currentYear), color: BRAND },
+    previous: { label: String(prevYear), color: VIOLET_400 },
+  } satisfies ChartConfig;
+
+  if (!data.length) return <EmptyState label="Aucune inscription pour le moment." />;
+
+  const last = data[data.length - 1];
+  const plural = (n: number) => `${n.toLocaleString("fr-FR")} inscrit${n > 1 ? "s" : ""}`;
 
   return (
-    <div className="h-[280px] w-full">
-      <ResponsiveContainer width="100%" height="100%">
-        <AreaChart data={data} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
+    <div className="w-full">
+      <div className="mb-3 flex flex-wrap gap-2">
+        {([["current", last.current], ["previous", last.previous]] as const).map(([key, value]) => (
+          <div key={key} className="flex items-center gap-2 rounded-xl border border-line bg-slate-50/70 px-3 py-1.5">
+            <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: config[key].color }} />
+            <span className="text-[11px] font-semibold text-muted">{config[key].label}</span>
+            <span className="font-display text-sm font-extrabold text-dark">{plural(value)}</span>
+          </div>
+        ))}
+        <span className="self-center text-[11px] text-muted">cumul à fin {last.month.toLowerCase()}</span>
+      </div>
+      <ChartContainer config={config} className="aspect-auto h-[280px] w-full">
+        <AreaChart accessibilityLayer data={data} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
           <defs>
-            <linearGradient id="area-current" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor={BRAND} stopOpacity={0.35} />
-              <stop offset="100%" stopColor={BRAND} stopOpacity={0} />
-            </linearGradient>
-            <linearGradient id="area-previous" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor={VIOLET_400} stopOpacity={0.2} />
-              <stop offset="100%" stopColor={VIOLET_400} stopOpacity={0} />
-            </linearGradient>
+            {(["current", "previous"] as const).map((key) => (
+              <linearGradient key={key} id={`${uid}-grad-${key}`} x1="0" y1="0" x2="0" y2="1">
+                <stop offset="5%" stopColor={`var(--color-${key})`} stopOpacity={key === "current" ? 0.5 : 0.35} />
+                <stop offset="95%" stopColor={`var(--color-${key})`} stopOpacity={0.05} />
+              </linearGradient>
+            ))}
           </defs>
-          <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
-          <XAxis
-            dataKey="month"
-            axisLine={false}
-            tickLine={false}
-            tick={{ fontSize: 11, fill: "#64748b", fontFamily: "inherit" }}
+          <CartesianGrid vertical={false} strokeDasharray="3 3" stroke="#e2e8f0" />
+          <XAxis dataKey="month" tickLine={false} axisLine={false} tickMargin={8} />
+          <YAxis tickLine={false} axisLine={false} width={36} allowDecimals={false} />
+          <ChartTooltip
+            cursor={{ stroke: BRAND, strokeOpacity: 0.35, strokeDasharray: "4 4" }}
+            content={<ChartTooltipContent itemOrder={["current", "previous"]} labelFormatter={(label) => `${label} · inscriptions cumulées`} valueFormatter={(v) => plural(Number(v))} />}
           />
-          <YAxis
-            axisLine={false}
-            tickLine={false}
-            tick={{ fontSize: 11, fill: "#64748b", fontFamily: "inherit" }}
-            width={36}
-          />
-          <Tooltip
-            contentStyle={TooltipStyle}
-            cursor={{ stroke: BRAND, strokeWidth: 1, strokeDasharray: "4 4" }}
-          />
-          <Legend
-            iconType="circle"
-            iconSize={8}
-            formatter={(value) => (
-              <span style={{ fontSize: 11, color: "#64748b" }}>
-                {value === "current" ? String(currentYear) : String(prevYear)}
-              </span>
-            )}
-          />
+          <ChartLegend content={<ChartLegendContent />} />
           <Area
-            type="monotone"
             dataKey="previous"
-            name="previous"
-            stroke={VIOLET_400}
-            strokeWidth={2}
-            strokeDasharray="5 3"
-            fill="url(#area-previous)"
+            type="monotone"
+            fill={`url(#${uid}-grad-previous)`}
+            stroke="var(--color-previous)"
+            strokeWidth={1.5}
+            strokeDasharray="3 3"
             dot={false}
             activeDot={{ r: 4, fill: VIOLET_400, stroke: "white", strokeWidth: 2 }}
           />
           <Area
-            type="monotone"
             dataKey="current"
-            name="current"
-            stroke={BRAND}
-            strokeWidth={2.5}
-            fill="url(#area-current)"
+            type="monotone"
+            fill={`url(#${uid}-grad-current)`}
+            stroke="var(--color-current)"
+            strokeWidth={1.8}
+            strokeDasharray="3 3"
             dot={false}
             activeDot={{ r: 5, fill: BRAND, stroke: "white", strokeWidth: 2 }}
           />
         </AreaChart>
-      </ResponsiveContainer>
+      </ChartContainer>
     </div>
   );
 }

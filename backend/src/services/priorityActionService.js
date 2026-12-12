@@ -37,9 +37,12 @@ async function listCandidates() {
 // Toutes les actions de dossier du moment. audience : qui doit les voir (ADMIN toujours ; le gestionnaire du dossier pour « visa non déposé »).
 async function computeItems() {
   const rows = await listCandidates();
+  // Dossiers « En attente » : aucune action prioritaire pendant la pause.
+  const onHold = await require("../repositories/studentHoldRepository").activeStudentIds();
   const now = today();
   const items = [];
   for (const app of rows) {
+    if (onHold.has(app.student_id)) continue;
     const student = `${app.student_prenom} ${app.student_nom}`.trim();
     const link = `/conseiller/etudiants/${app.student_id}`;
 

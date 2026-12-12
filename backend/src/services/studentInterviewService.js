@@ -54,8 +54,8 @@ async function notifySalesToConfirm(studentId, country, rdvName) {
   const payload = {
     type: "INTERVIEW_TO_CONFIRM",
     title: "Choisir le Gestionnaire de dossiers",
-    body: `${name} : documents ${country.name} validés. ${rdvName ? `Proposé : ${rdvName}.` : "Aucun Gestionnaire de dossiers disponible pour l'instant."} Choisissez-le pour lui transmettre le dossier.`,
-    link: notificationService.focusLink(`/conseiller/etudiants/${studentId}`, "section:interviews")
+    body: `${name} (${country.name}) : choisissez le Gestionnaire de dossiers qui fera l'entretien d'orientation et le suivra jusqu'à la fin. ${rdvName ? `Proposé : ${rdvName}.` : "Aucun Gestionnaire de dossiers disponible pour l'instant."}`,
+    link: notificationService.focusLink(`/conseiller/etudiants/${studentId}`, "section:choose-rdv")
   };
   if (profile.assigned_sales_id) await notificationService.notify(profile.assigned_sales_id, payload).catch(() => {});
   else await notificationService.notifyAdmins(payload).catch(() => {});
@@ -76,7 +76,7 @@ async function notifyManager(rdvId, studentId, countryName) {
   await notificationService.notify(rdvId, {
     type: "INTERVIEW_ASSIGNED",
     title: "Entretien à organiser",
-    body: `${name} : documents ${countryName} validés. Organisez l'entretien puis choisissez avec lui les universités.`,
+    body: `${name} (${countryName}) : planifiez la réunion d'orientation, puis saisissez avec lui les universités choisies.`,
     link: notificationService.focusLink(`/rdv/etudiants/${studentId}`, "section:interviews"),
     coverItem: studentId,
     coverScope: "RDV"
@@ -172,7 +172,7 @@ async function assignRdv(auth, id, payload) {
   await notificationService.notify(rdvId, {
     type: "INTERVIEW_ASSIGNED",
     title: "Entretien à organiser",
-    body: `${name} : documents ${interview.country_name} validés. Organisez l'entretien puis choisissez avec lui les universités.`,
+    body: `${name} (${interview.country_name}) : planifiez la réunion d'orientation, puis saisissez avec lui les universités choisies.`,
     link: notificationService.focusLink(`/rdv/etudiants/${interview.student_id}`, "section:interviews"),
     coverItem: interview.student_id,
     coverScope: "RDV"
@@ -188,8 +188,8 @@ async function assignRdv(auth, id, payload) {
   if (firstConfirmation) {
     await notificationService.notify(interview.student_id, {
       type: "INTERVIEW_ASSIGNED",
-      title: "Vos documents sont validés",
-      body: `Votre Gestionnaire de dossiers ${rdvUser.prenom} ${rdvUser.nom} va vous contacter pour un entretien afin de choisir ensemble votre université en ${interview.country_name}.`,
+      title: "Votre Gestionnaire de dossiers",
+      body: `Votre Gestionnaire de dossiers ${rdvUser.prenom} ${rdvUser.nom} va vous contacter pour un entretien afin de choisir ensemble votre université en ${interview.country_name}. En attendant, déposez vos documents.`,
       link: notificationService.focusLink("/espace", "section:progression")
     }).catch(() => {});
   }
@@ -231,7 +231,7 @@ async function schedule(auth, id, payload) {
       throw fail("Le lien doit commencer par https://", 400);
     }
   }
-  await interviewRepo.update(id, { status: "SCHEDULED", scheduled_at: date, meet_link: link });
+  await interviewRepo.update(id, { status: "SCHEDULED", scheduled_at: date, meet_link: link, choice_reminded_at: null });
   await notificationService.notify(interview.student_id, {
     type: "INTERVIEW_SCHEDULED",
     title: "Entretien programmé",
@@ -285,4 +285,58 @@ async function chooseUniversities(auth, id, payload) {
   return dto(await interviewRepo.findById(id));
 }
 
-module.exports = { listForStaff, assignRdv, requestInterview, listMineForRdv, listForStudent, schedule, chooseUniversities };
+// Fin de l'onboarding : l'étudiant n'a encore aucune université. Le conseiller choisit tout de suite
+// le Gestionnaire de dossiers, qui fera la réunion d'orientation (les documents propres à chaque
+// université dépendent de ce choix). Les documents du pays se déposent en parallèle.
+async function startOrientation(studentId) {
+  const profile = await studentRepo.ensureProfile(studentId);
+  if (!profile.onboarding_completed) return null;
+  if (await require("../repositories/universityChoiceRepository").hasAnyForStudent(studentId)) return null;
+  if ((await require("../repositories/universityApplicationRepository").listForStudent(studentId)).length) return null;
+  const countryName = (profile.preferred_countries || [])[0];
+  if (!countryName) return null;
+  const country = await require("../repositories/countryRepository").findByNameCaseInsensitive(countryName);
+  if (!country || !country.active) return null;
+  if ((await interviewRepo.listForStudent(studentId)).some((i) => i.country_id === country.id)) return null;
+  return requestInterview(studentId, country);
+}
+
+// Étudiants déjà onboardés sans université, ni candidature, ni entretien (avant ce parcours) :
+// ils reçoivent eux aussi l'action « Choisir le Gestionnaire de dossiers ». Sans effet s'il n'y en a plus.
+async function startMissingOrientations() {
+  const ids = await interviewRepo.listStudentsWithoutOrientation();
+  for (const studentId of ids) {
+    await startOrientation(studentId).catch((err) => logger.error("Entretien d'orientation non créé", { studentId, message: err.message }));
+  }
+  return ids.length;
+}
+
+// Réunion passée depuis plus de 24 h et aucune université saisie : rappel au Gestionnaire de dossiers
+// et à l'admin, une seule fois (remis à zéro si la réunion est reprogrammée).
+async function sendChoiceReminders() {
+  const rows = await interviewRepo.listChoiceReminderDue();
+  const onHold = await require("../repositories/studentHoldRepository").activeStudentIds(rows.map((r) => r.student_id));
+  for (const row of rows) {
+    if (onHold.has(row.student_id)) continue; // dossier « En attente » : pas de rappel pendant la pause
+    const name = `${row.prenom || ""} ${row.nom || ""}`.trim() || "Un étudiant";
+    const when = new Date(row.scheduled_at).toLocaleString("fr-FR", { day: "2-digit", month: "long", hour: "2-digit", minute: "2-digit" });
+    const rdvName = row.rdv_prenom ? `${row.rdv_prenom} ${row.rdv_nom || ""}`.trim() : "le Gestionnaire de dossiers";
+    await notificationService.notify(row.rdv_id, {
+      type: "INTERVIEW_CHOICE_MISSING",
+      title: `Universités à saisir : ${name}`,
+      body: `La réunion d'orientation du ${when} (${row.country_name}) est passée, mais aucune université n'est saisie. Saisissez les universités choisies avec l'étudiant.`,
+      link: notificationService.focusLink(`/rdv/etudiants/${row.student_id}`, "section:interviews"),
+      coverItem: row.student_id,
+      coverScope: "RDV"
+    }).catch((err) => logger.error("Rappel d'universités (gestionnaire) échoué", { message: err.message }));
+    await notificationService.notifyAdmins({
+      type: "INTERVIEW_CHOICE_MISSING",
+      title: `Universités non saisies : ${name}`,
+      body: `Réunion d'orientation du ${when} (${row.country_name}) passée avec ${rdvName}, mais aucune université n'est saisie.`,
+      link: notificationService.focusLink(`/conseiller/etudiants/${row.student_id}`, "section:interviews")
+    }).catch((err) => logger.error("Rappel d'universités (admin) échoué", { message: err.message }));
+    await interviewRepo.update(row.id, { choice_reminded_at: new Date() });
+  }
+}
+
+module.exports = { listForStaff, assignRdv, requestInterview, listMineForRdv, listForStudent, schedule, chooseUniversities, startOrientation, startMissingOrientations, sendChoiceReminders };

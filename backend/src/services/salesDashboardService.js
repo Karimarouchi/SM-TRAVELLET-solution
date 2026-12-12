@@ -28,8 +28,19 @@ function paymentChaseDue(app, now = new Date()) {
   return now.getTime() >= new Date(app.payment_contacted_at).getTime() + 4 * 24 * 3600 * 1000;
 }
 
-function attentionFor({ student, docs, snoozed = new Set(), paymentBlocked = false, payment, stage, passportInfo, stalledDays, awaitingVisaDocs, paymentChase = [], registrationChase = [], targetIntake = "" }) {
+function attentionFor({ student, docs, snoozed = new Set(), paymentBlocked = false, payment, stage, passportInfo, stalledDays, awaitingVisaDocs, paymentChase = [], registrationChase = [], targetIntake = "", gender = "", awaitingRdv = null }) {
   const items = [];
+  // Onboarding terminé : le conseiller choisit le Gestionnaire de dossiers qui fera la réunion d'orientation.
+  // Jamais masquée : elle disparaît seulement quand le choix est fait.
+  if (awaitingRdv) {
+    items.push({
+      key: "choose-rdv", tone: "warning", weight: 93, action: "choose-rdv",
+      text: `${awaitingRdv.countryName} : choisir qui fera l'entretien d'orientation${awaitingRdv.proposedName ? ` (proposé : ${awaitingRdv.proposedName})` : ""}`,
+      interviewId: awaitingRdv.id,
+      proposedRdvId: awaitingRdv.proposedId,
+      rdvOptions: awaitingRdv.options
+    });
+  }
   // Candidature prête mais tranche 1 non réglée : contacter l'étudiant (même mécanique que la tranche visa).
   if (registrationChase.length) {
     const first = registrationChase[0];
@@ -73,6 +84,11 @@ function attentionFor({ student, docs, snoozed = new Set(), paymentBlocked = fal
       text: targetIntake ? `Session ${targetIntake} terminée : choisir la nouvelle session` : "Session de départ à renseigner"
     });
   }
+  // Genre manquant (anciens comptes créés avant qu'il soit demandé) : le conseiller
+  // le renseigne en un clic. Les nouveaux comptes le choisissent à l'onboarding.
+  if (student.onboardingCompleted && gender !== "MALE" && gender !== "FEMALE") {
+    items.push({ key: "gender", tone: "info", weight: 45, action: "gender", text: "Genre à renseigner : homme ou femme ?" });
+  }
   if (stage === "visa_rejected" || stage === "rejected") {
     items.push({ key: "rejected", tone: "danger", weight: 65, text: stage === "visa_rejected" ? "Visa refusé : proposer une suite" : "Candidature refusée : proposer une autre faculté" });
   }
@@ -81,6 +97,35 @@ function attentionFor({ student, docs, snoozed = new Set(), paymentBlocked = fal
     .map((item) => (SNOOZABLE_KEYS.includes(item.key) ? { ...item, snoozable: true } : item))
     .filter((item) => !(item.snoozable && snoozed.has(`${student.id}:${item.key}`)))
     .sort((a, b) => b.weight - a.weight);
+}
+
+// Entretiens d'orientation en attente du choix du Gestionnaire de dossiers, avec les choix possibles
+// (spécialistes du pays d'abord, puis les autres du moins chargé au plus chargé).
+async function awaitingRdvChoices(studentIds) {
+  const interviewRepo = require("../repositories/studentInterviewRepository");
+  const userRoleRepo = require("../repositories/userRoleRepository");
+  const pending = await interviewRepo.listAwaitingRdvChoice(studentIds);
+  const byStudent = new Map();
+  if (!pending.length) return byStudent;
+  const everyone = await userRoleRepo.findLeastLoadedActiveRdv();
+  const optionsByCountry = new Map();
+  for (const interview of pending) {
+    if (byStudent.has(interview.student_id)) continue;
+    if (!optionsByCountry.has(interview.country_id)) {
+      const specialists = await userRoleRepo.findRdvForCountry(interview.country_id);
+      const ids = new Set(specialists.map((r) => r.id));
+      const option = (r, specialist) => ({ id: r.id, name: `${r.prenom} ${r.nom}`.trim(), specialist, activeLoad: Number(r.active_load || 0) });
+      optionsByCountry.set(interview.country_id, [...specialists.map((r) => option(r, true)), ...everyone.filter((r) => !ids.has(r.id)).map((r) => option(r, false))]);
+    }
+    byStudent.set(interview.student_id, {
+      id: interview.id,
+      countryName: interview.country_name,
+      proposedId: interview.rdv_id || null,
+      proposedName: interview.rdv_prenom ? `${interview.rdv_prenom} ${interview.rdv_nom || ""}`.trim() : null,
+      options: optionsByCountry.get(interview.country_id)
+    });
+  }
+  return byStudent;
 }
 
 async function getOverview(auth) {
@@ -112,6 +157,9 @@ async function getOverview(auth) {
   }
 
   const snoozed = await salesActions.activeSnoozes(rows.map((r) => r.id));
+  const inTranslation = await require("../repositories/translationRepository").studentsWithPending(rows.map((r) => r.id));
+  const awaitingRdvBy = await awaitingRdvChoices(rows.map((r) => r.id));
+  const holdUntil = await require("../repositories/studentHoldRepository").activeUntilByStudent(rows.map((r) => r.id));
   const students = rows.map((row) => {
     const apps = appsBy.get(row.id) || [];
     const latest = currentApplication(apps); // trié par mise à jour décroissante
@@ -119,9 +167,10 @@ async function getOverview(auth) {
       id: row.id,
       onboardingCompleted: Boolean(row.onboarding_completed),
       onboardingCompletedAt: row.onboarding_completed_at,
-      createdAt: row.created_at
+      createdAt: row.created_at,
+      onHold: holdUntil.has(row.id)
     };
-    const stage = stageForStudent(student, apps, blockedKeys, registrationKeys);
+    const stage = stageForStudent(student, apps, blockedKeys, registrationKeys, inTranslation.has(row.id));
     const expiresOn = passport.formatExpiry(row.passport_expires_on);
     const passportStatus = passport.passportStatus({ hasPassport: row.has_passport, expiresOn });
     const parsedExpiry = expiresOn ? passport.parseExpiry(expiresOn) : null;
@@ -134,7 +183,8 @@ async function getOverview(auth) {
           remaining: studentPlans.filter((p) => p.dueNow > 0).map((p) => ({ currency: p.currency, amount: p.dueNow }))
         }
       : null;
-    const attention = attentionFor({
+    // En attente jusqu'à une date : aucune action ni alerte pour ce dossier pendant la pause.
+    const attention = student.onHold ? [] : attentionFor({
       student,
       snoozed,
       paymentBlocked: apps.some((a) => (a.status === "READY_TO_APPLY" && registrationKeys.has(`${a.student_id}:${a.country_id}`)) || (a.status === "ACCEPTED" && !a.visa_status && blockedKeys.has(`${a.student_id}:${a.country_id}`))),
@@ -144,6 +194,8 @@ async function getOverview(auth) {
       passportInfo: { status: passportStatus },
       stalledDays: stalled.days || 7,
       targetIntake: row.target_intake || "",
+      gender: row.gender || "",
+      awaitingRdv: awaitingRdvBy.get(row.id) || null,
       awaitingVisaDocs: apps.filter((a) => a.status === "ACCEPTED" && (!a.visa_status || (a.visa_status === "PREPARATION" && !a.visa_docs_validated_at)) && !blockedKeys.has(`${a.student_id}:${a.country_id}`)),
       registrationChase: apps.filter((a) => a.status === "READY_TO_APPLY" && registrationKeys.has(`${a.student_id}:${a.country_id}`) && paymentChaseDue(a)),
       paymentChase: apps.filter((a) => a.status === "ACCEPTED" && !a.visa_status && blockedKeys.has(`${a.student_id}:${a.country_id}`) && paymentChaseDue(a))
@@ -165,8 +217,10 @@ async function getOverview(auth) {
       preferredCountries: row.preferred_countries || [],
       targetField: row.target_field || "",
       targetIntake: row.target_intake || "",
+      gender: row.gender || "",
       onboardingCompleted: student.onboardingCompleted,
       stage,
+      holdUntil: holdUntil.get(row.id) || null,
       docs,
       passport: { status: passportStatus, expiresOn: expiresOn || "", monthsLeft: parsedExpiry ? passport.monthsLeft(parsedExpiry) : null },
       payment,

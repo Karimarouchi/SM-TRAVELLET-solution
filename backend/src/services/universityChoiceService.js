@@ -190,6 +190,11 @@ async function removeChoice(auth, choiceId) {
   if (roles.includes("STUDENT") && choice.added_by_role === "RDV") throw fail("Cette université a été choisie avec votre Gestionnaire de dossiers : contactez-le pour la modifier.", 403);
   if (roles.includes("RDV") && !roles.includes("ADMIN")) await assertRdvAccess(auth, choice.student_id);
   else await assertStudentAccess(auth, choice.student_id);
+  // Nouveau parcours : seuls le Gestionnaire de dossiers et l'admin retirent une université.
+  // Les anciens dossiers (vœux ajoutés avant ce parcours) gardent l'ancien fonctionnement.
+  if (roles.includes("SALES") && !roles.includes("ADMIN") && !roles.includes("RDV") && !(await choiceRepo.hasLegacyChoice(choice.student_id))) {
+    throw fail("Les universités sont gérées par le Gestionnaire de dossiers de l'étudiant.", 403);
+  }
   if (choice.withdrawn_at) throw fail("Cette candidature est déjà retirée.", 400);
   if (choice.application_status && choice.application_status !== "READY_TO_APPLY") {
     throw fail("Cette candidature a déjà été déposée auprès de l'université : elle ne peut plus être retirée.", 400);
@@ -206,6 +211,18 @@ async function removeChoice(auth, choiceId) {
     });
   }
   await choiceRepo.withdraw(choiceId);
+
+  // Plus aucune université après l'entretien : l'entretien se rouvre chez le même Gestionnaire de dossiers,
+  // pour qu'il saisisse les nouvelles universités (son action revient dans sa liste).
+  if (!(await choiceRepo.listActiveForStudent(choice.student_id)).length) {
+    const done = (await interviewRepo.listForStudent(choice.student_id)).find((i) => i.country_id === choice.country_id && i.status === "COMPLETED");
+    const country = done ? await countryRepo.findById(choice.country_id) : null;
+    if (country) {
+      await require("./studentInterviewService").requestInterview(choice.student_id, country).catch((err) => {
+        logger.error("Réouverture de l'entretien d'orientation échouée", { message: err.message });
+      });
+    }
+  }
   return summary(choice.student_id);
 }
 

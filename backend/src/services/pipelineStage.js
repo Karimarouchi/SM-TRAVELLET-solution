@@ -17,6 +17,7 @@ const PIPELINE_STAGES = [
   { key: "visa_rejected", label: "Visa refusé" },
   { key: "postponed", label: "Candidature reportée" },
   { key: "visa_postponed", label: "Visa reporté" },
+  { key: "on_hold", label: "En attente" },
   { key: "no_application", label: "Onboarding terminé, sans candidature" }
 ];
 
@@ -56,12 +57,19 @@ function flagPaymentBlocked(app, blockedKeys) {
 // Étape d'un étudiant : s'il a une candidature acceptée dont le dossier visa est bloqué par le paiement,
 // il apparaît dans « Bloqué · paiement non réglé » (et seulement là), même s'il a une autre candidature plus avancée.
 // Tranche 1 non soldée : un étudiant prêt à postuler est bloqué (visible seulement côté inscriptions universitaires).
-function stageForStudent(student, apps, blockedKeys, registrationKeys) {
+// Étapes d'avant le dépôt de candidature : une traduction demandée et pas encore validée y prime
+// (elle bloque le dépôt). Un dossier déjà déposé, accepté… ne recule pas dans le pipeline.
+const PRE_APPLICATION_STAGES = new Set(["no_application", "ready_to_apply", "registration_blocked", "in_translation"]);
+
+function stageForStudent(student, apps, blockedKeys, registrationKeys, pendingTranslation = false) {
+  // Dossier mis en attente jusqu'à une date : une seule étape, quelle que soit sa situation (il y revient à la date).
+  if (student.onHold) return "on_hold";
   const blocked = student.onboardingCompleted && apps.some((a) => a.status === "ACCEPTED" && !a.visa_status && blockedKeys && blockedKeys.has(`${a.student_id}:${a.country_id}`));
   if (blocked) return "visa_payment_blocked";
   const regBlocked = student.onboardingCompleted && apps.some((a) => a.status === "READY_TO_APPLY" && a.translation_done_at && registrationKeys && registrationKeys.has(`${a.student_id}:${a.country_id}`));
-  if (regBlocked) return "registration_blocked";
-  return computeStage(student, currentApplication(apps));
+  const stage = regBlocked ? "registration_blocked" : computeStage(student, currentApplication(apps));
+  if (pendingTranslation && student.onboardingCompleted && PRE_APPLICATION_STAGES.has(stage)) return "in_translation";
+  return stage;
 }
 
 module.exports = { PIPELINE_STAGES, computeStage, currentApplication, flagPaymentBlocked, stageForStudent };

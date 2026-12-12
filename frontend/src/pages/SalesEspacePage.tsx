@@ -5,7 +5,7 @@ import StageStudentsDrawer, { type StageDrawerData, type StageDrawerItem } from 
 import MyCommissionsCard from "@/components/MyCommissionsCard";
 import { PassportBadge } from "@/components/PassportBadge";
 import { UserAvatar } from "@/components/ui/user-avatar";
-import { contactSalesAction, fetchSalesOverview, formatMoney, getSession, markPaymentContacted, setPaymentFollowup, updateStudentProfileByStaff, type PipelineStageKey, type SalesAttentionItem, type SalesOverview, type SalesOverviewStudent } from "@/lib/auth";
+import { assignInterviewRdv, contactSalesAction, fetchSalesOverview, formatMoney, getSession, markPaymentContacted, setPaymentFollowup, updateStudentProfileByStaff, type PipelineStageKey, type SalesAttentionItem, type SalesOverview, type SalesOverviewStudent } from "@/lib/auth";
 import { useLanguage } from "@/lib/i18n";
 import { ACTION_STYLES, salesActionCategory } from "@/lib/actionStyles";
 import { fetchWhatsAppUnread } from "@/lib/whatsapp";
@@ -28,6 +28,7 @@ import {
   Search,
   Sparkles,
   Trophy,
+  UserCheck,
   Users
 } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
@@ -57,7 +58,8 @@ const STAGE_ORDER: PipelineStageKey[] = [
   "rejected",
   "visa_rejected",
   "postponed",
-  "visa_postponed"
+  "visa_postponed",
+  "on_hold"
 ];
 
 const NOT_IN_PROGRESS: PipelineStageKey[] = ["completed", "rejected", "visa_rejected"];
@@ -66,7 +68,7 @@ const STAGE_GROUPS: Array<{ fr: string; en: string; stages: PipelineStageKey[] }
   { fr: "Dossier", en: "File", stages: ["onboarding", "no_application", "in_translation", "registration_blocked", "ready_to_apply"] },
   { fr: "Université", en: "University", stages: ["applied", "waiting_response", "interview", "accepted", "visa_payment_blocked"] },
   { fr: "Visa", en: "Visa", stages: ["visa_preparation", "visa_submitted"] },
-  { fr: "Refus et reports", en: "Refusals and postponed", stages: ["rejected", "visa_rejected", "postponed", "visa_postponed"] }
+  { fr: "Refus, reports et attente", en: "Refusals, postponed and on hold", stages: ["rejected", "visa_rejected", "postponed", "visa_postponed", "on_hold"] }
 ];
 
 function matchesFilter(student: SalesOverviewStudent, filter: Filter): boolean {
@@ -111,8 +113,84 @@ const ACTION_TITLES: Record<string, [string, string]> = {
   stalled: ["Relancer : aucune candidature", "Chase: no application"],
   "visa-docs": ["Valider les documents visa", "Validate visa documents"],
   rejected: ["Proposer une suite", "Propose a next step"],
-  intake: ["Choisir la session de départ", "Choose the departure intake"]
+  intake: ["Choisir la session de départ", "Choose the departure intake"],
+  gender: ["Renseigner le genre", "Set the gender"],
+  "choose-rdv": ["Choisir le Gestionnaire de dossiers", "Choose the file manager"]
 };
+
+// Gestionnaire de dossiers de l'entretien d'orientation : le proposé en tête, puis les spécialistes du pays,
+// puis les autres (du moins chargé au plus chargé). Un clic enregistre le choix (une seule fois).
+function RdvPicker({ item, onPick }: { item: SalesAttentionItem; onPick: (rdvId: string) => Promise<unknown> }) {
+  const { t } = useLanguage();
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState("");
+  const options = [...(item.rdvOptions || [])].sort((a, b) => Number(b.id === item.proposedRdvId) - Number(a.id === item.proposedRdvId));
+  const pick = (id: string) => {
+    setBusy(id);
+    onPick(id).finally(() => { setBusy(""); setOpen(false); });
+  };
+  return (
+    <span className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        disabled={Boolean(busy)}
+        className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg bg-indigo-600 px-3 py-2 text-xs font-bold text-white transition hover:bg-indigo-700 disabled:opacity-60"
+      >
+        <UserCheck className="h-3.5 w-3.5" aria-hidden /> {busy ? "…" : t("Choisir", "Choose")}
+      </button>
+      {open && (
+        <div className="absolute right-0 z-30 mt-2 w-72 rounded-xl border border-line bg-white p-2 shadow-lg">
+          <p className="mb-1.5 px-1 text-[11px] font-semibold text-mid">{t("Qui suivra l'étudiant jusqu'à la fin ? (choix définitif)", "Who will follow the student to the end? (final choice)")}</p>
+          {options.length === 0 && <p className="px-2.5 py-1.5 text-xs text-muted">{t("Aucun Gestionnaire de dossiers disponible.", "No file manager available.")}</p>}
+          {options.map((o) => (
+            <button
+              key={o.id}
+              type="button"
+              disabled={Boolean(busy)}
+              onClick={() => pick(o.id)}
+              className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs hover:bg-indigo-50 disabled:opacity-50"
+            >
+              <span className="min-w-0 truncate font-bold text-dark">
+                {o.name}
+                {o.id === item.proposedRdvId && <span className="ml-1.5 rounded-full bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700">{t("proposé", "suggested")}</span>}
+              </span>
+              <span className="shrink-0 text-[10px] text-muted">
+                {o.specialist ? t("spécialiste", "specialist") : t("autre", "other")} · {o.activeLoad} {t("en cours", "active")}
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
+    </span>
+  );
+}
+
+// Genre manquant (anciens comptes) : un clic sur Homme ou Femme l'enregistre et retire l'action.
+function GenderButtons({ onPick }: { onPick: (gender: "MALE" | "FEMALE") => Promise<unknown> }) {
+  const { t } = useLanguage();
+  const [busy, setBusy] = useState<"" | "MALE" | "FEMALE">("");
+  const pick = (gender: "MALE" | "FEMALE") => {
+    setBusy(gender);
+    onPick(gender).finally(() => setBusy(""));
+  };
+  return (
+    <span className="inline-flex overflow-hidden rounded-lg border border-indigo-200 bg-white" role="group" aria-label={t("Genre de l'étudiant", "Student's gender")}>
+      {([["MALE", t("Homme", "Male")], ["FEMALE", t("Femme", "Female")]] as const).map(([value, label], i) => (
+        <button
+          key={value}
+          type="button"
+          disabled={Boolean(busy)}
+          onClick={() => pick(value)}
+          className={cn("px-3 py-2 text-xs font-bold text-indigo-700 transition hover:bg-indigo-600 hover:text-white disabled:opacity-50", i > 0 && "border-l border-indigo-200")}
+        >
+          {busy === value ? "…" : label}
+        </button>
+      ))}
+    </span>
+  );
+}
 
 // Session de départ : le conseiller choisit parmi les 4 prochaines sessions ; l'alerte disparaît aussitôt.
 function IntakePicker({ intakes, onPick }: { intakes: string[]; onPick: (intake: string) => void }) {
@@ -231,6 +309,17 @@ function ActionRow({ student, item, intakes, onDone }: { student: SalesOverviewS
           <IntakePicker
             intakes={intakes}
             onPick={(intake) => updateStudentProfileByStaff(student.id, { targetIntake: intake }).then(() => onDone()).catch((err) => setError(err instanceof Error ? err.message : "Action impossible."))}
+          />
+        )}
+        {item.key === "gender" && (
+          <GenderButtons
+            onPick={(gender) => updateStudentProfileByStaff(student.id, { gender }).then(() => onDone()).catch((err) => setError(err instanceof Error ? err.message : "Action impossible."))}
+          />
+        )}
+        {item.key === "choose-rdv" && item.interviewId && (
+          <RdvPicker
+            item={item}
+            onPick={(rdvId) => assignInterviewRdv(item.interviewId!, rdvId).then(() => onDone()).catch((err) => setError(err instanceof Error ? err.message : "Action impossible."))}
           />
         )}
         {isPassport && (

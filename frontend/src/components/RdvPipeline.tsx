@@ -5,8 +5,15 @@ import { AlertTriangle } from "lucide-react";
 import { useEffect, useState } from "react";
 
 // Étapes de la partie « inscriptions universitaires » puis de la partie « visa ».
-const UNIVERSITY_STAGES: PipelineStageKey[] = ["orientation", "no_application", "in_translation", "registration_blocked", "ready_to_apply", "applied", "waiting_response", "interview", "accepted", "rejected", "postponed"];
-const VISA_STAGES: PipelineStageKey[] = ["accepted", "visa_payment_blocked", "visa_preparation", "visa_submitted", "completed", "visa_rejected", "visa_postponed"];
+const UNIVERSITY_STAGES: PipelineStageKey[] = ["orientation", "no_application", "in_translation", "registration_blocked", "ready_to_apply", "applied", "waiting_response", "interview", "accepted", "rejected", "postponed", "on_hold"];
+const VISA_STAGES: PipelineStageKey[] = ["accepted", "visa_payment_blocked", "visa_preparation", "visa_submitted", "completed", "visa_rejected", "visa_postponed", "on_hold"];
+
+// « En attente » : côté visa si l'étudiant est déjà accepté par une université, sinon côté inscriptions.
+function inMode(student: RdvPipelineStudent, mode: "university" | "visa") {
+  if (student.stage !== "on_hold") return true;
+  const accepted = student.applications.some((a) => a.status === "ACCEPTED");
+  return mode === "visa" ? accepted : !accepted;
+}
 
 export function useRdvPipeline() {
   const [students, setStudents] = useState<RdvPipelineStudent[]>([]);
@@ -20,7 +27,7 @@ export function useRdvPipeline() {
 export default function RdvPipeline({ students, mode, profilePath = (id: string) => `/rdv/etudiants/${id}` }: { students: RdvPipelineStudent[]; mode: "university" | "visa"; profilePath?: (studentId: string) => string }) {
   const { t } = useLanguage();
   const stages = mode === "visa" ? VISA_STAGES : UNIVERSITY_STAGES;
-  const visible = students.filter((student) => stages.includes(student.stage));
+  const visible = students.filter((student) => stages.includes(student.stage) && inMode(student, mode));
   const blockedStage: PipelineStageKey = mode === "visa" ? "visa_payment_blocked" : "registration_blocked";
   const blockedCount = students.filter((student) => student.stage === blockedStage).length;
   const labels: Partial<Record<PipelineStageKey, string>> =

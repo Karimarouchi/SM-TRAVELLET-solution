@@ -482,6 +482,13 @@ async function saveOnboarding(userId, body) {
   // L'université visée dans la fiche devient le premier vœu de candidature.
   await require("./universityChoiceService").ensureInitialChoice(userId).catch(() => undefined);
 
+  // Sans université : le conseiller choisit tout de suite le Gestionnaire de dossiers (réunion d'orientation).
+  if (firstOnboarding) {
+    await require("./studentInterviewService").startOrientation(userId).catch((err) => {
+      require("../logger").error("Entretien d'orientation non créé à l'onboarding", { userId, message: err.message });
+    });
+  }
+
   // Passeport à renouveler (expiré ou < 24 mois) : l'admin et le conseiller déjà
   // en charge sont prévenus, une seule fois par date saisie. Un conseiller
   // attribué à l'instant (auto-attribution) l'apprend via sa notification

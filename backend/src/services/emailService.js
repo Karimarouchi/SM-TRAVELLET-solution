@@ -516,7 +516,37 @@ async function sendEmailChangedEmail(to, prenom) {
   return { subject, text, messageId: info?.messageId || null };
 }
 
+// Mise en attente du dossier : début, nouvelle date de reprise, ou reprise. Le motif interne n'est jamais montré.
+async function sendHoldEmail(to, prenom, { kind, untilLabel }) {
+  const sender = await resolveSender();
+  const resumed = kind === "RESUMED";
+  const subject = resumed ? "Votre dossier reprend — SM Edu Travel" : kind === "CHANGED" ? "Nouvelle date de reprise de votre dossier — SM Edu Travel" : "Votre dossier est en attente — SM Edu Travel";
+  const text = resumed
+    ? `Bonjour ${prenom}, votre dossier n'est plus en attente : votre équipe SM Edu Travel reprend son suivi.`
+    : `Bonjour ${prenom}, votre dossier est en attente. Il reprendra le ${untilLabel} : votre équipe SM Edu Travel vous recontactera.`;
+  await sender.transporter.sendMail({
+    from: sender.from(),
+    to,
+    subject,
+    html: renderEmail({
+      preheader: resumed ? "Votre dossier reprend" : `Reprise le ${untilLabel}`,
+      headerLabel: "Votre dossier",
+      badge: { label: resumed ? "Dossier repris" : "En attente", tone: resumed ? "success" : "info" },
+      title: `Bonjour ${prenom}`,
+      introHtml: resumed
+        ? "Votre dossier n'est plus en attente : votre équipe reprend son suivi et reviendra vers vous rapidement."
+        : kind === "CHANGED"
+          ? "La date de reprise de votre dossier a été modifiée par votre équipe."
+          : "Votre dossier est mis en pause pour le moment. Rien n'est perdu : il reprendra à la date ci-dessous et votre équipe vous recontactera.",
+      blocks: resumed ? [] : [highlightBlock({ label: "Reprise du dossier", value: untilLabel, tone: "info" })],
+      cta: { label: "Voir mon espace", url: appUrl("/espace"), tone: "info" }
+    }),
+    text
+  });
+}
+
 module.exports = {
+  sendHoldEmail,
   sendEmailChangedEmail,
   resolveSender,
   resolveMailboxConfig,

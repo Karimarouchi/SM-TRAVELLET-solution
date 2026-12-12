@@ -220,6 +220,21 @@ app.post("/api/students/me/university-choices", requireAuth, requireRoles("STUDE
 app.get("/api/students/:id/university-choices", requireAuth, requireRoles("SALES", "ADMIN", "RDV"), universityChoiceController.listForStudent);
 app.post("/api/students/:id/university-choices", requireAuth, requireRoles("SALES", "ADMIN", "RDV"), universityChoiceController.addForStudent);
 app.delete("/api/university-choices/:id", requireAuth, requireRoles("STUDENT", "SALES", "ADMIN", "RDV"), universityChoiceController.remove);
+
+// « En attente » : tout le dossier en pause jusqu'à une date (conseiller, Gestionnaire de dossiers, admin).
+const studentHoldService = require("./services/studentHoldService");
+const holdHandler = (fn) => async (req, res) => {
+  try {
+    res.json(await fn(req));
+  } catch (error) {
+    res.status(error.status || 500).json({ error: error.status ? error.message : "Erreur serveur." });
+    if (!error.status) logger.error("Mise en attente : erreur", { message: error.message });
+  }
+};
+app.get("/api/students/me/hold", requireAuth, requireRoles("STUDENT"), holdHandler((req) => studentHoldService.getMine(req.auth.sub)));
+app.get("/api/students/:id/hold", requireAuth, requireRoles("SALES", "ADMIN", "RDV"), holdHandler((req) => studentHoldService.getForStaff(req.auth, req.params.id)));
+app.put("/api/students/:id/hold", requireAuth, requireRoles("SALES", "ADMIN", "RDV"), holdHandler((req) => studentHoldService.setHold(req.auth, req.params.id, req.body || {})));
+app.delete("/api/students/:id/hold", requireAuth, requireRoles("SALES", "ADMIN", "RDV"), holdHandler((req) => studentHoldService.resume(req.auth, req.params.id)));
 app.get("/api/students/me/interviews", requireAuth, requireRoles("STUDENT"), universityChoiceController.listInterviewsMine);
 app.get("/api/students/:id/interviews", requireAuth, requireRoles("SALES", "ADMIN", "RDV"), universityChoiceController.listInterviewsForStaff);
 app.patch("/api/interviews/:id/assign", requireAuth, requireRoles("SALES", "ADMIN"), universityChoiceController.assignInterviewRdv);
@@ -555,6 +570,24 @@ function retryReminders() {
   universityApplicationService.sendRetryReminders().catch((error) => logger.error("Échec des rappels de nouvelle tentative", { message: error.message }));
 }
 setInterval(retryReminders, 24 * 60 * 60 * 1000);
+
+// Entretien d'orientation : étudiants onboardés sans université (anciens comptes compris) et rappel
+// au Gestionnaire + admin quand la réunion est passée sans université saisie.
+function orientationMaintenance() {
+  const interviews = require("./services/studentInterviewService");
+  interviews.startMissingOrientations().catch((error) => logger.error("Échec de la création des entretiens d'orientation", { message: error.message }));
+  interviews.sendChoiceReminders().catch((error) => logger.error("Échec des rappels d'universités à saisir", { message: error.message }));
+}
+setInterval(orientationMaintenance, 60 * 60 * 1000);
+setTimeout(orientationMaintenance, 100 * 1000);
+
+// « En attente » : rappel 7 jours avant la reprise, retour du dossier à la date. « Reporté » : date de nouvelle tentative atteinte.
+function holdMaintenance() {
+  require("./services/studentHoldService").runHoldJobs().catch((error) => logger.error("Échec du suivi des dossiers en attente", { message: error.message }));
+  universityApplicationService.sendRetryDueNotifications().catch((error) => logger.error("Échec des notifications de report échu", { message: error.message }));
+}
+setInterval(holdMaintenance, 60 * 60 * 1000);
+setTimeout(holdMaintenance, 110 * 1000);
 
 function visaDocumentReminders() {
   universityApplicationService.sendVisaDocumentReminders().catch((error) => logger.error("Échec des rappels de documents visa", { message: error.message }));

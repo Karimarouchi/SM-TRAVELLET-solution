@@ -24,7 +24,8 @@ export const STAGE_META: Record<PipelineStageKey, { label: string; color: string
   rejected: { label: "Candidature refusée", color: "bg-red-50 text-red-600 border-red-200", dot: "bg-red-500" },
   visa_rejected: { label: "Visa refusé", color: "bg-red-50 text-red-600 border-red-200", dot: "bg-red-500" },
   postponed: { label: "Candidature reportée", color: "bg-orange-50 text-orange-700 border-orange-200", dot: "bg-orange-500" },
-  visa_postponed: { label: "Visa reporté", color: "bg-orange-50 text-orange-700 border-orange-200", dot: "bg-orange-500" }
+  visa_postponed: { label: "Visa reporté", color: "bg-orange-50 text-orange-700 border-orange-200", dot: "bg-orange-500" },
+  on_hold: { label: "En attente", color: "bg-stone-100 text-stone-700 border-stone-300", dot: "bg-stone-500" }
 };
 
 // Étapes de la pipeline admin ; « Entretien d'orientation » n'existe que dans celle du Gestionnaire de dossiers.

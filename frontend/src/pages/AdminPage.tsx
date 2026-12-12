@@ -46,11 +46,11 @@ function ChartCard({
   return (
     <section className={cn("rounded-[24px] border border-line bg-white p-6", className)}>
       <div className="mb-4 flex items-start justify-between gap-2">
-        <div>
+        <div className="min-w-0">
           <h2 className="font-display text-xl font-bold text-dark">{title}</h2>
           {subtitle && <p className="mt-0.5 text-xs text-muted">{subtitle}</p>}
         </div>
-        {badge}
+        {badge && <div className="shrink-0 whitespace-nowrap">{badge}</div>}
       </div>
       {children}
     </section>

@@ -9,6 +9,7 @@ import UniversityChoicesPanel from "@/components/UniversityChoicesPanel";
 import { UserAvatar } from "@/components/ui/user-avatar";
 import {
   fetchMe,
+  fetchMyHold,
   fetchMyApplications,
   fetchMyInterviews,
   type StudentInterview,
@@ -38,6 +39,7 @@ import {
   FolderOpen,
   GraduationCap,
   MessageSquare,
+  PauseCircle,
   Plane,
   Rocket,
   ShieldCheck,
@@ -118,9 +120,12 @@ export default function EspacePage() {
   const [payments, setPayments] = useState<StudentPaymentsSummary | null>(null);
   const [interview, setInterview] = useState<StudentInterview | null>(null);
   const [choiceCount, setChoiceCount] = useState<{ used: number; limit: number } | null>(null);
+  // Dossier mis en attente par l'équipe : on affiche seulement la date de reprise (le motif reste interne).
+  const [holdUntil, setHoldUntil] = useState<string | null>(null);
 
   const load = () => {
     Promise.all([
+      fetchMyHold().then((data) => setHoldUntil(data?.untilOn || null)).catch(() => undefined),
       fetchMe().then((data) => setProfile(data.profile || null)).catch(() => undefined),
       fetchMyApplications().then(setApplications).catch(() => undefined),
       fetchMyDocuments().then(setDocuments).catch(() => undefined),
@@ -281,6 +286,18 @@ export default function EspacePage() {
           </div>
         </div>
       </section>
+
+      {holdUntil && (
+        <section id="hold" className="mt-6 flex scroll-mt-24 items-center gap-3 rounded-2xl border border-stone-300 bg-stone-50 px-5 py-4">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-stone-200 text-stone-700"><PauseCircle className="h-5 w-5" aria-hidden /></span>
+          <div className="min-w-0">
+            <p className="text-sm font-bold text-dark">
+              {t("Votre dossier est en attente", "Your file is on hold")} · {t("reprise le", "resumes on")} {new Date(`${holdUntil}T12:00:00`).toLocaleDateString("fr-FR", { day: "2-digit", month: "long", year: "numeric" })}
+            </p>
+            <p className="mt-0.5 text-xs text-mid">{t("Votre équipe reprendra le suivi à cette date et vous préviendra. Une question ? Écrivez à votre conseiller(ère) sur WhatsApp.", "Your team will resume on that date and let you know. A question? Message your advisor on WhatsApp.")}</p>
+          </div>
+        </section>
+      )}
 
       {/* ── À faire maintenant ───────────────────────────────────────── */}
       <section className="mt-6" aria-labelledby="todo-title">

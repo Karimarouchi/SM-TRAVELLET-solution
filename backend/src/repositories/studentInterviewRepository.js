@@ -83,4 +83,39 @@ async function followRdvChange(studentId, countryId, rdvId, changedBy) {
   );
 }
 
-module.exports = { findConfirmedRdvId, followRdvChange, completeOpenForStudentCountry, createIfMissing, findById, listForStudent, listForRdv, listAllPending, rdvHasStudent, update };
+// Entretiens dont le conseiller n'a pas encore choisi le Gestionnaire de dossiers (action « à traiter »).
+async function listAwaitingRdvChoice(studentIds = null) {
+  if (Array.isArray(studentIds) && !studentIds.length) return [];
+  const result = await query(
+    `${SELECT} WHERE si.confirmed_at IS NULL AND si.status <> 'COMPLETED'
+     ${Array.isArray(studentIds) ? "AND si.student_id = ANY($1::uuid[])" : ""}
+     ORDER BY si.created_at ASC`,
+    Array.isArray(studentIds) ? [studentIds] : []
+  );
+  return result.rows;
+}
+
+// Réunion d'orientation passée depuis plus de 24 h sans université saisie, rappel pas encore envoyé.
+async function listChoiceReminderDue() {
+  const result = await query(
+    `${SELECT} WHERE si.status = 'SCHEDULED' AND si.confirmed_at IS NOT NULL AND si.rdv_id IS NOT NULL
+       AND si.scheduled_at < NOW() - INTERVAL '24 hours' AND si.choice_reminded_at IS NULL`
+  );
+  return result.rows;
+}
+
+// Étudiants ayant fini l'onboarding sans aucune université (jamais), ni candidature, ni entretien d'orientation.
+async function listStudentsWithoutOrientation() {
+  const result = await query(
+    `SELECT sp.user_id AS student_id
+     FROM student_profiles sp
+     JOIN users u ON u.id = sp.user_id AND u.role = 'STUDENT' AND u.is_active IS NOT FALSE
+     WHERE sp.onboarding_completed
+       AND NOT EXISTS (SELECT 1 FROM student_university_choices ch WHERE ch.student_id = sp.user_id)
+       AND NOT EXISTS (SELECT 1 FROM university_applications a WHERE a.student_id = sp.user_id)
+       AND NOT EXISTS (SELECT 1 FROM student_interviews si WHERE si.student_id = sp.user_id)`
+  );
+  return result.rows.map((r) => r.student_id);
+}
+
+module.exports = { findConfirmedRdvId, followRdvChange, completeOpenForStudentCountry, createIfMissing, findById, listForStudent, listForRdv, listAllPending, rdvHasStudent, update, listAwaitingRdvChoice, listChoiceReminderDue, listStudentsWithoutOrientation };

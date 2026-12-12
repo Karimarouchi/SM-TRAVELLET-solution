@@ -36,7 +36,8 @@ import StudentEditModal from "@/components/admin/StudentEditModal";
 import UniversityChoicesPanel from "@/components/UniversityChoicesPanel";
 import InterviewConfirmCard from "@/components/InterviewConfirmCard";
 import { InterviewCard } from "@/components/RdvInterviewsSection";
-import { fetchStudentInterviews, type StaffInterview } from "@/lib/auth";
+import { fetchStudentInterviews, fetchStudentHold, type StaffInterview, type StudentHoldState } from "@/lib/auth";
+import StudentHoldCard from "@/components/StudentHoldCard";
 import ApplicationBlockers from "@/components/ApplicationBlockers";
 import StudentNotes from "@/components/StudentNotes";
 import StudentMailLog from "@/components/StudentMailLog";
@@ -285,6 +286,15 @@ export default function StudentDetailPage() {
   };
   useEffect(loadInterviews, [id, documentStatuses]);
 
+  // « En attente » : pause complète du dossier jusqu'à une date (conseiller, Gestionnaire de dossiers, admin).
+  const canHold = role === "SALES" || role === "RDV" || role === "ADMIN";
+  const [hold, setHold] = useState<StudentHoldState | null>(null);
+  useEffect(() => {
+    if (!id || !canHold) return;
+    fetchStudentHold(id).then(setHold).catch(() => setHold(null));
+  }, [id, canHold]);
+  const onHold = Boolean(hold?.active);
+
   // Un vœu ajouté ou retiré change la checklist et les candidatures.
   const [choicesVersion, setChoicesVersion] = useState(0);
   const reloadAfterChoice = () => {
@@ -312,7 +322,14 @@ export default function StudentDetailPage() {
       reader.readAsDataURL(file);
     });
 
-  const stage = useMemo(() => stageOf(Boolean(profile?.onboardingCompleted), applications), [profile, applications]);
+  // Même règle que le pipeline : une traduction demandée non validée place l'étudiant en « Documents en traduction »
+  // tant qu'aucune candidature n'est déposée.
+  const pendingTranslation = documents.some((doc) => doc.translation && doc.translation.status !== "VALIDATED");
+  const stage = useMemo<PipelineStageKey>(() => {
+    if (onHold) return "on_hold";
+    const base = stageOf(Boolean(profile?.onboardingCompleted), applications);
+    return pendingTranslation && ["no_application", "ready_to_apply", "in_translation"].includes(base) ? "in_translation" : base;
+  }, [profile, applications, pendingTranslation, onHold]);
 
   // « Sans candidature » : on explique pourquoi (documents manquants, vœu absent…), pour le conseiller(ère) commercial(e) et l'admin.
   useEffect(() => {
@@ -326,6 +343,11 @@ export default function StudentDetailPage() {
   const docsRejected = documents.filter((d) => d.status === "REJECTED").length;
   const docsValidated = documents.filter((d) => d.status === "VALIDATED").length;
   const alerts = useMemo<Alert[]>(() => {
+    // Pause complète : rien à traiter tant que le dossier est en attente.
+    if (hold?.active) {
+      const day = new Date(`${hold.active.untilOn}T12:00:00`).toLocaleDateString("fr-FR", { day: "2-digit", month: "long", year: "numeric" });
+      return [{ key: "hold", tone: "info", text: t(`Dossier en attente jusqu'au ${day}`, `File on hold until ${day}`), target: "hold" }];
+    }
     const list: Alert[] = [];
     if (docsToReview && isReviewer) list.push({ key: "docs", tone: "warning", text: t(`${docsToReview} document${docsToReview > 1 ? "s" : ""} à valider`, `${docsToReview} document(s) to review`), target: "documents" });
     const visaToReview = visaBundles.filter((bundle) => !bundle.application.visaStatus || bundle.application.visaStatus === "PREPARATION").flatMap((bundle) => bundle.docs).filter((d) => d.status === "SUBMITTED").length;
@@ -340,7 +362,7 @@ export default function StudentDetailPage() {
     if (isReviewer && applications.some((a) => a.status === "READY_TO_APPLY" && !a.translationDoneAt)) list.push({ key: "translation", tone: "warning", text: t("Documents en traduction : confirmer la fin de la traduction", "Documents in translation: confirm when done"), target: "candidatures" });
     if (stage === "accepted") list.push({ key: "visa-prep", tone: "info", text: t("Accepté : préparer les documents visa", "Accepted: prepare visa documents"), target: "visa-documents" });
     return list;
-  }, [docsToReview, docsRejected, visaBundles, plans, profile, stage, isReviewer, applications, t]);
+  }, [docsToReview, docsRejected, visaBundles, plans, profile, stage, isReviewer, applications, hold, t]);
 
   if (loading) {
     return (
@@ -512,6 +534,7 @@ export default function StudentDetailPage() {
           <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
             {/* Colonne de travail */}
             <div className="min-w-0 space-y-6">
+              {canHold && id && hold && <StudentHoldCard studentId={id} state={hold} onChanged={setHold} />}
               {isReviewer && <InterviewConfirmCard interviews={interviews} onChanged={loadInterviews} />}
 
               {(role === "RDV" || role === "ADMIN") && interviews.some((i) => i.confirmedAt && i.status !== "COMPLETED") && (
@@ -519,7 +542,7 @@ export default function StudentDetailPage() {
                   <h2 className="flex items-center gap-2 font-display text-lg font-bold text-dark">
                     <GraduationCap className="h-5 w-5 text-brand" /> {t("Entretien d'orientation", "Orientation interview")}
                   </h2>
-                  <p className="mt-1 text-xs text-muted">{t("Documents du pays validés : organisez l'entretien avec l'étudiant, puis choisissez avec lui l'université et la filière (1 à 3).", "Country documents approved: hold the interview with the student, then choose the university and field together (1 to 3).")}</p>
+                  <p className="mt-1 text-xs text-muted">{t("Planifiez la réunion d'orientation avec l'étudiant, puis saisissez avec lui l'université et la filière (1 à 3). Vous pourrez ensuite les modifier dans « Universités visées » tant que la candidature n'est pas déposée.", "Schedule the orientation meeting with the student, then enter the university and field together (1 to 3). You can change them later in \"Target universities\" until the application is filed.")}</p>
                   <div className="mt-4 space-y-3">
                     {interviews.filter((i) => i.confirmedAt && i.status !== "COMPLETED").map((interview) => (
                       <InterviewCard key={interview.id} interview={interview} onChanged={() => { loadInterviews(); reloadAfterChoice(); }} />
@@ -627,7 +650,7 @@ export default function StudentDetailPage() {
                 </div>
               </section>
 
-              {id && <div id="choices" className="scroll-mt-24 [&>section]:mt-0"><UniversityChoicesPanel studentId={id} refreshKey={choicesVersion} onChanged={reloadAfterChoice} readOnly={!isReviewer} /></div>}
+              {id && <div id="choices" className="scroll-mt-24 [&>section]:mt-0"><UniversityChoicesPanel studentId={id} refreshKey={choicesVersion} onChanged={reloadAfterChoice} readOnly={!isReviewer && role !== "RDV"} /></div>}
             </div>
 
             {/* Colonne latérale : profil et paiements */}

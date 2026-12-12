@@ -5,19 +5,24 @@ import { cn } from "@/lib/utils";
 import {
   ArrowDownRight,
   ArrowUpRight,
+  BadgeCheck,
   Banknote,
   CalendarClock,
+  ChevronRight,
   Clock,
   Coins,
   Eye,
   EyeOff,
   GraduationCap,
+  MapPin,
   Plane,
+  Search,
   Timer,
   UserPlus,
-  UserX,
-  Wallet
+  Wallet,
+  X
 } from "lucide-react";
+import { FancySelect } from "@/components/ui/fancy-select";
 import { animate, motion, useInView } from "motion/react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
@@ -195,62 +200,127 @@ function UniversitySuccessCard() {
   const rows = tab === "conv" ? allRows.filter((r) => r.conventionnee) : tab === "non" ? allRows.filter((r) => !r.conventionnee) : allRows;
   const total = count(rows);
   const top = rows[0]?.total || 0;
-  const selectClass = "mt-1 block rounded-lg border border-line bg-white px-3 py-1.5 text-xs font-semibold text-dark";
+  const convTotal = count(rows.filter((r) => r.conventionnee));
+  const summary = [
+    { label: rows.length > 1 ? "universités" : "université", value: String(rows.length) },
+    { label: "pays", value: String(new Set(rows.map((r) => r.countryName)).size) },
+    { label: "conventionnées", value: total > 0 ? `${Math.round((convTotal / total) * 100)}%` : "–" }
+  ];
+  const filtersActive = Boolean(countryId || gender || q || tab !== "all");
+  const resetFilters = () => { setTab("all"); setCountryId(""); setGender(""); setSearch(""); };
+  const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || "?";
+  const rankTone = (i: number) => i === 0 ? "bg-amber-100 text-amber-700 ring-1 ring-amber-200" : i === 1 ? "bg-slate-200 text-slate-700" : i === 2 ? "bg-orange-100 text-orange-700" : "bg-slate-100 text-slate-500";
 
   return (
     <Card icon={GraduationCap} title="Étudiants acceptés par université" tone="bg-emerald-100 text-emerald-600" delay={0.2} className="col-span-full">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <p className="font-display text-3xl font-extrabold leading-none text-dark">{total}</p>
-          <p className="mt-1 text-[11px] text-muted">étudiant{total > 1 ? "s" : ""} avec l'université et le visa acceptés</p>
-        </div>
-        <label className="text-[11px] font-bold text-muted">Année du visa
-          <select value={year ?? ""} onChange={(event) => setYear(event.target.value ? Number(event.target.value) : null)} className="mt-1 block rounded-lg border border-line bg-white px-3 py-1.5 text-xs font-semibold text-dark">
-            <option value="">Toutes les années</option>
-            {(data?.years || []).map((value) => <option key={value} value={value}>{value}</option>)}
-          </select>
-        </label>
-      </div>
-      <div className="mt-4 flex flex-wrap items-end gap-3">
-        <div className="inline-flex rounded-full border border-line bg-white p-0.5">
-          {([["all", "Toutes", count(allRows)], ["conv", "Conventionnées", count(allRows.filter((r) => r.conventionnee))], ["non", "Non conventionnées", count(allRows.filter((r) => !r.conventionnee))]] as const).map(([key, label, n]) => (
-            <button key={key} type="button" onClick={() => setTab(key)} className={cn("rounded-full px-3 py-1 text-xs font-bold transition", tab === key ? "bg-brand text-white" : "text-mid hover:text-brand")}>
-              {label} <span className={tab === key ? "text-white/80" : "text-muted"}>{n}</span>
-            </button>
-          ))}
-        </div>
-        <label className="text-[11px] font-bold text-muted">Pays
-          <select value={countryId} onChange={(e) => setCountryId(e.target.value)} className={selectClass}>
-            <option value="">Tous les pays</option>
-            {countries.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-          </select>
-        </label>
-        <label className="text-[11px] font-bold text-muted">Genre
-          <select value={gender} onChange={(e) => setGender(e.target.value as typeof gender)} className={selectClass}>
-            <option value="">Tous</option>
-            <option value="MALE">Hommes</option>
-            <option value="FEMALE">Femmes</option>
-            <option value="NONE">Non renseigné</option>
-          </select>
-        </label>
-        <label className="min-w-[180px] flex-1 text-[11px] font-bold text-muted">Université
-          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Rechercher une université…" className={cn(selectClass, "w-full font-normal")} />
-        </label>
-      </div>
-      {error && <p className="mt-3 text-xs text-red-500">{error}</p>}
-      {!error && data && rows.length === 0 && <p className="mt-4 border-t border-line pt-3 text-xs text-muted">Aucun étudiant ne correspond à ces filtres.</p>}
-      {rows.length > 0 && (
-        <div className="mt-4 grid gap-x-8 gap-y-3 border-t border-line pt-3 md:grid-cols-2">
-          {rows.map((row) => (
-            <button key={row.id} type="button" onClick={() => void openUniversity(row)} title="Voir la liste des étudiants" className="min-w-0 rounded-lg px-2 py-1.5 text-left transition hover:bg-emerald-50/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-500">
-              <div className="mb-1 flex items-center justify-between gap-3 text-[11px]">
-                <span className="min-w-0 truncate font-semibold text-dark" title={row.name}>{row.name} <span className="font-normal text-muted">· {row.countryName}</span> <span className={cn("ml-1 rounded-full px-1.5 py-0.5 text-[10px] font-semibold", row.conventionnee ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600")}>{row.conventionnee ? "Conventionnée" : "Non conventionnée"}</span></span>
-                <strong className="shrink-0 text-dark">{row.total}</strong>
+      {/* En-tête : total, chiffres clés, année */}
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-500 px-5 py-3 text-white shadow-md shadow-emerald-500/20">
+            <p className="font-display text-3xl font-extrabold leading-none"><CountUp value={total} /></p>
+            <p className="mt-1 text-[11px] font-semibold text-white/90">étudiant{total > 1 ? "s" : ""} partis</p>
+          </div>
+          <p className="max-w-[170px] text-xs leading-snug text-muted">avec l'université <strong className="text-dark">et</strong> le visa acceptés</p>
+          <div className="flex flex-wrap gap-2">
+            {summary.map((s) => (
+              <div key={s.label} className="min-w-[84px] rounded-xl border border-line bg-slate-50/70 px-3 py-2">
+                <p className="font-display text-lg font-extrabold leading-none text-dark">{s.value}</p>
+                <p className="mt-1 text-[10px] font-semibold uppercase tracking-wide text-muted">{s.label}</p>
               </div>
-              <Bar percent={top > 0 ? (row.total / top) * 100 : 0} className="bg-emerald-500" />
+            ))}
+          </div>
+        </div>
+        <div className="w-full sm:w-48">
+          <p className="mb-1 text-[11px] font-bold text-muted">Année du visa</p>
+          <FancySelect
+            value={year === null ? "" : String(year)}
+            onChange={(v) => setYear(v ? Number(v) : null)}
+            options={[{ value: "", label: "Toutes les années" }, ...(data?.years || []).map((y) => ({ value: String(y), label: String(y) }))]}
+          />
+        </div>
+      </div>
+
+      {/* Filtres */}
+      <div className="mt-5 flex flex-wrap items-center gap-2 rounded-2xl border border-line bg-slate-50/60 p-2">
+        <div className="inline-flex max-w-full overflow-x-auto rounded-xl bg-white p-1 shadow-sm ring-1 ring-line">
+          {([["all", "Toutes", count(allRows)], ["conv", "Conventionnées", count(allRows.filter((r) => r.conventionnee))], ["non", "Non conventionnées", count(allRows.filter((r) => !r.conventionnee))]] as const).map(([key, label, n]) => (
+            <button key={key} type="button" onClick={() => setTab(key)} className={cn("shrink-0 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-bold transition", tab === key ? "bg-brand text-white shadow-sm" : "text-mid hover:bg-brand-light hover:text-brand")}>
+              {label} <span className={cn("ml-0.5 rounded-full px-1.5 py-0.5 text-[10px]", tab === key ? "bg-white/20 text-white" : "bg-slate-100 text-muted")}>{n}</span>
             </button>
           ))}
         </div>
+        <FancySelect
+          className="w-full sm:w-44"
+          value={countryId}
+          onChange={setCountryId}
+          options={[{ value: "", label: "Tous les pays" }, ...countries.map(([id, name]) => ({ value: id, label: name }))]}
+        />
+        <FancySelect
+          className="w-full sm:w-44"
+          value={gender}
+          onChange={(v) => setGender(v as typeof gender)}
+          options={[{ value: "", label: "Tous les genres" }, { value: "MALE", label: "Hommes" }, { value: "FEMALE", label: "Femmes" }, { value: "NONE", label: "Non renseigné" }]}
+        />
+        <div className="relative min-w-[200px] flex-1">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden />
+          <input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Rechercher une université…"
+            aria-label="Rechercher une université"
+            className="w-full rounded-xl border border-line bg-white py-2.5 pl-9 pr-3 text-sm text-dark outline-none transition placeholder:text-muted hover:border-brand/50 focus:border-brand focus:shadow-[0_0_0_4px_rgba(109,40,217,0.12)]"
+          />
+        </div>
+        {filtersActive && (
+          <button type="button" onClick={resetFilters} className="inline-flex items-center gap-1 rounded-xl px-3 py-2.5 text-xs font-bold text-muted transition hover:bg-white hover:text-brand">
+            <X className="h-3.5 w-3.5" /> Réinitialiser
+          </button>
+        )}
+      </div>
+
+      {error && <p className="mt-3 rounded-xl bg-red-50 px-3 py-2 text-xs text-red-600">{error}</p>}
+      {!error && data && rows.length === 0 && (
+        <div className="mt-4 flex flex-col items-center rounded-2xl border border-dashed border-line py-8 text-center">
+          <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-slate-100 text-slate-400"><GraduationCap className="h-5 w-5" /></span>
+          <p className="mt-2 text-sm font-semibold text-dark">Aucun étudiant ne correspond à ces filtres</p>
+          {filtersActive && <button type="button" onClick={resetFilters} className="mt-1 text-xs font-bold text-brand hover:underline">Réinitialiser les filtres</button>}
+        </div>
+      )}
+
+      {/* Classement */}
+      {rows.length > 0 && (
+        <ol className="mt-4 grid gap-3 md:grid-cols-2">
+          {rows.map((row, i) => {
+            const share = total > 0 ? Math.round((row.total / total) * 100) : 0;
+            return (
+              <li key={row.id} className="min-w-0">
+                <button type="button" onClick={() => void openUniversity(row)} title="Voir la liste des étudiants" className="group flex w-full min-w-0 items-center gap-3 rounded-2xl border border-line bg-white p-3 text-left transition hover:-translate-y-0.5 hover:border-emerald-300 hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-500">
+                  <span className={cn("flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[11px] font-extrabold", rankTone(i))}>{i + 1}</span>
+                  <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-50 to-teal-100 font-display text-sm font-extrabold text-emerald-700">{initials(row.name)}</span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                      <span className="min-w-0 max-w-full truncate text-sm font-bold text-dark" title={row.name}>{row.name}</span>
+                      <span className={cn("inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold", row.conventionnee ? "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200" : "bg-slate-100 text-slate-600")}>
+                        {row.conventionnee && <BadgeCheck className="h-3 w-3" />}
+                        {row.conventionnee ? "Conventionnée" : "Non conventionnée"}
+                      </span>
+                    </div>
+                    <p className="mt-0.5 flex items-center gap-1 text-[11px] text-muted"><MapPin className="h-3 w-3" aria-hidden />{row.countryName}</p>
+                    <div className="mt-2 flex items-center gap-2">
+                      <div className="min-w-0 flex-1"><Bar percent={top > 0 ? (row.total / top) * 100 : 0} className="bg-gradient-to-r from-emerald-400 to-teal-500" /></div>
+                      <span className="shrink-0 text-[10px] font-bold text-emerald-700">{share}%</span>
+                    </div>
+                  </div>
+                  <div className="shrink-0 text-right">
+                    <p className="font-display text-xl font-extrabold leading-none text-dark">{row.total}</p>
+                    <p className="mt-1 text-[10px] font-semibold text-muted">étudiant{row.total > 1 ? "s" : ""}</p>
+                  </div>
+                  <ChevronRight className="h-4 w-4 shrink-0 text-slate-300 transition group-hover:translate-x-0.5 group-hover:text-emerald-500" aria-hidden />
+                </button>
+              </li>
+            );
+          })}
+        </ol>
       )}
       <StageStudentsDrawer data={drawer} onClose={() => setDrawer(null)} />
     </Card>
@@ -302,7 +372,7 @@ export default function AdminInsightsSection() {
 
   const blur = revealed ? "" : "select-none blur-[8px]";
   const eyeLabel = revealed ? "Masquer les montants" : "Afficher les montants";
-  const { postponed, acceptance, visa, delays, finances, commissions, newStudents, withoutRdv } = data;
+  const { postponed, acceptance, visa, delays, finances, commissions, newStudents } = data;
   const maxDelay = Math.max(delays.universityDays ?? 0, delays.visaDays ?? 0, 1);
 
   return (
@@ -497,26 +567,8 @@ export default function AdminInsightsSection() {
           </div>
         </Card>
 
-        {/* Dossiers sans RDV */}
-        <Card icon={UserX} title="Acceptés sans Gestionnaire de dossiers" tone={withoutRdv > 0 ? "bg-rose-100 text-rose-600" : "bg-emerald-100 text-emerald-600"} delay={0.18} hint="Attribuer un gestionnaire de dossiers" onOpen={() => navigate("/admin/users?tab=rdv&focus=attribution-visa")}>
-          <div className="flex flex-col gap-4">
-            <div className="flex items-center gap-4">
-              <p className={cn("font-display text-5xl font-extrabold leading-none", withoutRdv > 0 ? "text-rose-500" : "text-emerald-600")}>
-                <CountUp value={withoutRdv} />
-              </p>
-              <p className="max-w-xs text-xs text-muted">
-                {withoutRdv > 0
-                  ? "dossiers acceptés par une université mais sans gestionnaire de dossiers : personne ne peut les suivre."
-                  : "Tous les dossiers acceptés ont un gestionnaire de dossiers."}
-              </p>
-            </div>
-            {withoutRdv > 0 && (
-              <Link to="/admin/users?tab=rdv&focus=attribution-visa" className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3.5 py-2 text-xs font-bold text-white transition hover:opacity-90">
-                <Clock className="h-3.5 w-3.5" /> Attribuer un Gestionnaire de dossiers
-              </Link>
-            )}
-          </div>
-        </Card>
+        {/* « Acceptés sans gestionnaire de dossiers » n'est pas une carte : c'est une action prioritaire
+            (tableau de bord admin), affichée seulement quand au moins un dossier est concerné. */}
 
         <UniversitySuccessCard />
       </div>

@@ -145,6 +145,26 @@ async function pushWorkAlerts(alerts, { scopedApplications, scopedIds }) {
     });
   }
 
+  // Onboarding terminé, Gestionnaire de dossiers pas encore choisi pour la réunion d'orientation.
+  // Sans « Reporter » : l'alerte disparaît seulement quand le choix est fait.
+  const awaitingRdv = (await require("../repositories/studentInterviewRepository").listAwaitingRdvChoice()).filter((row) => scopedIds.has(row.student_id));
+  if (awaitingRdv.length) {
+    const oldest = Math.max(...awaitingRdv.map((row) => daysSince(row.created_at)));
+    const names = awaitingRdv.map((row) => `${row.prenom || ""} ${row.nom || ""}`.trim());
+    const single = awaitingRdv.length === 1 ? awaitingRdv[0] : null;
+    alerts.push({
+      id: "choose-rdv",
+      studentId: single ? single.student_id : null,
+      student: single ? names[0] : `${awaitingRdv.length} étudiant(s) : ${names.slice(0, 3).join(", ")}${names.length > 3 ? ` +${names.length - 3}` : ""}`,
+      sales: "—",
+      problem: "Gestionnaire de dossiers à choisir (réunion d'orientation)",
+      sinceDays: oldest,
+      tone: "danger",
+      link: single ? `/conseiller/etudiants/${single.student_id}?focus=section%3Achoose-rdv` : "/admin/pipeline/no_application",
+      actionLabel: single ? "Choisir le gestionnaire" : "Voir les étudiants"
+    });
+  }
+
   // Paiement de la tranche 2 non réglé depuis N jours après l'acceptation.
   const lateVisa = scopedApplications.filter(
     (app) => app.status === "ACCEPTED" && app.visa_status !== "ACCEPTED" && blockedVisa.has(`${app.student_id}:${app.country_id}`) && daysSince(app.decision_at || app.updated_at) >= BLOCKED_PAYMENT_DAYS
@@ -332,12 +352,21 @@ async function getDashboard(query = {}, auth = null) {
   const acceptedIds = new Set(scopedApplications.filter((app) => app.status === "ACCEPTED").map((app) => app.student_id));
   const visaObtainedIds = new Set(scopedApplications.filter((app) => app.visa_status === "ACCEPTED").map((app) => app.student_id));
 
+  // Chaque étape compte les étudiants qui l'ont ATTEINTE (elle ou une étape
+  // plus loin) : un dossier créé par l'équipe peut avoir une candidature sans
+  // onboarding terminé, il a pourtant franchi cette étape. Sans ce cumul,
+  // l'entonnoir pouvait « remonter » (ex. 7 onboardings puis 9 candidatures).
+  const reachedVisa = new Set(visaObtainedIds);
+  const reachedAccepted = new Set([...acceptedIds, ...reachedVisa]);
+  const reachedApplication = new Set([...withApplicationIds, ...reachedAccepted]);
+  const reachedOnboarding = new Set([...completed.map((item) => item.id), ...reachedApplication]);
+
   const funnel = [
     { key: "inscrits", label: "Inscrits", count: scoped.length },
-    { key: "onboarding_complete", label: "Onboarding terminé", count: completed.length },
-    { key: "candidature", label: "Candidature déposée", count: withApplicationIds.size },
-    { key: "accepte", label: "Accepté par une université", count: acceptedIds.size },
-    { key: "visa_obtenu", label: "Visa obtenu", count: visaObtainedIds.size }
+    { key: "onboarding_complete", label: "Onboarding terminé", count: reachedOnboarding.size },
+    { key: "candidature", label: "Candidature déposée", count: reachedApplication.size },
+    { key: "accepte", label: "Accepté par une université", count: reachedAccepted.size },
+    { key: "visa_obtenu", label: "Visa obtenu", count: reachedVisa.size }
   ];
 
   const monthlyGrowth = buildMonthlyGrowth(scoped);
@@ -379,8 +408,11 @@ async function getDashboard(query = {}, auth = null) {
   const genderStats = { genders, withGender: genderTotal, total: destSource.length };
 
   const alerts = [];
+  // Dossiers « En attente » : aucune alerte pendant la pause.
+  const onHoldIds = await require("../repositories/studentHoldRepository").activeStudentIds();
 
   for (const student of all.filter(matches)) {
+    if (onHoldIds.has(student.id)) continue;
     if (student.onboardingCompleted && !student.assignedSalesId) {
       alerts.push({
         id: `nosales-${student.id}`,
@@ -412,7 +444,10 @@ async function getDashboard(query = {}, auth = null) {
       });
     }
   }
-  await pushWorkAlerts(alerts, { scopedApplications, scopedIds });
+  await pushWorkAlerts(alerts, {
+    scopedApplications: scopedApplications.filter((app) => !onHoldIds.has(app.student_id)),
+    scopedIds: new Set([...scopedIds].filter((id) => !onHoldIds.has(id)))
+  });
   alerts.sort((a, b) => b.sinceDays - a.sinceDays);
   // Entretien université / rendez-vous visa à J-15 et dossier visa non déposé : en tête, avec « Reporter » / « Terminer » propres à chaque utilisateur.
   let finalAlerts = alerts;
@@ -424,6 +459,11 @@ async function getDashboard(query = {}, auth = null) {
     }));
     finalAlerts = [...dossierAlerts, ...(await priority.filterGrouped(auth.sub, alerts))];
   }
+  // Dossier accepté sans gestionnaire : personne ne le suit. Toujours en tête,
+  // pour ne jamais être coupé par la limite d'affichage.
+  // Même chose pour le Gestionnaire à choisir après l'onboarding (juste derrière).
+  const pinned = ["accepted-without-rdv", "choose-rdv"].map((id) => finalAlerts.find((alert) => alert.id === id)).filter(Boolean);
+  if (pinned.length) finalAlerts = [...pinned, ...finalAlerts.filter((alert) => !pinned.includes(alert))];
 
   const salesPerformance = board.sales
     .map((item) => {
@@ -521,6 +561,8 @@ async function getStudentsOverview() {
     require("./paymentService").blockedRegistrationKeys(),
     require("../repositories/paymentRepository").listPlans()
   ]);
+  const inTranslation = await require("../repositories/translationRepository").studentsWithPending(rows.map((r) => r.id));
+  const holdUntil = await require("../repositories/studentHoldRepository").activeUntilByStudent();
 
   // Paiement d'un étudiant = son plan le plus avancé : « full » (tout réglé), « tranche1 » (tranche 1 réglée), sinon « none ».
   const paymentByStudent = new Map();
@@ -551,7 +593,8 @@ async function getStudentsOverview() {
       birthDate: student.dateNaissance,
       targetIntake: row.target_intake || "",
       assignedSalesName: row.sales_prenom ? `${row.sales_prenom} ${row.sales_nom}` : null,
-      stage: stageForStudent(student, apps, blockedKeys, registrationKeys),
+      stage: stageForStudent({ ...student, onHold: holdUntil.has(row.id) }, apps, blockedKeys, registrationKeys, inTranslation.has(row.id)),
+      holdUntil: holdUntil.get(row.id) || null,
       applications: apps.map((app) => ({
         id: app.id,
         countryName: app.country_name,

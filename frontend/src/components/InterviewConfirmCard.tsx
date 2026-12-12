@@ -4,7 +4,7 @@ import { useLanguage } from "@/lib/i18n";
 import { CheckCircle2, UserCheck } from "lucide-react";
 import { useEffect, useState } from "react";
 
-// Carte du conseiller : dès que les documents d'un pays sont validés, il choisit le Gestionnaire de dossiers.
+// Carte du conseiller : dès la fin de l'onboarding, il choisit le Gestionnaire de dossiers (réunion d'orientation).
 // Le choix se fait une seule fois : la carte disparaît et cette personne suit l'étudiant jusqu'à la fin.
 function Row({ interview, onChanged }: { interview: StaffInterview; onChanged: () => void }) {
   const { t } = useLanguage();
@@ -71,15 +71,15 @@ export default function InterviewConfirmCard({ interviews, onChanged }: { interv
   if (!pending.length) return null;
 
   return (
-    <section className="rounded-[24px] border border-amber-300 bg-amber-50/60 p-5 shadow-sm sm:p-6">
+    <section id="choose-rdv" className="scroll-mt-24 rounded-[24px] border border-amber-300 bg-amber-50/60 p-5 shadow-sm sm:p-6">
       <h2 className="flex items-center gap-2 font-display text-lg font-bold text-dark">
         <UserCheck className="h-5 w-5 text-brand" aria-hidden />
         {t("Choisir le Gestionnaire de dossiers", "Choose the file manager")}
       </h2>
       <p className="mt-1 text-xs text-muted">
         {t(
-          "Les documents sont validés. Choisissez la personne qui suivra l'étudiant jusqu'à la fin de son parcours : ce choix se fait une seule fois.",
-          "Documents are approved. Choose who will follow the student until the end of the journey: this choice is made only once."
+          "Choisissez la personne qui fera la réunion d'orientation (choix des universités) et suivra l'étudiant jusqu'à la fin de son parcours : ce choix se fait une seule fois.",
+          "Choose who will hold the orientation meeting (choice of universities) and follow the student until the end of the journey: this choice is made only once."
         )}
       </p>
       <div className="mt-4 space-y-3">

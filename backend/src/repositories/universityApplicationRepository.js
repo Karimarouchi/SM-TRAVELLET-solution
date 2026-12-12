@@ -297,6 +297,22 @@ async function listRetryDue(daysAhead = 7) {
   return result.rows;
 }
 
+// Dossiers reportés dont la date de nouvelle tentative est atteinte, pas encore signalés.
+async function listRetryReached() {
+  const result = await query(
+    `SELECT ua.*, cu.name AS university_name, c.name AS country_name,
+            u.prenom AS student_prenom, u.nom AS student_nom
+     FROM university_applications ua
+     JOIN countries c ON c.id = ua.country_id
+     JOIN country_universities cu ON cu.id = ua.university_id
+     JOIN users u ON u.id = ua.student_id
+     WHERE ua.status = 'POSTPONED' AND ua.retry_on IS NOT NULL
+       AND ua.retry_on <= CURRENT_DATE
+       AND ua.retry_due_notified_at IS NULL`
+  );
+  return result.rows;
+}
+
 async function countVisaObtainedThisMonth() {
   const result = await query(
     `SELECT COUNT(*)::int AS count
@@ -406,5 +422,6 @@ module.exports = {
   listPaymentFollowupsDue,
   listAllActive,
   listRetryDue,
+  listRetryReached,
   countVisaObtainedThisMonth
 };

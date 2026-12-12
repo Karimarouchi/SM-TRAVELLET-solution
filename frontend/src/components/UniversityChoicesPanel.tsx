@@ -80,9 +80,14 @@ export default function UniversityChoicesPanel({ studentId, onChanged, readOnly 
   }, [countryId]);
 
   const full = summary ? summary.used >= summary.limit : false;
-  // Nouveau parcours : seul le Gestionnaire de dossiers (ou l'admin) ajoute les universités ; les anciens dossiers gardent l'ajout.
-  const isAdmin = getSession()?.user.role === "ADMIN";
-  const canAdd = !readOnly && Boolean(summary?.legacy || isAdmin);
+  // Nouveau parcours : seuls le Gestionnaire de dossiers et l'admin ajoutent, retirent ou remplacent les universités ;
+  // les anciens dossiers gardent l'ancien fonctionnement (ajout par l'étudiant / le conseiller).
+  const role = getSession()?.user.role;
+  const isAdmin = role === "ADMIN";
+  const isRdv = staff && role === "RDV";
+  const legacy = Boolean(summary?.legacy);
+  const canAdd = !readOnly && (legacy || isAdmin || isRdv);
+  const canRemoveAny = !readOnly && !(role === "SALES" && !legacy);
   const interview = interviews[0];
 
   const reset = () => {
@@ -234,14 +239,14 @@ export default function UniversityChoicesPanel({ studentId, onChanged, readOnly 
             {canAdd
               ? t("Aucune candidature en cours. Ajoutez l'université et la filière que vous visez.", "No application in progress. Add the university and field you are aiming for.")
               : staff
-                ? t("Aucune université choisie pour l'instant : elles sont choisies par le Gestionnaire de dossiers lors de l'entretien, une fois les documents du pays validés.", "No university chosen yet: the file manager chooses them during the interview, once the country documents are approved.")
+                ? t("Aucune université choisie pour l'instant : le Gestionnaire de dossiers les saisit après la réunion d'orientation avec l'étudiant.", "No university chosen yet: the file manager enters them after the orientation meeting with the student.")
                 : interview?.status === "SCHEDULED" && interview.scheduledAt
                   ? t(`Votre entretien avec le Gestionnaire de dossiers est prévu le ${new Date(interview.scheduledAt).toLocaleString("fr-FR")}. Il choisira avec vous votre université.`, `Your interview with the file manager is on ${new Date(interview.scheduledAt).toLocaleString("fr-FR")}. They will choose your university with you.`)
                   : interview && !interview.confirmedAt
-                    ? t("Vos documents sont validés : votre conseiller(ère) désigne le Gestionnaire de dossiers qui choisira avec vous votre université.", "Your documents are approved: your advisor is appointing the file manager who will choose your university with you.")
+                    ? t("Votre conseiller(ère) désigne le Gestionnaire de dossiers qui choisira avec vous votre université. En attendant, déposez les documents de votre pays.", "Your advisor is appointing the file manager who will choose your university with you. Meanwhile, upload your country documents.")
                     : interview
-                    ? t("Vos documents sont validés : un Gestionnaire de dossiers va vous contacter pour un entretien et choisir avec vous votre université.", "Your documents are approved: a file manager will contact you for an interview and choose your university with you.")
-                    : t("Déposez et faites valider les documents de votre pays : ensuite, un Gestionnaire de dossiers choisira avec vous votre université lors d'un entretien.", "Upload your country documents and get them approved: then a file manager will choose your university with you during an interview.")}
+                    ? t("Un Gestionnaire de dossiers va vous contacter pour une réunion et choisir avec vous votre université. En attendant, déposez les documents de votre pays.", "A file manager will contact you for a meeting and choose your university with you. Meanwhile, upload your country documents.")
+                    : t("Un Gestionnaire de dossiers choisira avec vous votre université lors d'une réunion. En attendant, déposez les documents de votre pays.", "A file manager will choose your university with you during a meeting. Meanwhile, upload your country documents.")}
           </p>
         ) : (
           summary.choices.map((choice) => {
@@ -275,14 +280,16 @@ export default function UniversityChoicesPanel({ studentId, onChanged, readOnly 
                 )}
                 {missingDocs && (
                   <p className="mt-2 rounded-lg bg-amber-50 px-3 py-1.5 text-[11px] font-semibold text-amber-800">
-                    {staff
+                    {isRdv
+                      ? t("Université hors conventions : le conseiller définit ses documents spécifiques (il est prévenu).", "Non-partner university: the advisor defines its specific documents (they are notified).")
+                      : staff
                       ? t("Université hors conventions : ajoutez ses documents spécifiques dans le bloc au-dessus de la liste des documents (ou aucun).", "Non-partner university: add its specific documents in the block above the documents list (or none).")
                       : t("Université hors conventions : votre conseiller(ère) commercial(e) définira les documents spécifiques demandés.", "Non-partner university: your advisor will define the specific documents required.")}
                   </p>
                 )}
 
                 <div className="mt-3 flex flex-wrap items-center gap-2">
-                  {removable && !readOnly && (
+                  {removable && canRemoveAny && (
                     <button
                       type="button"
                       onClick={() => remove(choice)}

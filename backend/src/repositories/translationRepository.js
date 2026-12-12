@@ -57,4 +57,14 @@ async function pendingNames(studentId) {
   return result.rows.map((r) => r.doc_name);
 }
 
-module.exports = { listForStudent, findById, create, remove, setFile, review, pendingNames };
+// Étudiants (parmi ids) ayant au moins une traduction demandée non validée : étape « Documents en traduction ».
+async function studentsWithPending(ids) {
+  if (!ids.length) return new Set();
+  const result = await query(
+    "SELECT DISTINCT student_id FROM student_translations WHERE status <> 'VALIDATED' AND student_id = ANY($1::uuid[])",
+    [ids]
+  );
+  return new Set(result.rows.map((r) => r.student_id));
+}
+
+module.exports = { listForStudent, findById, create, remove, setFile, review, pendingNames, studentsWithPending };

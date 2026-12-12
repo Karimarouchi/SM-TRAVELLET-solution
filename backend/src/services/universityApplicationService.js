@@ -1330,7 +1330,9 @@ async function setPaymentFollowup(auth, applicationId, date) {
 // contact, ou à la date qu'il a choisie) et que l'étudiant n'a toujours rien payé.
 async function sendPaymentFollowups() {
   const rows = await appRepo.listPaymentFollowupsDue(PAYMENT_RECALL_DAYS);
+  const onHold = await require("../repositories/studentHoldRepository").activeStudentIds(rows.map((r) => r.student_id));
   for (const row of rows) {
+    if (onHold.has(row.student_id)) continue; // dossier « En attente » : pas de relance pendant la pause
     const registrationPhase = row.status === "READY_TO_APPLY";
     if (registrationPhase ? !(await paymentService.registrationPaymentDue(row.student_id, row.country_id)) : await paymentService.isVisaGateOpen(row.student_id, row.country_id)) continue;
     if (!row.sales_id) continue;
@@ -1570,9 +1572,12 @@ async function listMineForRdv(auth, rdvUserId) {
   }
   if (rdvUserId && !roles.includes("ADMIN")) throw fail("Action réservée à l'admin.", 403);
   const rows = await appRepo.listForRdv(rdvUserId || auth.sub);
+  // Étudiant en attente (pause complète) : aucune tâche ne doit sortir pour lui jusqu'à la date de reprise.
+  const holdUntil = await require("./studentHoldService").activeUntilByStudent([...new Set(rows.map((r) => r.student_id))]);
   return Promise.all(
     rows.map(async (r) => ({
       ...dto(r),
+      studentHoldUntil: holdUntil.get(r.student_id) || null,
       studentName: `${r.student_prenom} ${r.student_nom}`.trim(),
       studentEmail: r.student_email,
       coverOwnerName: r.cover_owner_name || null,
@@ -1595,8 +1600,10 @@ async function postpone(auth, applicationId, payload) {
   await assertApplicationAccess(auth, application);
 
   const visaRefused = application.visa_status === "REJECTED";
-  const kind = visaRefused ? "VISA" : "APPLICATION";
-  const refused = application.status === "REJECTED" || (visaRefused && ["ACCEPTED", "CLOSED"].includes(application.status));
+  // Dossier déjà reporté : on change seulement la date (et la rentrée / la note), le type de report reste le même.
+  const alreadyPostponed = application.status === "POSTPONED";
+  const kind = alreadyPostponed ? application.postponed_kind || (visaRefused ? "VISA" : "APPLICATION") : visaRefused ? "VISA" : "APPLICATION";
+  const refused = alreadyPostponed || application.status === "REJECTED" || (visaRefused && ["ACCEPTED", "CLOSED"].includes(application.status));
   if (!refused) throw fail("Seul un dossier refusé peut être reporté.", 400);
 
   const retryOn = /^\d{4}-\d{2}-\d{2}$/.test(String(payload.retryOn || "")) ? String(payload.retryOn) : "";
@@ -1612,17 +1619,18 @@ async function postpone(auth, applicationId, payload) {
     retry_on: retryOn,
     retry_intake: intake || null,
     postponed_note: note || null,
-    retry_reminder_sent_at: null
+    retry_reminder_sent_at: null,
+    retry_due_notified_at: null
   });
   // Le vœu est libéré : l'étudiant n'a plus de candidature « en cours » ici.
-  if (kind === "APPLICATION" && application.choice_id) await choiceRepo.withdraw(application.choice_id);
+  if (!alreadyPostponed && kind === "APPLICATION" && application.choice_id) await choiceRepo.withdraw(application.choice_id);
   await recordHistory(
     applicationId,
     application.student_id,
     application.status,
     "POSTPONED",
     auth.sub,
-    `${kind === "VISA" ? "Visa" : "Candidature"} reporté(e) : nouvelle tentative le ${retryOn}${intake ? ` (${intake})` : ""}.${note ? ` ${note}` : ""}`
+    `${kind === "VISA" ? "Visa" : "Candidature"} ${alreadyPostponed ? "— nouvelle date de tentative" : "reporté(e) : nouvelle tentative"} le ${retryOn}${intake ? ` (${intake})` : ""}.${note ? ` ${note}` : ""}`
   );
   await notifyStudent(
     application,
@@ -1679,6 +1687,30 @@ async function sendRetryReminders() {
     if (row.sales_id) await notificationService.notify(row.sales_id, { ...payload, link: notificationService.focusLink(`/conseiller/etudiants/${row.student_id}`, "section:candidatures") });
     await appRepo.update(row.id, { retry_reminder_sent_at: new Date() });
   }
+}
+
+// Date de nouvelle tentative atteinte (dossier refusé « Reporté ») : admin, conseiller et gestionnaire
+// sont prévenus une fois ; le gestionnaire relance depuis la fiche (« Relancer maintenant »).
+async function sendRetryDueNotifications() {
+  const rows = await appRepo.listRetryReached();
+  for (const row of rows) {
+    const who = `${row.student_prenom} ${row.student_nom}`.trim();
+    const what = row.postponed_kind === "VISA" ? "Redéposer le visa" : "Retenter la candidature";
+    const payload = {
+      type: "APPLICATION_UPDATE",
+      title: `Date de report atteinte · ${what} : ${who}`,
+      body: `${row.university_name} (${row.country_name}) : la nouvelle tentative était prévue le ${frDateOnly(row.retry_on)}. Relancez le dossier, changez la date ou abandonnez.`
+    };
+    if (row.assigned_rdv_id) await notificationService.notify(row.assigned_rdv_id, { ...payload, link: notificationService.focusLink(`/rdv/etudiants/${row.student_id}`, "section:candidatures"), coverItem: row.student_id, coverScope: "RDV" }).catch(() => undefined);
+    if (row.sales_id) await notificationService.notify(row.sales_id, { ...payload, link: notificationService.focusLink(`/conseiller/etudiants/${row.student_id}`, "section:candidatures") }).catch(() => undefined);
+    await notificationService.notifyAdmins({ ...payload, link: notificationService.focusLink(`/conseiller/etudiants/${row.student_id}`, "section:candidatures") }).catch(() => undefined);
+    await appRepo.update(row.id, { retry_due_notified_at: new Date() });
+  }
+}
+
+function frDateOnly(value) {
+  const ymd = dateOnly(value);
+  return ymd ? new Date(`${ymd}T12:00:00`).toLocaleDateString("fr-FR", { day: "2-digit", month: "long", year: "numeric" }) : "—";
 }
 
 function tunisDay(date = new Date()) {
@@ -1914,6 +1946,7 @@ module.exports = {
   postpone,
   retryPostponed,
   sendRetryReminders,
+  sendRetryDueNotifications,
   sendVisaDocumentReminders,
   sendEmbassyDayNotifications,
   sendStudyDateReminders,
