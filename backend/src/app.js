@@ -470,6 +470,7 @@ app.put("/api/admin/rdv-assignments/:id", requireAuth, requireRoles("ADMIN"), ad
 app.get("/api/admin/rdv/:id/pipeline", requireAuth, requireRoles("ADMIN"), universityChoiceController.rdvPipeline);
 app.get("/api/admin/rdv/:id/applications", requireAuth, requireRoles("ADMIN"), universityApplicationController.listMineForRdv);
 app.get("/api/admin/rdv/:id/students", requireAuth, requireRoles("ADMIN"), adminController.listRdvStudents);
+app.get("/api/admin/rdv/:id/orientations", requireAuth, requireRoles("ADMIN"), adminController.listRdvOrientations);
 app.get("/api/admin/rdv-unassigned-applications", requireAuth, requireRoles("ADMIN"), adminController.listUnassignedVisaApplications);
 
 // Admin programmes management routes — ADMIN ou permission MANAGE_PROGRAMMES

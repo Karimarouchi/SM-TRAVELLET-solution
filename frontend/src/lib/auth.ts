@@ -2020,6 +2020,21 @@ export async function fetchRdvStudents(rdvUserId: string): Promise<RdvStudent[]>
   return request<RdvStudent[]>(`/api/admin/rdv/${rdvUserId}/students`);
 }
 
+// Étudiants suivis par le Gestionnaire seulement via l'entretien d'orientation (id = entretien).
+export type RdvOrientation = {
+  id: string;
+  studentId: string;
+  studentName: string;
+  studentEmail: string;
+  countryId: string;
+  countryName: string;
+  status: "ORIENTATION" | "ORIENTATION_DONE";
+};
+
+export async function fetchRdvOrientations(rdvUserId: string): Promise<RdvOrientation[]> {
+  return request<RdvOrientation[]>(`/api/admin/rdv/${rdvUserId}/orientations`);
+}
+
 export type UnassignedVisaApplication = {
   id: string;
   studentId: string;

@@ -1,4 +1,4 @@
-import { type RdvMyApplication } from "@/lib/auth";
+import { type RdvMyApplication, type RdvPipelineStudent } from "@/lib/auth";
 import { useLanguage } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { ArrowRight, Search, UserRound } from "lucide-react";
@@ -27,19 +27,36 @@ function stepLabel(app: RdvMyApplication, t: (fr: string, en: string) => string)
 }
 
 // Recherche parmi TOUS les étudiants affectés au Gestionnaire de dossiers (candidatures en cours, visas, reportées, terminées).
-export default function RdvStudentSearch({ applications }: { applications: RdvMyApplication[] }) {
+// Avec la pipeline : les étudiants suivis via l'entretien d'orientation (sans candidature chez lui)
+// sont aussi comptés, pour avoir le même total que la colonne « Affectation » de l'admin.
+export default function RdvStudentSearch({ applications, pipeline = [] }: { applications: RdvMyApplication[]; pipeline?: RdvPipelineStudent[] }) {
   const { t } = useLanguage();
   const [query, setQuery] = useState("");
 
   const students = useMemo(() => {
-    const map = new Map<string, { id: string; name: string; email: string; apps: RdvMyApplication[] }>();
+    const map = new Map<string, { id: string; name: string; email: string; apps: RdvMyApplication[]; note?: string }>();
     for (const app of applications) {
       const entry = map.get(app.studentId) || { id: app.studentId, name: app.studentName, email: app.studentEmail, apps: [] };
       entry.apps.push(app);
       map.set(app.studentId, entry);
     }
+    for (const student of pipeline) {
+      if (map.has(student.id)) continue;
+      const country = student.interview?.countryName;
+      map.set(student.id, {
+        id: student.id,
+        name: `${student.prenom} ${student.nom}`.trim(),
+        email: student.email,
+        apps: [],
+        note: student.applications.length
+          ? student.applications.map((a) => `${a.countryName} · ${a.universityName}`).join("  |  ")
+          : student.stage === "orientation"
+          ? t(`Entretien d'orientation${country ? ` · ${country}` : ""}`, `Orientation interview${country ? ` · ${country}` : ""}`)
+          : t(`Orientation terminée${country ? ` · ${country}` : ""}`, `Orientation done${country ? ` · ${country}` : ""}`)
+      });
+    }
     return [...map.values()].sort((a, b) => a.name.localeCompare(b.name));
-  }, [applications]);
+  }, [applications, pipeline, t]);
 
   const q = norm(query.trim());
   const results = q ? students.filter((s) => norm(`${s.name} ${s.email}`).includes(q)) : [];
@@ -70,7 +87,7 @@ export default function RdvStudentSearch({ applications }: { applications: RdvMy
                       <span className="min-w-0">
                         <span className="block truncate text-sm font-bold text-dark">{s.name}</span>
                         <span className="block truncate text-[11px] text-muted">
-                          {s.apps.map((a) => `${a.countryName} · ${a.universityName} (${stepLabel(a, t)})`).join("  |  ")}
+                          {s.apps.length ? s.apps.map((a) => `${a.countryName} · ${a.universityName} (${stepLabel(a, t)})`).join("  |  ") : s.note}
                         </span>
                       </span>
                     </span>

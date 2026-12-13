@@ -1141,6 +1141,23 @@ async function listRdvStudents(rdvUserId) {
   }));
 }
 
+// Étudiants suivis par le Gestionnaire uniquement via l'entretien d'orientation
+// (colonne « Affectation » : même total que sa pipeline).
+async function listRdvOrientations(rdvUserId) {
+  const user = await users.findById(rdvUserId);
+  if (!user) throw fail("Utilisateur introuvable.", 404);
+  const rows = await require("./rdvPipelineService").orientationOnly(rdvUserId);
+  return rows.map((r) => ({
+    id: r.id,
+    studentId: r.student_id,
+    studentName: `${r.prenom} ${r.nom}`.trim(),
+    studentEmail: r.email,
+    countryId: r.country_id,
+    countryName: r.country_name,
+    status: r.status === "COMPLETED" ? "ORIENTATION_DONE" : "ORIENTATION"
+  }));
+}
+
 async function setRdvCountries(rdvUserId, countryIds) {
   const user = await users.findById(rdvUserId);
   if (!user) throw fail("Utilisateur introuvable.", 404);
@@ -1155,4 +1172,4 @@ async function setRdvCountries(rdvUserId, countryIds) {
   return { rdvUserId, countryIds: ids };
 }
 
-module.exports = { updateStaffAccount, impersonateStaff, sendStaffPasswordReset, getBoard, getDashboard, getStudentsOverview, setStudentActive, getSettings, updateSettings, createSales, setSalesActive, transferAndBlockSales, deleteSales, getStudentDeletionPreview, deleteStudent, getUserAccess, setUserRoles, setUserPermissions, createRdv, listRdv, listRdvAssignments, listRdvStudents, setRdvCountries, listUnassignedVisaApplications };
+module.exports = { updateStaffAccount, impersonateStaff, sendStaffPasswordReset, getBoard, getDashboard, getStudentsOverview, setStudentActive, getSettings, updateSettings, createSales, setSalesActive, transferAndBlockSales, deleteSales, getStudentDeletionPreview, deleteStudent, getUserAccess, setUserRoles, setUserPermissions, createRdv, listRdv, listRdvAssignments, listRdvStudents, listRdvOrientations, setRdvCountries, listUnassignedVisaApplications };

@@ -119,6 +119,23 @@ async function listForRdv(rdvUserId) {
   return result.rows;
 }
 
+// Étudiants dont le dossier en cours est suivi par un autre Gestionnaire que $1
+// (et aucun dossier en cours chez $1) : ils ne comptent pas chez $1.
+async function studentsFollowedElsewhere(rdvUserId, studentIds) {
+  if (!studentIds.length) return new Set();
+  const result = await query(
+    `SELECT DISTINCT o.student_id FROM university_applications o
+     WHERE o.student_id = ANY($2::uuid[]) AND o.status <> 'CLOSED'
+       AND o.assigned_rdv_id IS NOT NULL AND o.assigned_rdv_id <> $1
+       AND NOT EXISTS (
+         SELECT 1 FROM university_applications m
+         WHERE m.student_id = o.student_id AND m.status <> 'CLOSED'
+           AND (m.assigned_rdv_id = $1 OR leave_handler(m.assigned_rdv_id, m.student_id, 'RDV') = $1))`,
+    [rdvUserId, studentIds]
+  );
+  return new Set(result.rows.map((row) => row.student_id));
+}
+
 // Réattribution : les dossiers clôturés de l'étudiant suivent le nouveau Gestionnaire.
 async function moveClosedForStudent(studentId, fromRdvId, toRdvId) {
   const result = await query(
@@ -438,6 +455,7 @@ module.exports = {
   update,
   listForRdv,
   moveClosedForStudent,
+  studentsFollowedElsewhere,
   countActiveForRdv,
   addHistory,
   listHistoryForStudent,

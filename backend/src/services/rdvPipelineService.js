@@ -37,13 +37,39 @@ async function applicationsOf(studentIds) {
   return result.rows;
 }
 
+// Entretiens d'orientation qui font compter l'étudiant chez le Gestionnaire (même règle
+// pour sa pipeline, sa recherche et la colonne « Affectation » de l'admin) :
+// un entretien en cours compte toujours ; un entretien terminé ne compte plus si le
+// dossier en cours de l'étudiant est suivi par un autre Gestionnaire.
+async function countedInterviews(rdvUserId, assigned, interviews) {
+  const assignedIds = new Set(assigned.map((a) => a.student_id));
+  const doneOnly = [...new Set(interviews.filter((i) => i.status === "COMPLETED" && !assignedIds.has(i.student_id)).map((i) => i.student_id))];
+  const elsewhere = await appRepo.studentsFollowedElsewhere(rdvUserId, doneOnly);
+  return interviews.filter((i) => i.status !== "COMPLETED" || assignedIds.has(i.student_id) || !elsewhere.has(i.student_id));
+}
+
+// Étudiants comptés chez le Gestionnaire uniquement par leur entretien d'orientation
+// (aucune candidature chez lui) : un par étudiant, l'entretien en cours d'abord.
+async function orientationOnly(rdvUserId) {
+  const [assigned, all] = await Promise.all([appRepo.listForRdv(rdvUserId), interviewRepo.listForRdv(rdvUserId)]);
+  const assignedIds = new Set(assigned.map((a) => a.student_id));
+  const byStudent = new Map();
+  for (const interview of await countedInterviews(rdvUserId, assigned, all)) {
+    if (assignedIds.has(interview.student_id)) continue;
+    const current = byStudent.get(interview.student_id);
+    if (!current || (current.status === "COMPLETED" && interview.status !== "COMPLETED")) byStudent.set(interview.student_id, interview);
+  }
+  return [...byStudent.values()];
+}
+
 async function getMine(auth, rdvUserId) {
   // Un admin n'a pas de portefeuille propre : sa pipeline complète est celle de l'espace admin.
   // Il peut en revanche consulter celle d'un Gestionnaire précis (rdvUserId).
   const target = rdvUserId && authRoles(auth).includes("ADMIN") ? rdvUserId : auth.sub;
   if (target === auth.sub && !authRoles(auth).includes("RDV")) return { students: [] };
 
-  const [assigned, interviews] = await Promise.all([appRepo.listForRdv(target), interviewRepo.listForRdv(target)]);
+  const [assigned, allInterviews] = await Promise.all([appRepo.listForRdv(target), interviewRepo.listForRdv(target)]);
+  const interviews = await countedInterviews(target, assigned, allInterviews);
 
   // Étudiants suivis : candidatures qui lui sont confiées + entretiens d'orientation confirmés pour lui.
   const followed = [...new Set([...assigned.map((a) => a.student_id), ...interviews.map((i) => i.student_id)])];
@@ -104,4 +130,4 @@ async function getMine(auth, rdvUserId) {
   return { students };
 }
 
-module.exports = { getMine };
+module.exports = { getMine, orientationOnly };

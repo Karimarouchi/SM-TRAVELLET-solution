@@ -1,9 +1,11 @@
 import {
   assignApplicationRdv,
+  assignInterviewRdv,
   createRdvAccount,
   fetchAssignmentBoard,
   fetchPublicCountries,
   fetchRdvAssignments,
+  fetchRdvOrientations,
   fetchRdvStudents,
   fetchRdvUsers,
   fetchUnassignedVisaApplications,
@@ -17,6 +19,7 @@ import {
   type BoardSales,
   type Country,
   type RdvAssignment,
+  type RdvOrientation,
   type RdvStudent,
   type RdvUser,
   type UnassignedVisaApplication
@@ -24,7 +27,7 @@ import {
 import { SkeletonPage, SkeletonRows } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { UserAvatar } from "@/components/ui/user-avatar";
-import { BarChart3, GraduationCap, LayoutGrid, List, Mail, MapPinOff, Phone, Plane, Plus, ShieldCheck, Trophy, Users, Users2, X, ArrowRightLeft } from "lucide-react";
+import { BarChart3, GraduationCap, LayoutGrid, List, Mail, MapPinOff, MessagesSquare, Phone, Plane, Plus, ShieldCheck, Trophy, Users, Users2, X, ArrowRightLeft } from "lucide-react";
 import { DragEvent, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link, Navigate, useSearchParams } from "react-router-dom";
@@ -41,6 +44,12 @@ const RDV_STATUS_META: Record<string, { label: string; color: string }> = {
   REJECTED: { label: "Refusé", color: "bg-red-50 text-red-600 border-red-200" },
   CLOSED: { label: "Clôturé", color: "bg-slate-100 text-slate-500 border-slate-200" },
   POSTPONED: { label: "Reporté", color: "bg-amber-50 text-amber-700 border-amber-200" }
+};
+
+// Étudiant suivi seulement via l'entretien d'orientation (colonne « Affectation »).
+const ORIENTATION_META: Record<string, { label: string; color: string }> = {
+  ORIENTATION: { label: "Entretien d'orientation", color: "bg-fuchsia-50 text-fuchsia-700 border-fuchsia-200" },
+  ORIENTATION_DONE: { label: "Orientation terminée", color: "bg-fuchsia-50 text-fuchsia-700 border-fuchsia-200" }
 };
 
 const ADDITIONAL_ROLES = [
@@ -433,8 +442,15 @@ function SalesTab({ board, onOpenAccess, onChanged }: { board: AssignmentBoard |
 
 /* ─── Attribution des dossiers visa : glisser-déposer, exactement comme
    le tableau d'affectation des Conseillers(ères) commerciaux(ales) ─────────────────────────── */
-type VisaCardFile = { id: string; studentId: string; studentName: string; countryName: string; universityName: string; status?: string };
+type VisaCardFile = { id: string; studentId: string; studentName: string; countryName: string; universityName: string; status?: string; kind?: "interview" };
 type DraggableVisaCard = { studentId: string; studentName: string; files: VisaCardFile[] };
+
+// Glisser-déposer : un entretien d'orientation est marqué « i: », une candidature non.
+const fileToken = (file: VisaCardFile) => (file.kind === "interview" ? `i:${file.id}` : file.id);
+
+function orientationFiles(rows: RdvOrientation[]): VisaCardFile[] {
+  return rows.map((row) => ({ id: row.id, studentId: row.studentId, studentName: row.studentName, countryName: row.countryName, universityName: "Orientation", status: row.status, kind: "interview" }));
+}
 
 // Une carte par étudiant : tous ses dossiers de la colonne, qui se déplacent ensemble.
 function studentCards(files: VisaCardFile[]): DraggableVisaCard[] {
@@ -455,7 +471,7 @@ function visibleFiles(files: VisaCardFile[]) {
 
 function RdvStudentCard({ card, onMove }: { card: DraggableVisaCard; onMove: () => void }) {
   function onDragStart(event: DragEvent<HTMLElement>) {
-    event.dataTransfer.setData("text/plain", card.files.map((file) => file.id).join(","));
+    event.dataTransfer.setData("text/plain", card.files.map(fileToken).join(","));
     event.dataTransfer.effectAllowed = "move";
   }
 
@@ -473,11 +489,13 @@ function RdvStudentCard({ card, onMove }: { card: DraggableVisaCard; onMove: () 
       </div>
       <ul className="mt-2 space-y-2">
         {visibleFiles(card.files).map((file) => {
-          const meta = file.status ? (RDV_STATUS_META[file.status] || { label: file.status, color: "bg-slate-100 text-slate-500 border-slate-200" }) : null;
+          const meta = file.status ? (RDV_STATUS_META[file.status] || ORIENTATION_META[file.status] || { label: file.status, color: "bg-slate-100 text-slate-500 border-slate-200" }) : null;
           return (
-            <li key={file.id} className="min-w-0">
+            <li key={fileToken(file)} className="min-w-0">
               <p className="flex items-center gap-1.5 truncate text-[11px] text-muted">
-                <GraduationCap className="h-3 w-3 shrink-0 text-brand" /> {file.universityName} · {file.countryName}
+                {file.kind === "interview"
+                  ? <><MessagesSquare className="h-3 w-3 shrink-0 text-fuchsia-600" /> Orientation · {file.countryName}</>
+                  : <><GraduationCap className="h-3 w-3 shrink-0 text-brand" /> {file.universityName} · {file.countryName}</>}
               </p>
               {meta && (
                 <span className={cn("mt-1 inline-flex rounded-full border px-2 py-0.5 text-[10px] font-bold", meta.color)}>
@@ -577,10 +595,12 @@ function RdvDropColumn({
 function RdvAssignmentBoard({
   rdvUsers,
   studentsByRdv,
+  orientationsByRdv,
   onChanged
 }: {
   rdvUsers: RdvUser[];
   studentsByRdv: Record<string, RdvStudent[]>;
+  orientationsByRdv: Record<string, RdvOrientation[]>;
   onChanged: () => void;
 }) {
   const [unassigned, setUnassigned] = useState<UnassignedVisaApplication[]>([]);
@@ -593,10 +613,14 @@ function RdvAssignmentBoard({
 
   useEffect(() => { loadUnassigned(); }, []);
 
-  async function onDropCard(applicationIds: string[], rdvUserId: string) {
+  // tokens : id de candidature, ou « i:<id> » pour un entretien d'orientation (l'entretien suit la carte).
+  async function onDropCard(tokens: string[], rdvUserId: string) {
     setError("");
     try {
-      for (const applicationId of applicationIds) await assignApplicationRdv(applicationId, rdvUserId);
+      for (const token of tokens) {
+        if (token.startsWith("i:")) await assignInterviewRdv(token.slice(2), rdvUserId);
+        else await assignApplicationRdv(token, rdvUserId);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Attribution impossible.");
     }
@@ -631,7 +655,7 @@ function RdvAssignmentBoard({
             dropId={rdv.id}
             inactive={!rdv.isActive}
             droppable={rdv.isActive}
-            cards={studentCards(studentsByRdv[rdv.id] || [])}
+            cards={studentCards([...(studentsByRdv[rdv.id] || []), ...orientationFiles(orientationsByRdv[rdv.id] || [])])}
             onDropCard={onDropCard}
             onMoveCard={(card, fromId) => setMoveTarget({ card, fromId })}
           />
@@ -654,7 +678,7 @@ function RdvAssignmentBoard({
                   onClick={async () => {
                     const target = moveTarget;
                     setMoveTarget(null);
-                    await onDropCard(target.card.files.map((file) => file.id), r.id);
+                    await onDropCard(target.card.files.map(fileToken), r.id);
                   }}
                   className="flex w-full items-center gap-3 rounded-2xl border border-line px-3 py-2.5 text-left transition hover:border-brand hover:bg-brand-light/40"
                 >
@@ -833,6 +857,7 @@ function RdvTab({ onNewRdv, onOpenAccess }: { onNewRdv: () => void; onOpenAccess
   const [countries, setCountries] = useState<Country[]>([]);
   const [assignments, setAssignments] = useState<RdvAssignment[]>([]);
   const [studentsByRdv, setStudentsByRdv] = useState<Record<string, RdvStudent[]>>({});
+  const [orientationsByRdv, setOrientationsByRdv] = useState<Record<string, RdvOrientation[]>>({});
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState("");
   const [viewMode, setViewMode] = useState<"cards" | "table">("cards");
@@ -847,8 +872,12 @@ function RdvTab({ onNewRdv, onOpenAccess }: { onNewRdv: () => void; onOpenAccess
       setRdvUsers(users);
       setCountries(countryList);
       setAssignments(assignmentList);
-      const entries = await Promise.all(users.map(async (u) => [u.id, await fetchRdvStudents(u.id).catch(() => [])] as const));
+      const [entries, orientations] = await Promise.all([
+        Promise.all(users.map(async (u) => [u.id, await fetchRdvStudents(u.id).catch(() => [])] as const)),
+        Promise.all(users.map(async (u) => [u.id, await fetchRdvOrientations(u.id).catch(() => [])] as const))
+      ]);
       setStudentsByRdv(Object.fromEntries(entries));
+      setOrientationsByRdv(Object.fromEntries(orientations));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Impossible de charger les Gestionnaires de dossiers.");
     } finally {
@@ -1028,7 +1057,7 @@ function RdvTab({ onNewRdv, onOpenAccess }: { onNewRdv: () => void; onOpenAccess
       )}
       {error && <p className="mt-2 text-xs text-red-500">{error}</p>}
 
-      <RdvAssignmentBoard rdvUsers={rdvUsers} studentsByRdv={studentsByRdv} onChanged={load} />
+      <RdvAssignmentBoard rdvUsers={rdvUsers} studentsByRdv={studentsByRdv} orientationsByRdv={orientationsByRdv} onChanged={load} />
     </div>
   );
 }

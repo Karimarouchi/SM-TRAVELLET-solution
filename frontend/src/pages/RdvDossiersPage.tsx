@@ -840,7 +840,7 @@ export default function RdvDossiersPage() {
 
       <RdvPipeline students={pipeline} mode="university" />
 
-      <RdvStudentSearch applications={applications} />
+      <RdvStudentSearch applications={applications} pipeline={pipeline} />
 
       <RdvPriorityActions />
 
@@ -1076,7 +1076,7 @@ export function RdvVisasPage() {
 
       <RdvPipeline students={pipeline} mode="visa" />
 
-      <RdvStudentSearch applications={applications} />
+      <RdvStudentSearch applications={applications} pipeline={pipeline} />
 
       <section className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label={t("Indicateurs", "Indicators")}>
         <KpiTile icon={FileText} label={t("En préparation", "In preparation")} value={board.visaPrep.length} hint={t("dossiers en cours", "files in progress")} tone="bg-sky-100 text-sky-600"

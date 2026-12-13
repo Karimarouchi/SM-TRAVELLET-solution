@@ -188,6 +188,14 @@ async function listRdvStudents(req, res) {
   }
 }
 
+async function listRdvOrientations(req, res) {
+  try {
+    res.json(await adminService.listRdvOrientations(req.params.id));
+  } catch (error) {
+    handle(res, error);
+  }
+}
+
 async function studentDeletionPreview(req, res) {
   try {
     res.json(await adminService.getStudentDeletionPreview(req.params.id));
@@ -293,4 +301,4 @@ module.exports = {
   updateStaffAccount,
   sendStaffPasswordReset,
   impersonateStaff,
-  insights, universitySuccess, universityStudents, indicatorList, dashboard, board, studentsOverview, setStudentActive, getSettings, updateSettings, teamPerformance, userPerformance, autoAssignShares, saveAutoAssignShares, studentDeletionPreview, deleteStudent, createSales, setSalesActive, transferSales, deleteSales, getUserAccess, setUserRoles, setUserPermissions, createRdv, listRdv, listRdvAssignments, listRdvStudents, setRdvCountries, listUnassignedVisaApplications };
+  insights, universitySuccess, universityStudents, indicatorList, dashboard, board, studentsOverview, setStudentActive, getSettings, updateSettings, teamPerformance, userPerformance, autoAssignShares, saveAutoAssignShares, studentDeletionPreview, deleteStudent, createSales, setSalesActive, transferSales, deleteSales, getUserAccess, setUserRoles, setUserPermissions, createRdv, listRdv, listRdvAssignments, listRdvStudents, listRdvOrientations, setRdvCountries, listUnassignedVisaApplications };
