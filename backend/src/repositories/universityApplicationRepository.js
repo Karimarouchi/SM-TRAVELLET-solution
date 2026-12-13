@@ -374,6 +374,8 @@ async function findAcceptedWithoutRdv() {
      JOIN country_universities cu ON cu.id = ua.university_id
      JOIN users stu ON stu.id = ua.student_id
      WHERE ua.status = 'ACCEPTED' AND ua.assigned_rdv_id IS NULL
+       -- Anciens étudiants importés : statistiques seulement, aucun dossier à attribuer.
+       AND NOT EXISTS (SELECT 1 FROM student_profiles sp WHERE sp.user_id = ua.student_id AND sp.imported_year IS NOT NULL)
      ORDER BY COALESCE(ua.decision_at, ua.updated_at) ASC`
   );
   return result.rows;

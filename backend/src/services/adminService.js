@@ -50,6 +50,8 @@ function mapStudent(row) {
     gender: row.gender || "",
     currentStudyLevel: row.current_study_level || "",
     preferredCountries: row.preferred_countries || [],
+    // Ancien étudiant importé (fichier Excel) : son année ; null pour un étudiant de la plateforme.
+    importedYear: row.imported_year || null,
     // Le tableau n'affiche que l'état et la date, jamais le numéro.
     passportStatus: passport.passportStatus({ hasPassport: row.has_passport, expiresOn: row.passport_expires_on ? passport.formatExpiry(row.passport_expires_on) : null }),
     passportExpiresOn: passport.formatExpiry(row.passport_expires_on),
@@ -120,7 +122,7 @@ function inRange(iso, start, end) {
 const BLOCKED_PAYMENT_DAYS = 7;
 const NO_APPLICATION_DAYS = 14;
 
-async function pushWorkAlerts(alerts, { scopedApplications, scopedIds }) {
+async function pushWorkAlerts(alerts, { scopedApplications, scopedIds, importedIds = new Set() }) {
   const paymentService = require("./paymentService");
   const [blockedVisa, blockedReg, stalled] = await Promise.all([
     paymentService.blockedVisaKeys(),
@@ -129,7 +131,7 @@ async function pushWorkAlerts(alerts, { scopedApplications, scopedIds }) {
   ]);
 
   // Acceptés sans gestionnaire de dossiers.
-  const unassigned = scopedApplications.filter((app) => app.status === "ACCEPTED" && !app.assigned_rdv_id);
+  const unassigned = scopedApplications.filter((app) => app.status === "ACCEPTED" && !app.assigned_rdv_id && !importedIds.has(app.student_id));
   if (unassigned.length) {
     const oldest = Math.max(...unassigned.map((app) => daysSince(app.decision_at || app.updated_at)));
     alerts.push({
@@ -288,7 +290,8 @@ async function getBoard() {
   const mapped = allStudentsResult.rows.map(mapStudent);
   return {
     autoAssignSales,
-    unassigned: mapped.filter((item) => !item.assignedSalesId),
+    // Les anciens étudiants importés n'ont pas de conseiller : ils ne sont pas à affecter.
+    unassigned: mapped.filter((item) => !item.assignedSalesId && !item.importedYear),
     sales: salesRows.map((row) => ({
       id: row.id,
       prenom: row.prenom,
@@ -413,7 +416,7 @@ async function getDashboard(query = {}, auth = null) {
 
   for (const student of all.filter(matches)) {
     if (onHoldIds.has(student.id)) continue;
-    if (student.onboardingCompleted && !student.assignedSalesId) {
+    if (student.onboardingCompleted && !student.assignedSalesId && !student.importedYear) {
       alerts.push({
         id: `nosales-${student.id}`,
         studentId: student.id,
@@ -446,7 +449,8 @@ async function getDashboard(query = {}, auth = null) {
   }
   await pushWorkAlerts(alerts, {
     scopedApplications: scopedApplications.filter((app) => !onHoldIds.has(app.student_id)),
-    scopedIds: new Set([...scopedIds].filter((id) => !onHoldIds.has(id)))
+    scopedIds: new Set([...scopedIds].filter((id) => !onHoldIds.has(id))),
+    importedIds: new Set(all.filter((student) => student.importedYear).map((student) => student.id))
   });
   alerts.sort((a, b) => b.sinceDays - a.sinceDays);
   // Entretien université / rendez-vous visa à J-15 et dossier visa non déposé : en tête, avec « Reporter » / « Terminer » propres à chaque utilisateur.
@@ -589,8 +593,9 @@ async function getStudentsOverview() {
       ...student,
       isActive: row.is_active !== false,
       dossierStage: row.dossier_stage || "DOCUMENTS",
-      paymentStatus: paymentByStudent.get(row.id) || "none",
-      birthDate: student.dateNaissance,
+      paymentStatus: student.importedYear ? "imported" : paymentByStudent.get(row.id) || "none",
+      // Ancien étudiant importé : date de naissance inconnue (pas comptée dans les âges), pas de paiement à suivre.
+      birthDate: student.importedYear ? "" : student.dateNaissance,
       targetIntake: row.target_intake || "",
       assignedSalesName: row.sales_prenom ? `${row.sales_prenom} ${row.sales_nom}` : null,
       stage: stageForStudent({ ...student, onHold: holdUntil.has(row.id) }, apps, blockedKeys, registrationKeys, inTranslation.has(row.id)),

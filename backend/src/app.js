@@ -434,6 +434,10 @@ app.get("/api/admin/insights/universities", requireAuth, requireRoles("ADMIN"), 
 app.get("/api/admin/dashboard", requireAuth, requireRoles("ADMIN"), adminController.dashboard);
 app.get("/api/admin/board", requireAuth, requireRoles("ADMIN"), adminController.board);
 app.get("/api/admin/students-overview", requireAuth, requireRoles("ADMIN"), adminController.studentsOverview);
+app.post("/api/admin/student-imports/preview", requireAuth, requireRoles("ADMIN"), adminController.importStudentsPreview);
+app.post("/api/admin/student-imports", requireAuth, requireRoles("ADMIN"), adminController.importStudents);
+app.get("/api/admin/student-imports", requireAuth, requireRoles("ADMIN"), adminController.listStudentImports);
+app.delete("/api/admin/student-imports/:id", requireAuth, requireRoles("ADMIN"), adminController.deleteStudentImport);
 app.patch("/api/admin/students/:id/active", requireAuth, requireRoles("ADMIN"), adminController.setStudentActive);
 app.get("/api/admin/settings", requireAuth, requireRoles("ADMIN"), adminController.getSettings);
 app.put("/api/admin/settings", requireAuth, requireRoles("ADMIN"), adminController.updateSettings);

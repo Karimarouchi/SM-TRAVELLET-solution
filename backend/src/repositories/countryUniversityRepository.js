@@ -4,7 +4,7 @@ async function findByCountry(countryId) {
   const result = await query(
     `SELECT id, country_id, name, active, source, display_order, created_at, updated_at
      FROM country_universities
-     WHERE country_id = $1
+     WHERE country_id = $1 AND source <> 'IMPORT'
      ORDER BY display_order ASC, name ASC`,
     [countryId]
   );
@@ -17,7 +17,7 @@ async function findActiveByCountryIds(countryIds) {
     `SELECT cu.id, cu.country_id, cu.name, c.name AS country_name
      FROM country_universities cu
      JOIN countries c ON c.id = cu.country_id
-     WHERE cu.active = true AND cu.country_id = ANY($1::uuid[])
+     WHERE cu.active = true AND cu.source <> 'IMPORT' AND cu.country_id = ANY($1::uuid[])
      ORDER BY c.display_order ASC, cu.display_order ASC, cu.name ASC`,
     [countryIds]
   );
@@ -52,6 +52,15 @@ async function create({ countryId, name, displayOrder = 0, active = true, source
 async function findOrCreate({ countryId, name, active = true, source = "ADMIN" }) {
   const trimmed = String(name || "").trim();
   const existing = await findByCountryAndName(countryId, trimmed);
+  // Université créée par un import d'anciens étudiants (invisible) : saisie à nouveau pour un vrai
+  // dossier, elle devient une université normale de cette source.
+  if (existing && existing.source === "IMPORT") {
+    const promoted = await query(
+      `UPDATE country_universities SET source = $2, active = $3, import_batch_id = NULL, updated_at = NOW() WHERE id = $1 RETURNING *`,
+      [existing.id, source, active]
+    );
+    return promoted.rows[0];
+  }
   if (existing) return existing;
   try {
     return await create({ countryId, name: trimmed, active, source });

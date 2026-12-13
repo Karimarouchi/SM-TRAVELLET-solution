@@ -422,12 +422,39 @@ export type StudentOverview = {
   governorate?: string;
   gender?: string;
   birthDate?: string;
-  paymentStatus?: "none" | "tranche1" | "full";
+  paymentStatus?: "none" | "tranche1" | "full" | "imported";
   targetIntake?: string;
+  // Ancien étudiant importé (fichier Excel) : son année. Absent pour un étudiant de la plateforme.
+  importedYear?: number | null;
   stage: PipelineStageKey;
   applications: StudentApplicationSummary[];
   blockers?: StudentBlockers | null;
 };
+
+// ── Import des anciens étudiants (années passées, pour des statistiques complètes) ──
+export type StudentImportRow = { line: number; nom: string; prenom: string; region: string; genre: string; universite: string; pays: string; visa: string; annee: string };
+export type StudentImportPreviewRow = StudentImportRow & { status: "ok" | "error" | "duplicate"; message: string; newUniversity: boolean };
+export type StudentImportPreview = {
+  summary: { total: number; ok: number; errors: number; duplicates: number; visaAccepted: number; visaRejected: number; newUniversities: { country: string; name: string }[] };
+  rows: StudentImportPreviewRow[];
+};
+export type StudentImportBatch = { id: string; fileName: string | null; rowCount: number; students: number; years: number[]; createdAt: string; createdByName: string | null };
+
+export async function previewStudentImport(rows: StudentImportRow[]) {
+  return request<StudentImportPreview>("/api/admin/student-imports/preview", { method: "POST", body: JSON.stringify({ rows }) });
+}
+
+export async function confirmStudentImport(rows: StudentImportRow[], fileName: string) {
+  return request<{ batchId: string; imported: number; duplicates: number; newUniversities: number }>("/api/admin/student-imports", { method: "POST", body: JSON.stringify({ rows, fileName }) });
+}
+
+export async function fetchStudentImports() {
+  return request<StudentImportBatch[]>("/api/admin/student-imports");
+}
+
+export async function deleteStudentImport(id: string) {
+  return request<{ removed: number }>(`/api/admin/student-imports/${id}`, { method: "DELETE" });
+}
 
 export async function fetchStudentsOverview() {
   return request<{ stages: PipelineStage[]; intakes?: string[]; students: StudentOverview[] }>("/api/admin/students-overview");

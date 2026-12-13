@@ -1,7 +1,7 @@
 import { getSession, fetchStudentsOverview, setStudentActive, type StudentOverview } from "@/lib/auth";
 import { SkeletonPage } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
-import { ShieldCheck, Ban, CheckCircle2, ChevronLeft, ChevronRight, GraduationCap, Search, Trash2, Unlock, UserCog, Users } from "lucide-react";
+import { ShieldCheck, Ban, CheckCircle2, ChevronLeft, ChevronRight, FileSpreadsheet, GraduationCap, Search, Trash2, Unlock, UserCog, Users } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { TeamSection } from "@/pages/AdminSalesPage";
@@ -9,6 +9,7 @@ import { EMPTY_PIPELINE_FILTERS, EMPTY_TABLE_FILTERS, PipelineFilterBar, TableFi
 import ManagersSection from "@/components/admin/ManagersSection";
 import StudentsPipelineBoard, { StageBadge } from "@/components/admin/StudentsPipelineBoard";
 import DeleteStudentModal from "@/components/admin/DeleteStudentModal";
+import StudentImportModal from "@/components/admin/StudentImportModal";
 import { PassportBadge } from "@/components/PassportBadge";
 
 const STUDENTS_PAGE_SIZE = 8;
@@ -83,7 +84,7 @@ function StudentsTable({
           <div className="flex items-start justify-between gap-3">
             <Link to={profilePath(student)} className="min-w-0 flex-1" aria-label={`Ouvrir le profil de ${student.prenom} ${student.nom}`}>
               <p className="truncate text-sm font-bold text-dark">{student.prenom} {student.nom}</p>
-              <p className="truncate text-xs text-muted">{student.email}</p>
+              <p className="truncate text-xs text-muted">{student.importedYear ? `Ancien étudiant · ${student.importedYear}` : student.email}</p>
               <span className="mt-1 inline-block text-[11px] font-bold text-brand">Voir le profil →</span>
             </Link>
             {!student.isActive && (
@@ -94,7 +95,7 @@ function StudentsTable({
           </div>
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <StageBadge stage={student.stage} />
-            <PassportBadge status={student.passportStatus} expiresOn={student.passportExpiresOn} monthsLeft={student.passportMonthsLeft} />
+            {!student.importedYear && <PassportBadge status={student.passportStatus} expiresOn={student.passportExpiresOn} monthsLeft={student.passportMonthsLeft} />}
           </div>
           <div className="mt-3 flex items-center justify-between gap-3 border-t border-line pt-3">
             <p className="min-w-0 truncate text-xs text-mid">
@@ -133,13 +134,13 @@ function StudentsTable({
                 {/* Vrai lien (clavier, ouverture dans un nouvel onglet) ; le clic sur la ligne entière fait pareil. */}
                 <Link to={profilePath(student)} onClick={(e) => e.stopPropagation()} className="block hover:underline">
                   <p className="text-xs font-bold text-dark">{student.prenom} {student.nom}</p>
-                  <p className="text-[11px] text-muted">{student.email}</p>
+                  <p className="text-[11px] text-muted">{student.importedYear ? `Ancien étudiant · ${student.importedYear}` : student.email}</p>
                 </Link>
               </td>
               <td className="px-4 py-3 hidden sm:table-cell text-xs text-mid">{student.assignedSalesName || "—"}</td>
               <td className="px-4 py-3"><StageBadge stage={student.stage} /></td>
               <td className="px-4 py-3 hidden md:table-cell">
-                <PassportBadge status={student.passportStatus} expiresOn={student.passportExpiresOn} monthsLeft={student.passportMonthsLeft} showDate />
+                {student.importedYear ? <span className="text-xs text-muted">—</span> : <PassportBadge status={student.passportStatus} expiresOn={student.passportExpiresOn} monthsLeft={student.passportMonthsLeft} showDate />}
               </td>
               <td className="px-4 py-3 hidden md:table-cell">
                 {student.isActive ? (
@@ -230,6 +231,7 @@ export default function AdminUsersPage() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<StudentOverview | null>(null);
   const [notice, setNotice] = useState("");
+  const [showImport, setShowImport] = useState(false);
 
   const load = () => {
     setLoading(true);
@@ -245,7 +247,8 @@ export default function AdminUsersPage() {
     const q = search.trim().toLowerCase();
     if (!q) return students;
     return students.filter((s) =>
-      `${s.prenom} ${s.nom} ${s.email}`.toLowerCase().includes(q)
+      // Ancien étudiant importé : recherche par nom ou par année (son adresse est interne).
+      (s.importedYear ? `${s.prenom} ${s.nom} ${s.importedYear}` : `${s.prenom} ${s.nom} ${s.email}`).toLowerCase().includes(q)
     );
   }, [students, search]);
 
@@ -324,7 +327,7 @@ export default function AdminUsersPage() {
       {notice && <p role="status" className="mt-4 rounded-xl bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-700">{notice}</p>}
 
       {/* ── Recherche ────────────────────────────────────────────────────── */}
-      <div className="mt-6">
+      <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
         <div className="relative w-full max-w-xs sm:w-72">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted" />
           <input
@@ -335,7 +338,16 @@ export default function AdminUsersPage() {
             className="w-full rounded-xl border border-line bg-white py-2 pl-9 pr-3 text-xs outline-none focus:border-brand"
           />
         </div>
+        {/* Étudiants des années passées (fichier Excel) : pour des statistiques complètes. */}
+        <button
+          type="button"
+          onClick={() => setShowImport(true)}
+          className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-white px-4 py-2 text-xs font-bold text-mid shadow-sm transition hover:border-brand hover:text-brand"
+        >
+          <FileSpreadsheet className="h-3.5 w-3.5" /> Importer d'anciens étudiants
+        </button>
       </div>
+      {showImport && <StudentImportModal onClose={() => setShowImport(false)} onImported={load} />}
 
       {loading && <SkeletonPage className="mt-6" />}
 

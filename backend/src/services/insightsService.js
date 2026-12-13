@@ -148,7 +148,8 @@ async function newStudents() {
 
 async function withoutRdv() {
   const { rows } = await query(
-    `SELECT COUNT(*)::int AS count FROM university_applications WHERE status = 'ACCEPTED' AND assigned_rdv_id IS NULL`
+    `SELECT COUNT(*)::int AS count FROM university_applications ua WHERE ua.status = 'ACCEPTED' AND ua.assigned_rdv_id IS NULL
+       AND NOT EXISTS (SELECT 1 FROM student_profiles sp WHERE sp.user_id = ua.student_id AND sp.imported_year IS NOT NULL)`
   );
   return rows[0].count;
 }

@@ -212,7 +212,7 @@ async function listAll({ page = 1, pageSize = 50, search = "" } = {}) {
             sp.onboarding_completed, sp.onboarding_completed_at, sp.assigned_sales_id,
             sp.residence_country, sp.target_field, sp.phone, sp.city, sp.current_study_level,
             sp.governorate, sp.gender,
-            sp.preferred_countries,
+            sp.preferred_countries, sp.imported_year,
             COUNT(*) OVER()::int AS total_count
      FROM users u
      LEFT JOIN student_profiles sp ON sp.user_id = u.id
@@ -235,7 +235,7 @@ async function listAllOverview() {
             sp.dossier_stage, sp.residence_country, sp.target_field, sp.phone, sp.city,
             sp.governorate, sp.gender, sp.target_intake,
             sp.current_study_level, sp.preferred_countries,
-            sp.has_passport, sp.passport_expires_on,
+            sp.has_passport, sp.passport_expires_on, sp.imported_year,
             sal.prenom AS sales_prenom, sal.nom AS sales_nom
      FROM users u
      LEFT JOIN student_profiles sp ON sp.user_id = u.id

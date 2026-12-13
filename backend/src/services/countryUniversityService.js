@@ -53,7 +53,18 @@ async function listActiveForCountryIds(countryIds) {
 async function createUniversity(countryId, payload) {
   await assertCountryExists(countryId);
   const name = normalizeName(payload.name);
-  if (await universityRepo.findByCountryAndName(countryId, name)) {
+  const existing = await universityRepo.findByCountryAndName(countryId, name);
+  // Université créée par un import d'anciens étudiants (invisible) : elle devient l'université conventionnée,
+  // et les anciens étudiants restent rattachés à elle dans les statistiques.
+  if (existing && existing.source === "IMPORT") {
+    const promoted = await require("../../db").query(
+      `UPDATE country_universities SET name = $2, source = 'ADMIN', active = true, display_order = $3, import_batch_id = NULL, updated_at = NOW()
+       WHERE id = $1 RETURNING *`,
+      [existing.id, name, Number(payload.displayOrder) || 0]
+    );
+    return dto(promoted.rows[0]);
+  }
+  if (existing) {
     throw fail("Cette université existe déjà pour ce pays.", 409);
   }
   const row = await universityRepo.create({ countryId, name, displayOrder: Number(payload.displayOrder) || 0 });

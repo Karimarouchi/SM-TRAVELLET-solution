@@ -193,21 +193,21 @@ const TABLE_LABELS: Record<keyof TableFilters, string> = {
   destination: "Destination", university: "Université", convention: "Convention", payment: "Paiement", region: "Région", field: "Spécialité", age: "Âge", gender: "Sexe", rdv: "Gestionnaire", sales: "Conseiller", intake: "Session"
 };
 
-const PAYMENT_LABEL: Record<string, string> = { none: "Aucun paiement", tranche1: "Tranche 1 payée", full: "Payé en totalité" };
+const PAYMENT_LABEL: Record<string, string> = { none: "Aucun paiement", tranche1: "Tranche 1 payée", full: "Payé en totalité", imported: "Ancien étudiant (importé)" };
 
 // Export Excel (CSV ; avec BOM UTF-8 pour que les accents s'ouvrent bien) de la liste affichée, filtres compris.
 function exportStudents(list: StudentOverview[]) {
   const cell = (value: unknown) => `"${String(value ?? "").replace(/"/g, '""')}"`;
-  const header = ["Prénom", "Nom", "E-mail", "Téléphone", "Session", "Sexe", "Âge", "Région", "Spécialité", "Destinations", "Universités", "Convention", "Gestionnaire(s) de dossier", "Conseiller", "Étape", "Paiement", "Compte"];
+  const header = ["Prénom", "Nom", "E-mail", "Téléphone", "Session", "Sexe", "Âge", "Région", "Spécialité", "Destinations", "Universités", "Convention", "Gestionnaire(s) de dossier", "Conseiller", "Étape", "Paiement", "Compte", "Année (ancien étudiant)"];
   const rows = list.map((s) => {
     const age = ageOf(s.birthDate);
     const universities = Array.from(new Set(s.applications.map((a) => a.universityName)));
     const conventions = new Set(s.applications.map((a) => (a.conventionnee ? "Conventionnée" : "Non conventionnée")));
     const rdvs = Array.from(new Set(s.applications.map((a) => a.rdvName).filter(Boolean)));
     return [
-      s.prenom, s.nom, s.email, s.phone, s.targetIntake || "", s.gender === "MALE" ? "Homme" : s.gender === "FEMALE" ? "Femme" : "", age ?? "", s.governorate || "", s.targetField || "",
+      s.prenom, s.nom, s.importedYear ? "" : s.email, s.phone, s.targetIntake || "", s.gender === "MALE" ? "Homme" : s.gender === "FEMALE" ? "Femme" : "", age ?? "", s.governorate || "", s.targetField || "",
       destinationsOf(s).join(" / "), universities.join(" / "), [...conventions].join(" / "), rdvs.join(" / "), s.assignedSalesName || "",
-      STAGE_META[s.stage]?.label || s.stage, PAYMENT_LABEL[s.paymentStatus || "none"], s.isActive ? "Actif" : "Bloqué"
+      STAGE_META[s.stage]?.label || s.stage, PAYMENT_LABEL[s.paymentStatus || "none"], s.isActive ? "Actif" : "Bloqué", s.importedYear ? String(s.importedYear) : ""
     ];
   });
   const csv = "\uFEFF" + [header, ...rows].map((row) => row.map(cell).join(";")).join("\r\n");
@@ -297,7 +297,7 @@ export function TableFilterBar({ students, filtered, value, onChange, intakes = 
       <div className="mt-4 flex flex-wrap gap-x-8 gap-y-4 border-t border-slate-100 pt-4">
         <Segmented
           icon="💳" label="Paiement" value={value.payment} onChange={(v) => set("payment", v)}
-          options={[{ id: "", label: "Tous" }, { id: "none", label: "Aucun", count: countPayment("none") }, { id: "tranche1", label: "Tranche 1", count: countPayment("tranche1") }, { id: "full", label: "Full paid", count: countPayment("full") }]}
+          options={[{ id: "", label: "Tous" }, { id: "none", label: "Aucun", count: countPayment("none") }, { id: "tranche1", label: "Tranche 1", count: countPayment("tranche1") }, { id: "full", label: "Full paid", count: countPayment("full") }, ...(countPayment("imported") ? [{ id: "imported", label: "Anciens étudiants (importés)", count: countPayment("imported") }] : [])]}
         />
         <Segmented
           icon="🏛️" label="Type d'université" value={value.convention} onChange={(v) => set("convention", v)}

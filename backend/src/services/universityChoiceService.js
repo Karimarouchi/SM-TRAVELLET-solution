@@ -240,7 +240,8 @@ async function ensureInitialChoice(studentId) {
     const candidate = await countryRepo.findByNameCaseInsensitive(countryName);
     if (!candidate || !candidate.active) continue;
     const found = await universityRepo.findByCountryAndName(candidate.id, profile.target_university);
-    if (found) {
+    // Université d'un import d'anciens étudiants : reprise via findOrCreate ci-dessous (elle devient normale).
+    if (found && found.source !== "IMPORT") {
       university = found;
       country = candidate;
       break;

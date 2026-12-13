@@ -188,6 +188,21 @@ async function listRdvStudents(req, res) {
   }
 }
 
+// Import des anciens étudiants (fichier Excel lu dans le navigateur, lignes envoyées en JSON).
+const studentImport = require("../services/studentImportService");
+async function importStudentsPreview(req, res) {
+  try { res.json(await studentImport.preview(req.body || {})); } catch (error) { handle(res, error); }
+}
+async function importStudents(req, res) {
+  try { res.status(201).json(await studentImport.importRows(req.auth, req.body || {})); } catch (error) { handle(res, error); }
+}
+async function listStudentImports(req, res) {
+  try { res.json(await studentImport.listBatches()); } catch (error) { handle(res, error); }
+}
+async function deleteStudentImport(req, res) {
+  try { res.json(await studentImport.deleteBatch(req.auth, req.params.id)); } catch (error) { handle(res, error); }
+}
+
 async function listRdvOrientations(req, res) {
   try {
     res.json(await adminService.listRdvOrientations(req.params.id));
@@ -301,4 +316,4 @@ module.exports = {
   updateStaffAccount,
   sendStaffPasswordReset,
   impersonateStaff,
-  insights, universitySuccess, universityStudents, indicatorList, dashboard, board, studentsOverview, setStudentActive, getSettings, updateSettings, teamPerformance, userPerformance, autoAssignShares, saveAutoAssignShares, studentDeletionPreview, deleteStudent, createSales, setSalesActive, transferSales, deleteSales, getUserAccess, setUserRoles, setUserPermissions, createRdv, listRdv, listRdvAssignments, listRdvStudents, listRdvOrientations, setRdvCountries, listUnassignedVisaApplications };
+  insights, universitySuccess, universityStudents, indicatorList, dashboard, board, studentsOverview, setStudentActive, getSettings, updateSettings, teamPerformance, userPerformance, autoAssignShares, saveAutoAssignShares, studentDeletionPreview, deleteStudent, createSales, setSalesActive, transferSales, deleteSales, getUserAccess, setUserRoles, setUserPermissions, createRdv, listRdv, listRdvAssignments, listRdvStudents, listRdvOrientations, importStudentsPreview, importStudents, listStudentImports, deleteStudentImport, setRdvCountries, listUnassignedVisaApplications };
