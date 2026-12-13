@@ -6,7 +6,7 @@ import { flushSync } from "react-dom";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "motion/react";
 import { Mail, Menu, Settings, X } from "lucide-react";
-import { clearSession, endImpersonation, getSession, logout } from "@/lib/auth";
+import { endImpersonation, getSession, logout } from "@/lib/auth";
 import { fetchWhatsAppUnread } from "@/lib/whatsapp";
 import { fetchHrInbox, rhAttentionCount } from "@/lib/hr";
 import { canSeeAnyRh, canSeePage, firstRhPath } from "@/lib/managerAccess";
@@ -253,16 +253,15 @@ const Navbar1 = () => {
     cn("inline-flex items-center gap-2 text-base font-medium", currentPath === href || location.pathname === href || (href === WHATSAPP_HREF && location.pathname.startsWith(WHATSAPP_HREF)) ? "text-brand" : "text-gray-900");
 
   async function handleLogout() {
-    const impersonating = Boolean(getSession()?.user.impersonatedBy);
-    await logout();
-    clearSession();
-    // Déconnexion pendant « Se connecter en tant que » : on revient au compte admin.
-    const back = impersonating ? endImpersonation() : null;
-    if (back) {
-      window.location.hash = `#${back}`;
+    // Déconnexion pendant « Se connecter en tant que » : on ferme seulement la session de l'employé
+    // dans cet onglet et on revient au compte admin (l'admin, lui, reste connecté).
+    if (getSession()?.user.impersonatedBy) {
+      const back = endImpersonation();
+      window.location.hash = `#${back || "/login"}`;
       window.location.reload();
       return;
     }
+    await logout();
     navigate("/login");
   }
 

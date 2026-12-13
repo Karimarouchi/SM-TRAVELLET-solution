@@ -1097,6 +1097,15 @@ async function assignRdv(auth, applicationId, payload) {
       ? `Dossier transféré à ${rdvName} — attribution équitable parmi tous les Gestionnaires de dossiers actifs.`
       : `Dossier transféré à ${rdvName}.`;
   await recordHistory(applicationId, application.student_id, application.status, application.status, auth.sub, comment);
+  // Les dossiers clôturés de l'étudiant suivent le nouveau Gestionnaire, pour que
+  // l'étudiant ne reste pas affiché chez l'ancien. Les commissions déjà gagnées
+  // restent à l'ancien (elles sont enregistrées à son nom dans commission_earnings).
+  if (application.assigned_rdv_id && application.assigned_rdv_id !== rdvUserId && application.status !== "CLOSED") {
+    const moved = await appRepo.moveClosedForStudent(application.student_id, application.assigned_rdv_id, rdvUserId);
+    for (const row of moved) {
+      await recordHistory(row.id, application.student_id, row.status, row.status, auth.sub, `Dossier clôturé réattribué à ${rdvName} (suit l'étudiant).`);
+    }
+  }
   return dto({ ...updated, country_name: (await countryRepo.findById(updated.country_id))?.name, university_name: (await universityRepo.findById(updated.university_id))?.name });
 }
 

@@ -104,47 +104,83 @@ export const DEMO_ACCOUNT = {
   password: "Demo2024!"
 };
 
-export function getSession(): AuthSession | null {
+// « Se connecter en tant que » : la session de l'employé ne vit QUE dans l'onglet où l'admin l'a ouverte
+// (sessionStorage). La session admin reste dans localStorage : les autres onglets restent sur le compte admin,
+// et « Revenir à mon compte admin » / « Déconnexion » dans cet onglet ramènent simplement à l'admin.
+const TAB_SESSION_KEY = "smtravel_tab_session";
+const TAB_RETURN_KEY = "smtravel_tab_return";
+// Ancien fonctionnement (session de l'employé dans localStorage + admin mis de côté) : converti au chargement.
+const ADMIN_RETURN_KEY = "smtravel_admin_return";
+
+function readJson<T>(storage: Storage, key: string): T | null {
   try {
-    return JSON.parse(localStorage.getItem(SESSION_KEY) || "null");
+    return JSON.parse(storage.getItem(key) || "null");
   } catch {
     return null;
   }
 }
 
+(function migrateLegacyImpersonation() {
+  try {
+    const legacy = readJson<{ session: AuthSession; path: string }>(localStorage, ADMIN_RETURN_KEY);
+    const current = readJson<AuthSession>(localStorage, SESSION_KEY);
+    if (legacy?.session && current?.user?.impersonatedBy) {
+      sessionStorage.setItem(TAB_SESSION_KEY, JSON.stringify(current));
+      sessionStorage.setItem(TAB_RETURN_KEY, legacy.path || "/admin");
+      localStorage.setItem(SESSION_KEY, JSON.stringify(legacy.session));
+    }
+    localStorage.removeItem(ADMIN_RETURN_KEY);
+  } catch {
+    /* stockage indisponible */
+  }
+})();
+
+export function getSession(): AuthSession | null {
+  const base = readJson<AuthSession>(localStorage, SESSION_KEY);
+  const tab = readJson<AuthSession>(sessionStorage, TAB_SESSION_KEY);
+  if (tab) {
+    // L'admin s'est déconnecté (ou a changé de compte) ailleurs : la session « en tant que » se ferme aussi.
+    if (!base?.user || !tab.user?.impersonatedBy || tab.user.impersonatedBy !== base.user.id) {
+      sessionStorage.removeItem(TAB_SESSION_KEY);
+      sessionStorage.removeItem(TAB_RETURN_KEY);
+      return base;
+    }
+    return tab;
+  }
+  return base;
+}
+
 export function setSession(session: AuthSession) {
+  if (session.user.impersonatedBy) {
+    sessionStorage.setItem(TAB_SESSION_KEY, JSON.stringify(session));
+    return;
+  }
+  sessionStorage.removeItem(TAB_SESSION_KEY);
+  sessionStorage.removeItem(TAB_RETURN_KEY);
   localStorage.setItem(SESSION_KEY, JSON.stringify(session));
-  if (!session.user.impersonatedBy) localStorage.removeItem(ADMIN_RETURN_KEY);
 }
 
 export function clearSession() {
+  sessionStorage.removeItem(TAB_SESSION_KEY);
+  sessionStorage.removeItem(TAB_RETURN_KEY);
   localStorage.removeItem(SESSION_KEY);
 }
 
-// « Se connecter en tant que » : la session admin est mise de côté pour y revenir ensuite.
-const ADMIN_RETURN_KEY = "smtravel_admin_return";
-type AdminReturn = { session: AuthSession; path: string };
-
 export async function impersonateStaff(userId: string, returnPath: string) {
-  const admin = getSession();
   const next = await request<AuthSession>(`/api/admin/users/${userId}/impersonate`, { method: "POST" });
-  if (admin) localStorage.setItem(ADMIN_RETURN_KEY, JSON.stringify({ session: admin, path: returnPath }));
   setSession(next);
+  sessionStorage.setItem(TAB_RETURN_KEY, returnPath);
   return next;
 }
 
-// Rétablit la session admin ; renvoie la page d'où l'admin était parti, ou null s'il n'y en a pas.
+// Ferme la session « en tant que » de cet onglet ; renvoie la page d'où l'admin était parti, ou null s'il n'y en a pas.
 export function endImpersonation(): string | null {
-  let saved: AdminReturn | null = null;
-  try {
-    saved = JSON.parse(localStorage.getItem(ADMIN_RETURN_KEY) || "null");
-  } catch {
-    saved = null;
-  }
-  localStorage.removeItem(ADMIN_RETURN_KEY);
-  if (!saved?.session) return null;
-  setSession(saved.session);
-  return saved.path || "/admin";
+  const wasImpersonating = Boolean(readJson<AuthSession>(sessionStorage, TAB_SESSION_KEY));
+  const path = sessionStorage.getItem(TAB_RETURN_KEY);
+  sessionStorage.removeItem(TAB_SESSION_KEY);
+  sessionStorage.removeItem(TAB_RETURN_KEY);
+  if (!wasImpersonating || !getSession()?.user) return null;
+  return path || "/admin";
 }
 
 export function postLoginPath(session: AuthSession) {
@@ -887,8 +923,10 @@ export async function request<T>(pathname: string, options?: RequestInit): Promi
   if (!response.ok) {
     // Compte bloqué pendant la session : on referme tout de suite.
     if (response.status === 401 && data.code === "ACCOUNT_BLOCKED") {
-      clearSession();
-      window.location.hash = "#/login";
+      // Compte de l'employé ouvert « en tant que » : seul cet onglet revient à l'admin.
+      const back = session?.user.impersonatedBy ? endImpersonation() : null;
+      if (!back) clearSession();
+      window.location.hash = `#${back || "/login"}`;
     }
     throw new Error(data.error || "Une erreur est survenue.");
   }
@@ -939,7 +977,9 @@ export async function register(payload: RegisterPayload) {
 export async function fetchMe() {
   const data = await request<AuthSession>("/api/auth/me");
   const current = getSession();
-  setSession({ ...data, token: current?.token || data.token });
+  // Session « en tant que » : on garde la marque d'impersonation (sinon le bandeau et le retour admin disparaissent).
+  const impersonatedBy = current?.user.impersonatedBy;
+  setSession({ ...data, token: current?.token || data.token, user: impersonatedBy ? { ...data.user, impersonatedBy, mustChangePassword: false } : data.user });
   return data;
 }
 
@@ -1016,9 +1056,8 @@ export async function logout() {
       /* ignore */
     }
   }
+  // Ferme tout : la session « en tant que » de l'onglet et la session admin (ex. déconnexion pour inactivité).
   clearSession();
-  // Déconnexion pendant « Se connecter en tant que » : la session admin mise de côté ne doit pas rester dans le navigateur.
-  localStorage.removeItem(ADMIN_RETURN_KEY);
 }
 
 export type ProgrammeDetail = {

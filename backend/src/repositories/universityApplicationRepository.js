@@ -99,8 +99,33 @@ async function listForRdv(rdvUserId) {
      LEFT JOIN programmes p ON p.id = ua.programme_id
      LEFT JOIN users ro ON ro.id = ua.assigned_rdv_id
      WHERE (ua.assigned_rdv_id = $1 OR leave_handler(ua.assigned_rdv_id, ua.student_id, 'RDV') = $1)
+       -- Un dossier clôturé ne garde pas l'étudiant chez $1 quand son dossier en
+       -- cours est suivi par un autre Gestionnaire de dossiers (sinon l'étudiant
+       -- serait compté chez les deux). Si son parcours s'est terminé ici, il reste.
+       AND NOT (
+         ua.status = 'CLOSED'
+         AND NOT EXISTS (
+           SELECT 1 FROM university_applications mine
+           WHERE mine.student_id = ua.student_id AND mine.status <> 'CLOSED'
+             AND (mine.assigned_rdv_id = $1 OR leave_handler(mine.assigned_rdv_id, mine.student_id, 'RDV') = $1))
+         AND EXISTS (
+           SELECT 1 FROM university_applications other
+           WHERE other.student_id = ua.student_id AND other.status <> 'CLOSED'
+             AND other.assigned_rdv_id IS NOT NULL AND other.assigned_rdv_id <> $1)
+       )
      ORDER BY ua.updated_at DESC`,
     [rdvUserId]
+  );
+  return result.rows;
+}
+
+// Réattribution : les dossiers clôturés de l'étudiant suivent le nouveau Gestionnaire.
+async function moveClosedForStudent(studentId, fromRdvId, toRdvId) {
+  const result = await query(
+    `UPDATE university_applications SET assigned_rdv_id = $3
+     WHERE student_id = $1 AND assigned_rdv_id = $2 AND status = 'CLOSED'
+     RETURNING id, status`,
+    [studentId, fromRdvId, toRdvId]
   );
   return result.rows;
 }
@@ -412,6 +437,7 @@ module.exports = {
   create,
   update,
   listForRdv,
+  moveClosedForStudent,
   countActiveForRdv,
   addHistory,
   listHistoryForStudent,

@@ -55,7 +55,11 @@ async function myStudents(auth) {
   if (roles.includes("RDV")) {
     const { rows } = await db.query(
       `SELECT DISTINCT u.id, u.prenom, u.nom FROM university_applications ua JOIN users u ON u.id = ua.student_id
-       WHERE ua.assigned_rdv_id = $1`, [auth.sub]);
+       WHERE ua.assigned_rdv_id = $1
+       UNION
+       -- Étudiant réattribué depuis : ses commissions passées restent réclamables.
+       SELECT u.id, u.prenom, u.nom FROM commission_earnings ce JOIN users u ON u.id = ce.student_id
+       WHERE ce.user_id = $1`, [auth.sub]);
     for (const r of rows) found.set(r.id, r);
   }
   if (roles.includes("SALES")) {

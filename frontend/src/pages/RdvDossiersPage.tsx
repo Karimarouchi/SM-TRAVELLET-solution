@@ -21,7 +21,8 @@ import { useLanguage } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { MeetLinkButton } from "@/components/MeetLinkButton";
 import { confirmDialog } from "@/components/ui/dialog-host";
-import { AlertTriangle, ArrowRight, Banknote, Calendar, CalendarClock, CheckCircle2, ChevronDown, ClipboardList, Clock, FileText, GraduationCap, Landmark, Plane, Send, Sparkles, ThumbsDown, ThumbsUp, Video, XCircle } from "lucide-react";
+import { FancySelect } from "@/components/ui/fancy-select";
+import { AlertTriangle, ArrowDownUp, ArrowRight, Banknote, Calendar, CalendarClock, CheckCircle2, ChevronDown, ClipboardList, Clock, FileText, GraduationCap, Landmark, Plane, Search, Send, Sparkles, ThumbsDown, ThumbsUp, Video, XCircle } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import ApplicationTimeline, { PostponeModal } from "@/components/admin/ApplicationTimeline";
 import MyCommissionsCard, { RDV_INSCRIPTION_STAGES, RDV_VISA_STAGES } from "@/components/MyCommissionsCard";
@@ -370,7 +371,17 @@ export function appDrawerItems(apps: RdvMyApplication[], detail?: (a: RdvMyAppli
   }));
 }
 
-export type OpenApplication = Parameters<typeof ApplicationTimeline>[0]["applications"][number] & { studentId: string; studentName: string };
+type GroupSort = "priority" | "az" | "za" | "recent" | "count";
+type GroupFilter = "all" | "action" | "ready" | "waiting" | "interview" | "rejected";
+const GROUP_FILTER_STATUSES: Record<Exclude<GroupFilter, "all" | "action">, string[]> = {
+  ready: ["READY_TO_APPLY"],
+  waiting: ["APPLIED", "WAITING_UNIVERSITY_RESPONSE"],
+  interview: ["INTERVIEW_REQUIRED", "INTERVIEW_SCHEDULED", "INTERVIEW_COMPLETED"],
+  rejected: ["REJECTED"]
+};
+const normText = (value: string) => value.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+
+export type OpenApplication =Parameters<typeof ApplicationTimeline>[0]["applications"][number] & { studentId: string; studentName: string };
 
 // Une ligne par étudiant : on l'ouvre pour voir toutes les universités où il a postulé.
 export function StudentApplicationGroups({ applications, onChanged, readOnly = false, profilePath = (id: string) => studentProfilePath("RDV", id) }: { applications: OpenApplication[]; onChanged: () => void; readOnly?: boolean; profilePath?: (studentId: string) => string }) {
@@ -389,35 +400,63 @@ export function StudentApplicationGroups({ applications, onChanged, readOnly = f
     const dayJReached = (a: OpenApplication) =>
       ["WAITING_UNIVERSITY_RESPONSE", "INTERVIEW_REQUIRED", "INTERVIEW_SCHEDULED", "INTERVIEW_COMPLETED"].includes(a.status) &&
       !!a.studyDate && new Date(`${String(a.studyDate).slice(0, 10)}T00:00:00`).getTime() <= now;
-    const map = new Map<string, { studentId: string; name: string; apps: OpenApplication[]; rank: number }>();
+    const map = new Map<string, { studentId: string; name: string; apps: OpenApplication[]; rank: number; updated: number }>();
     for (const app of applications) {
-      const group = map.get(app.studentId) ?? { studentId: app.studentId, name: app.studentName, apps: [], rank: 2 };
+      const group = map.get(app.studentId) ?? { studentId: app.studentId, name: app.studentName, apps: [], rank: 2, updated: 0 };
       group.apps.push(app);
       group.rank = Math.min(group.rank, needsAction(app) ? 0 : dayJReached(app) ? 1 : 2);
+      group.updated = Math.max(group.updated, app.updatedAt ? new Date(app.updatedAt).getTime() : 0);
       map.set(app.studentId, group);
     }
-    return [...map.values()].sort((a, b) => a.rank - b.rank || a.name.localeCompare(b.name, "fr"));
+    return [...map.values()];
   }, [applications]);
+
+  // Recherche (nom, université, pays), tri et filtre par étape.
+  const [query, setQuery] = useState("");
+  const [sort, setSort] = useState<GroupSort>("priority");
+  const [stageFilter, setStageFilter] = useState<GroupFilter>("all");
+  const sorted = useMemo(() => {
+    const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, "fr");
+    const compare: Record<GroupSort, (a: (typeof groups)[number], b: (typeof groups)[number]) => number> = {
+      priority: (a, b) => a.rank - b.rank || byName(a, b),
+      az: byName,
+      za: (a, b) => byName(b, a),
+      recent: (a, b) => b.updated - a.updated || byName(a, b),
+      count: (a, b) => b.apps.length - a.apps.length || byName(a, b)
+    };
+    return [...groups].sort(compare[sort]);
+  }, [groups, sort]);
+  const matchesStage = (group: (typeof groups)[number], filter: GroupFilter) =>
+    filter === "all" || (filter === "action" ? group.rank === 0 : group.apps.some((a) => GROUP_FILTER_STATUSES[filter].includes(a.status)));
+  const q = normText(query.trim());
+  const filtered = sorted.filter((group) =>
+    matchesStage(group, stageFilter) &&
+    (!q || normText(`${group.name} ${group.apps.map((a) => `${a.universityName} ${a.countryName}`).join(" ")}`).includes(q))
+  );
+
   const [opened, setOpened] = useState<Set<string>>(new Set());
   const PAGE_SIZE = 10;
   const [page, setPage] = useState(0);
-  const pageCount = Math.max(1, Math.ceil(groups.length / PAGE_SIZE));
+  const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const safePage = Math.min(page, pageCount - 1);
-  const visible = groups.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE);
+  const visible = filtered.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE);
 
   useEffect(() => {
     const onOpenApp = (event: Event) => {
       const appId = String((event as CustomEvent).detail);
       const owner = applications.find((a) => String(a.id) === appId);
       if (owner) {
+        // Lien depuis une action : on enlève recherche et filtre pour être sûr de montrer l'étudiant.
+        setQuery("");
+        setStageFilter("all");
         setOpened((prev) => new Set(prev).add(owner.studentId));
-        const index = groups.findIndex((g) => g.studentId === owner.studentId);
+        const index = sorted.findIndex((g) => g.studentId === owner.studentId);
         if (index >= 0) setPage(Math.floor(index / PAGE_SIZE));
       }
     };
     window.addEventListener("rdv-open-app", onOpenApp);
     return () => window.removeEventListener("rdv-open-app", onOpenApp);
-  }, [applications, groups]);
+  }, [applications, sorted]);
 
   const toggle = (id: string) => setOpened((prev) => {
     const next = new Set(prev);
@@ -425,8 +464,60 @@ export function StudentApplicationGroups({ applications, onChanged, readOnly = f
     return next;
   });
 
+  const sortOptions = [
+    { value: "priority", label: t("Priorité (actions d'abord)", "Priority (actions first)") },
+    { value: "az", label: t("Nom A → Z", "Name A → Z") },
+    { value: "za", label: t("Nom Z → A", "Name Z → A") },
+    { value: "recent", label: t("Dernière mise à jour", "Last updated") },
+    { value: "count", label: t("Nombre d'universités", "Number of universities") }
+  ];
+  const filterLabels: Record<GroupFilter, string> = {
+    all: t("Toutes", "All"),
+    action: t("Action à faire", "Action needed"),
+    ready: t("Prête à postuler", "Ready to apply"),
+    waiting: t("En attente de l'université", "Awaiting the university"),
+    interview: t("Entretien", "Interview"),
+    rejected: t("Refusée", "Rejected")
+  };
+
   return (
     <div className="space-y-3">
+      <div className="space-y-3 rounded-2xl border border-line bg-white p-3">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <div className="relative min-w-0 flex-1">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden />
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => { setQuery(e.target.value); setPage(0); }}
+              placeholder={t("Rechercher : nom de l'étudiant, université ou pays…", "Search: student name, university or country…")}
+              className="w-full rounded-xl border border-line bg-slate-50 py-2.5 pl-9 pr-3 text-sm text-dark outline-none focus:border-brand"
+            />
+          </div>
+          <div className="flex items-center gap-2 sm:w-64">
+            <ArrowDownUp className="h-4 w-4 shrink-0 text-muted" aria-hidden />
+            <FancySelect value={sort} onChange={(v) => { setSort(v as GroupSort); setPage(0); }} options={sortOptions} className="w-full" />
+          </div>
+        </div>
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label={t("Filtrer par étape", "Filter by stage")}>
+          {(Object.keys(filterLabels) as GroupFilter[]).map((key) => {
+            const count = key === "all" ? groups.length : groups.filter((g) => matchesStage(g, key)).length;
+            if (key !== "all" && !count) return null;
+            return (
+              <button key={key} type="button" onClick={() => { setStageFilter(key); setPage(0); }} aria-pressed={stageFilter === key}
+                className={cn("inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-bold transition", stageFilter === key ? "border-brand bg-brand text-white" : "border-line bg-white text-mid hover:border-brand hover:text-brand")}>
+                {filterLabels[key]} <span className={cn("rounded-full px-1.5 text-[10px]", stageFilter === key ? "bg-white/20" : "bg-slate-100")}>{count}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+      {filtered.length === 0 && (
+        <p className="rounded-2xl border border-dashed border-line bg-white p-6 text-center text-sm text-muted">
+          {t("Aucun étudiant ne correspond à cette recherche.", "No student matches this search.")}{" "}
+          <button type="button" onClick={() => { setQuery(""); setStageFilter("all"); setPage(0); }} className="font-bold text-brand hover:underline">{t("Tout afficher", "Show all")}</button>
+        </p>
+      )}
       {visible.map((group) => {
         const open = opened.has(group.studentId);
         const universities = [...new Set(group.apps.map((a) => a.universityName))];
@@ -466,7 +557,7 @@ export function StudentApplicationGroups({ applications, onChanged, readOnly = f
       {pageCount > 1 && (
         <nav className="flex flex-wrap items-center justify-between gap-2 pt-1" aria-label={t("Pagination", "Pagination")}>
           <p className="text-xs text-muted">
-            {safePage * PAGE_SIZE + 1}–{Math.min(groups.length, (safePage + 1) * PAGE_SIZE)} {t("sur", "of")} {groups.length}
+            {safePage * PAGE_SIZE + 1}–{Math.min(filtered.length, (safePage + 1) * PAGE_SIZE)} {t("sur", "of")} {filtered.length}
           </p>
           <div className="flex items-center gap-1.5">
             <button type="button" disabled={safePage === 0} onClick={() => setPage(safePage - 1)} className="rounded-lg border border-line bg-white px-3 py-1.5 text-xs font-bold text-mid transition hover:border-brand hover:text-brand disabled:opacity-40">{t("Précédent", "Previous")}</button>
