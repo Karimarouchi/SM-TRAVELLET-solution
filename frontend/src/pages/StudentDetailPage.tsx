@@ -33,6 +33,7 @@ import { cn } from "@/lib/utils";
 import ApplicationTimeline from "@/components/admin/ApplicationTimeline";
 import StudentDestinationForm from "@/components/admin/StudentDestinationForm";
 import StudentEditModal from "@/components/admin/StudentEditModal";
+import StudentProfileHistory from "@/components/admin/StudentProfileHistory";
 import UniversityChoicesPanel from "@/components/UniversityChoicesPanel";
 import InterviewConfirmCard from "@/components/InterviewConfirmCard";
 import { InterviewCard } from "@/components/RdvInterviewsSection";
@@ -646,7 +647,7 @@ export default function StudentDetailPage() {
                   <GraduationCap className="h-5 w-5 text-brand" /> {t("Candidatures universitaires", "University applications")} ({applications.length})
                 </h2>
                 <div className="mt-3">
-                  <ApplicationTimeline applications={applications} canAct={canActUniversity} canDelete={role === "SALES" || role === "ADMIN"} canMarkTranslation={isReviewer} onChanged={reloadAfterChoice} />
+                  <ApplicationTimeline applications={applications} canAct={canActUniversity} canDelete={role === "SALES" || role === "RDV" || role === "ADMIN"} canMarkTranslation={isReviewer} onChanged={reloadAfterChoice} />
                 </div>
               </section>
 
@@ -660,7 +661,7 @@ export default function StudentDetailPage() {
                   <h2 className="flex items-center gap-2 font-display text-lg font-bold text-dark">
                     <UserRound className="h-5 w-5 text-brand" /> {t("Profil", "Profile")}
                   </h2>
-                  {id && user && (role === "SALES" || role === "ADMIN") && (
+                  {id && user && (role === "SALES" || role === "RDV" || role === "ADMIN") && (
                     <button type="button" onClick={() => setEditOpen(true)} className="rounded-lg border border-line px-3 py-1.5 text-xs font-semibold text-dark hover:border-brand hover:text-brand">
                       {t("Modifier la fiche", "Edit file")}
                     </button>
@@ -669,6 +670,8 @@ export default function StudentDetailPage() {
                 {editOpen && id && user && (
                   <StudentEditModal studentId={id} user={user} profile={profile} onClose={() => setEditOpen(false)} onSaved={(nextUser, nextProfile) => { setUser(nextUser); setProfile(nextProfile); }} />
                 )}
+                {/* Qui a modifié quoi sur la fiche (admin). */}
+                {id && role === "ADMIN" && <div className="mt-3"><StudentProfileHistory studentId={id} refreshKey={profile} /></div>}
                 <div className="mt-4 space-y-5">
                   <InfoGroup title={t("Contact", "Contact")}>
                     <InfoRow label={t("Téléphone", "Phone")} value={profile.phone} />
@@ -687,7 +690,7 @@ export default function StudentDetailPage() {
                   <InfoGroup title={t("Projet d'études", "Study project")}>
                     <InfoRow label={t("Pays", "Country")} value={profile.preferredCountries.join(", ")} />
                     <InfoRow label={t("Niveau", "Level")} value={profile.targetLevel} />
-                    {id && (role === "SALES" || role === "ADMIN") && (
+                    {id && (role === "SALES" || role === "RDV" || role === "ADMIN") && (
                       <StudentDestinationForm studentId={id} profile={profile} onSaved={(next) => { setProfile(next); reloadPayments(); }} />
                     )}
                     <InfoRow label={t("Formation", "Program")} value={profile.targetField} />

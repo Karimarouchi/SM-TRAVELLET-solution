@@ -22,7 +22,9 @@ export function cn(...inputs: ClassValue[]) {
 export function notificationHref(link: string | null | undefined, type: string | undefined, role: string | undefined): string {
   const student = String(link || "").match(/^\/(?:conseiller\/etudiants|admin\/students|rdv\/etudiants)\/([0-9a-f-]{36})(.*)$/i);
   if (student) {
-    const base = role === "RDV" ? "/rdv/etudiants" : role === "ADMIN" ? "/admin/students" : "/conseiller/etudiants";
+    // L'admin ouvre la fiche à la même adresse que le conseiller (il n'existe pas de page « /admin/students »).
+    // Les anciennes notifications enregistrées avec « /admin/students/… » sont redirigées ici aussi.
+    const base = role === "RDV" ? "/rdv/etudiants" : "/conseiller/etudiants";
     return `${base}/${student[1]}${student[2] || ""}`;
   }
   if (link) return link;

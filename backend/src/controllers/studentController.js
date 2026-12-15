@@ -85,4 +85,12 @@ async function staffProfile(req, res) {
   }
 }
 
-module.exports = { staffProfile, me, detail, onboarding, identity, avatar, list, assign, blockers, destination };
+async function profileHistory(req, res) {
+  try {
+    res.json(await studentService.profileHistory(req.auth, req.params.id));
+  } catch (error) {
+    handle(res, error);
+  }
+}
+
+module.exports = { staffProfile, profileHistory, me, detail, onboarding, identity, avatar, list, assign, blockers, destination };

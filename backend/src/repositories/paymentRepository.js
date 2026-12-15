@@ -88,6 +88,13 @@ async function findPlan(studentId, countryId) {
   return result.rows[0] || null;
 }
 
+// Plan qui couvre un pays : celui du pays s'il existe, sinon le premier plan de l'étudiant
+// (un seul paiement pour tous ses pays : un 2e pays n'a pas de plan à lui).
+async function findPlanCovering(studentId, countryId) {
+  const result = await query(`${PLAN_SELECT} WHERE pp.student_id = $1 ORDER BY (pp.country_id = $2) DESC, pp.created_at ASC LIMIT 1`, [studentId, countryId]);
+  return result.rows[0] || null;
+}
+
 async function findPlanById(id) {
   const result = await query(`${PLAN_SELECT} WHERE pp.id = $1`, [id]);
   return result.rows[0] || null;
@@ -412,6 +419,7 @@ async function insertDiscountRecord({ planId, tranche, kind, value, amount, reas
 }
 
 module.exports = {
+  findPlanCovering,
   listDiscountsForStudent,
   listActiveDiscounts,
   findDiscount,

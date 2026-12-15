@@ -506,7 +506,7 @@ async function sendEmailChangedEmail(to, prenom) {
       preheader: "Votre adresse e-mail a été mise à jour",
       headerLabel: "Compte",
       title: `Bonjour ${prenom}`,
-      introHtml: `L'adresse e-mail de votre compte a été mise à jour par votre conseiller. Vous pouvez désormais vous connecter avec <strong>${esc(to)}</strong> ; votre mot de passe reste inchangé.`,
+      introHtml: `L'adresse e-mail de votre compte a été mise à jour par l'équipe SM Edu Travel. Vous pouvez désormais vous connecter avec <strong>${esc(to)}</strong> ; votre mot de passe reste inchangé.`,
       blocks: [],
       cta: { label: "Me connecter", url: appUrl("/login"), tone: "info" },
       noteHtml: "Si vous n'êtes pas à l'origine de cette demande, contactez l'équipe SM Edu Travel."
@@ -514,6 +514,38 @@ async function sendEmailChangedEmail(to, prenom) {
     text
   });
   return { subject, text, messageId: info?.messageId || null };
+}
+
+// Prévient l'ANCIENNE adresse qu'elle n'est plus celle du compte (protection si ce n'était pas voulu).
+// La nouvelle adresse est masquée en partie.
+function maskEmail(email) {
+  const [local, domain] = String(email || "").split("@");
+  if (!domain) return "";
+  const shown = local.length <= 2 ? local.slice(0, 1) : local.slice(0, 2);
+  return `${shown}${"•".repeat(Math.max(3, local.length - shown.length))}@${domain}`;
+}
+
+async function sendEmailChangedOldAddressEmail(oldEmail, prenom, newEmail) {
+  const sender = await resolveSender();
+  const subject = "L'adresse e-mail de votre compte a été changée";
+  const masked = maskEmail(newEmail);
+  const text = `Bonjour ${prenom}, l'adresse e-mail de votre compte SM Edu Travel a été remplacée par ${masked} par l'équipe SM Edu Travel. Cette adresse ne permet plus de vous connecter. Si vous n'êtes pas à l'origine de ce changement, contactez l'équipe SM Edu Travel.`;
+  await sender.transporter.sendMail({
+    from: sender.from(),
+    to: oldEmail,
+    subject,
+    html: renderEmail({
+      preheader: subject,
+      headerLabel: "Compte",
+      title: `Bonjour ${prenom}`,
+      introHtml: `L'adresse e-mail de votre compte SM Edu Travel a été remplacée par <strong>${esc(masked)}</strong> par l'équipe SM Edu Travel. Cette adresse-ci ne permet plus de vous connecter ; votre mot de passe reste inchangé.`,
+      blocks: [],
+      cta: null,
+      noteHtml: "Si vous n'êtes pas à l'origine de ce changement, contactez rapidement l'équipe SM Edu Travel."
+    }),
+    text
+  });
+  return { subject, text };
 }
 
 // Mise en attente du dossier : début, nouvelle date de reprise, ou reprise. Le motif interne n'est jamais montré.
@@ -548,6 +580,7 @@ async function sendHoldEmail(to, prenom, { kind, untilLabel }) {
 module.exports = {
   sendHoldEmail,
   sendEmailChangedEmail,
+  sendEmailChangedOldAddressEmail,
   resolveSender,
   resolveMailboxConfig,
   templates,

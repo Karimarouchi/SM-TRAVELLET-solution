@@ -1,4 +1,5 @@
 import ApplicationBlockers from "@/components/ApplicationBlockers";
+import SeeAllButton from "@/components/ui/see-all-button";
 import { Skeleton, SkeletonRows } from "@/components/ui/skeleton";
 import StudentsPipelineBoard, { STAGE_META, StageBadge } from "@/components/admin/StudentsPipelineBoard";
 import StageStudentsDrawer, { type StageDrawerData, type StageDrawerItem } from "@/components/StageStudentsDrawer";
@@ -612,9 +613,7 @@ export default function SalesEspacePage() {
               <Sparkles className="h-5 w-5 text-brand" aria-hidden /> {t("À traiter maintenant", "To handle now")}
             </h2>
             {actions.length > 6 && (
-              <button type="button" onClick={() => setShowAllActions((v) => !v)} className="text-xs font-bold text-brand hover:underline">
-                {showAllActions ? t("Réduire", "Show less") : t(`Voir les ${actions.length}`, `See all ${actions.length}`)}
-              </button>
+              <SeeAllButton total={actions.length} expanded={showAllActions} onToggle={() => setShowAllActions((v) => !v)} />
             )}
           </div>
           {!data ? (

@@ -14,6 +14,7 @@ import {
   type RdvMyApplication,
   type VisaDocumentChecklistItem
 } from "@/lib/auth";
+import SeeAllButton from "@/components/ui/see-all-button";
 import type { RdvPipelineStudent } from "@/lib/auth";
 import { SkeletonPage } from "@/components/ui/skeleton";
 import StaffVisaUploadButton from "@/components/StaffVisaUploadButton";
@@ -737,13 +738,21 @@ export function buildVisaTasks(allApplications: RdvMyApplication[], docsByApp: R
     return tasks;
 }
 
+// Au-delà de 6 actions, la liste se replie : le bouton « Voir les N actions » (qui clignote) la déplie.
+const TASKS_SHOWN = 6;
+
 export function TaskList({ tasks, title, readOnly = false }: { tasks: Task[]; title: string; readOnly?: boolean }) {
   const { t } = useLanguage();
+  const [showAll, setShowAll] = useState(false);
+  const shown = showAll ? tasks : tasks.slice(0, TASKS_SHOWN);
   return (
     <section aria-labelledby="todo-title" className="min-w-0">
-      <h2 id="todo-title" className="mb-3 flex items-center gap-2 font-display text-lg font-bold text-dark">
-        <Sparkles className="h-5 w-5 text-brand" aria-hidden /> {title}
-      </h2>
+      <div className="mb-3 flex items-center justify-between gap-3">
+        <h2 id="todo-title" className="flex items-center gap-2 font-display text-lg font-bold text-dark">
+          <Sparkles className="h-5 w-5 text-brand" aria-hidden /> {title}
+        </h2>
+        {tasks.length > TASKS_SHOWN && <SeeAllButton total={tasks.length} expanded={showAll} onToggle={() => setShowAll((v) => !v)} />}
+      </div>
       {tasks.length === 0 ? (
         <div className="flex items-center gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/70 px-5 py-4">
           <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-600"><CheckCircle2 className="h-5 w-5" aria-hidden /></span>
@@ -754,7 +763,7 @@ export function TaskList({ tasks, title, readOnly = false }: { tasks: Task[]; ti
         </div>
       ) : (
         <div className="space-y-2.5">
-          {tasks.slice(0, 8).map((task) => {
+          {shown.map((task) => {
             const st = ACTION_STYLES[rdvTaskCategory(task.key)];
             const Icon = task.icon;
             const className = "inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-brand px-3.5 py-2 text-xs font-bold text-white transition hover:bg-brand-hover";
@@ -775,7 +784,11 @@ export function TaskList({ tasks, title, readOnly = false }: { tasks: Task[]; ti
               </div>
             );
           })}
-          {tasks.length > 8 && <p className="text-xs text-muted">{t(`+ ${tasks.length - 8} autre(s) action(s) plus bas.`, `+ ${tasks.length - 8} more action(s) below.`)}</p>}
+          {tasks.length > TASKS_SHOWN && (
+            <div className="flex justify-center pt-1">
+              <SeeAllButton total={tasks.length} expanded={showAll} onToggle={() => setShowAll((v) => !v)} />
+            </div>
+          )}
         </div>
       )}
     </section>

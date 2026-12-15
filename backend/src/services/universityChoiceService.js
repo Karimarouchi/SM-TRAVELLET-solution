@@ -143,7 +143,9 @@ async function addChoice(auth, studentId, payload) {
   const country = await countryRepo.findById(payload.countryId);
   if (!country || !country.active) throw fail("Pays introuvable.", 404);
   const preferred = profile.preferred_countries || [];
-  if (preferred.length === 1 && preferred[0] !== country.name) {
+  // 2e pays : seuls le Gestionnaire de dossiers de l'étudiant et l'admin peuvent l'ajouter (choix direct,
+  // sans nouvel entretien ; même gestionnaire ; un seul paiement : le plan du 1er pays couvre tout).
+  if (preferred.length === 1 && preferred[0] !== country.name && actorRole !== "RDV" && actorRole !== "ADMIN") {
     throw fail("Les autres facultés restent dans le pays choisi.", 400);
   }
   const fieldOfStudy = normalizeField(payload.fieldOfStudy);

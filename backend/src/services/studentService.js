@@ -6,7 +6,8 @@ const users = require("../repositories/userRepository");
 const sales = require("../repositories/salesRepository");
 const settings = require("../repositories/settingsRepository");
 const { studentProfileDto, userDto, formatPgDate, lockedFieldsFromRow } = require("../dto/userDto");
-const { canAccessStudent } = require("../security/rbac");
+const { canAccessStudent, authRoles } = require("../security/rbac");
+const profileChanges = require("../repositories/profileChangeRepository");
 const leaveCover = require("./leaveCover");
 const { canViewStudent } = require("../security/studentView");
 const countryUniversityService = require("./countryUniversityService");
@@ -614,36 +615,62 @@ async function assertCanView(auth, studentUserId) {
   return profile;
 }
 
-// Colonnes de student_profiles modifiables par l'admin / le conseiller (clé reçue → colonne).
+// Colonnes de student_profiles modifiables par l'équipe (clé reçue → colonne, libellé de l'historique).
 const STAFF_EDITABLE_PROFILE = {
-  phone: "phone", nationality: "nationality", residenceCountry: "residence_country", city: "city",
-  currentStudyLevel: "current_study_level", lastDiploma: "last_diploma", studyField: "study_field",
-  currentInstitution: "current_institution", preferredCity: "preferred_city", targetField: "target_field",
-  targetUniversity: "target_university", fundingMode: "funding_mode"
+  phone: ["phone", "Téléphone"], nationality: ["nationality", "Nationalité"], residenceCountry: ["residence_country", "Pays de résidence"], city: ["city", "Ville"],
+  currentStudyLevel: ["current_study_level", "Niveau actuel"], lastDiploma: ["last_diploma", "Dernier diplôme"], studyField: ["study_field", "Filière actuelle"],
+  currentInstitution: ["current_institution", "Établissement actuel"], preferredCity: ["preferred_city", "Ville souhaitée"], targetField: ["target_field", "Formation visée"],
+  targetUniversity: ["target_university", "Université visée"], fundingMode: ["funding_mode", "Financement"]
 };
+const GENDER_LABEL = { MALE: "Homme", FEMALE: "Femme" };
 
-// Correction de la fiche d'un étudiant par l'admin ou son conseiller : identité, email et coordonnées.
-async function staffUpdateProfile(auth, studentId, body) {
-  if (auth.role !== "ADMIN" && auth.role !== "SALES") {
-    const error = new Error("Seul le conseiller ou l'administrateur peut modifier la fiche.");
+// Qui peut modifier la fiche : l'admin, le conseiller de l'étudiant (ou son remplaçant pendant un congé)
+// et le Gestionnaire de dossiers qui suit l'étudiant (candidature ou entretien d'orientation).
+async function assertCanEdit(auth, studentId, action) {
+  const roles = authRoles(auth);
+  if (!roles.some((role) => ["ADMIN", "SALES", "RDV"].includes(role))) {
+    const error = new Error(`Seuls l'administrateur, le conseiller et le Gestionnaire de dossiers peuvent ${action}.`);
     error.status = 403;
     throw error;
   }
-  await assertCanView(auth, studentId);
+  const profile = await students.ensureProfile(studentId);
+  if (!(await canViewStudent(auth, studentId, profile.assigned_sales_id))) {
+    const error = new Error("Vous n’avez pas accès à ce dossier.");
+    error.status = 403;
+    throw error;
+  }
+  return profile;
+}
+
+// Rôle enregistré dans l'historique (celui avec lequel la personne agit sur ce dossier).
+function actingRole(auth) {
+  const roles = authRoles(auth);
+  return roles.includes("ADMIN") ? "ADMIN" : roles.includes("SALES") ? "SALES" : roles.includes("RDV") ? "RDV" : auth.role;
+}
+
+// Correction de la fiche d'un étudiant par l'équipe : identité, email, coordonnées, études et projet.
+// Le téléphone ne se change que par l'étudiant lui-même ou par l'admin (il relie aussi WhatsApp).
+async function staffUpdateProfile(auth, studentId, body) {
+  const before = await assertCanEdit(auth, studentId, "modifier la fiche");
   const user = await users.findById(studentId);
   if (!user || user.role !== "STUDENT") {
     const error = new Error("Étudiant introuvable.");
     error.status = 404;
     throw error;
   }
-  const fail = (message) => { const error = new Error(message); error.status = 400; return error; };
+  const fail = (message, status = 400) => { const error = new Error(message); error.status = status; return error; };
   const has = (key) => Object.prototype.hasOwnProperty.call(body, key);
+  const isAdmin = authRoles(auth).includes("ADMIN");
+  if (has("phone") && String(body.phone ?? "").trim() !== String(before.phone || "").trim() && !isAdmin) {
+    throw fail("Seul l'étudiant (depuis son espace) ou l'administrateur peut changer le numéro de téléphone.", 403);
+  }
 
   const prenom = has("prenom") ? String(body.prenom || "").trim() : user.prenom;
   const nom = has("nom") ? String(body.nom || "").trim() : user.nom;
   if (prenom.length < 2 || prenom.length > 40) throw fail("Le prénom doit contenir entre 2 et 40 caractères.");
   if (nom.length < 2 || nom.length > 40) throw fail("Le nom doit contenir entre 2 et 40 caractères.");
-  let dateNaissance = require("../dto/userDto").formatPgDate(user.date_naissance);
+  const oldBirth = require("../dto/userDto").formatPgDate(user.date_naissance);
+  let dateNaissance = oldBirth;
   if (has("dateNaissance")) {
     dateNaissance = String(body.dateNaissance || "").trim();
     if (!isAdultEnough(dateNaissance)) throw fail("L'étudiant doit avoir au moins 16 ans.");
@@ -658,23 +685,31 @@ async function staffUpdateProfile(auth, studentId, body) {
       newEmail = email;
     }
   }
-  await users.updateIdentity(studentId, { prenom, nom, dateNaissance });
-  if (newEmail) await users.updateEmail(studentId, newEmail);
+
+  const changes = [
+    { label: "Prénom", oldValue: user.prenom, newValue: prenom },
+    { label: "Nom", oldValue: user.nom, newValue: nom },
+    { label: "Date de naissance", oldValue: oldBirth, newValue: dateNaissance }
+  ];
+  if (newEmail) changes.push({ label: "E-mail", oldValue: user.email, newValue: newEmail });
 
   const sets = [];
   const values = [studentId];
-  for (const [key, column] of Object.entries(STAFF_EDITABLE_PROFILE)) {
+  for (const [key, [column, label]] of Object.entries(STAFF_EDITABLE_PROFILE)) {
     if (!has(key)) continue;
-    values.push(String(body[key] ?? "").trim() || null);
+    const value = String(body[key] ?? "").trim() || null;
+    values.push(value);
     sets.push(`${column} = $${values.length}`);
+    changes.push({ label, oldValue: before[column], newValue: value });
   }
   // Session de départ : une des 4 prochaines sessions (on peut aussi renvoyer la valeur actuelle sans la changer).
   if (has("targetIntake")) {
     const intake = String(body.targetIntake || "").trim();
-    const current = (await students.ensureProfile(studentId)).target_intake || "";
+    const current = before.target_intake || "";
     if (intake !== current && !intakes.isSelectable(intake)) throw fail("Choisissez une session de départ dans la liste.");
     values.push(intake || null);
     sets.push(`target_intake = $${values.length}`);
+    changes.push({ label: "Session de départ", oldValue: current, newValue: intake });
   }
   if (has("governorate")) {
     const raw = String(body.governorate || "").trim();
@@ -682,12 +717,14 @@ async function staffUpdateProfile(auth, studentId, body) {
     if (raw && !governorate) throw fail("Gouvernorat invalide.");
     values.push(governorate || null);
     sets.push(`governorate = $${values.length}`);
+    changes.push({ label: "Gouvernorat", oldValue: before.governorate, newValue: governorate });
   }
   if (has("gender")) {
     const gender = String(body.gender || "").toUpperCase();
     if (gender && gender !== "MALE" && gender !== "FEMALE") throw fail("Genre invalide.");
     values.push(gender || null);
     sets.push(`gender = $${values.length}`);
+    changes.push({ label: "Genre", oldValue: GENDER_LABEL[before.gender] || before.gender, newValue: GENDER_LABEL[gender] || gender });
   }
   if (has("annualBudget")) {
     const raw = String(body.annualBudget ?? "").trim();
@@ -695,24 +732,27 @@ async function staffUpdateProfile(auth, studentId, body) {
     if (amount !== null && (!Number.isFinite(amount) || amount < 0)) throw fail("Budget annuel invalide.");
     values.push(amount);
     sets.push(`annual_budget = $${values.length}`);
+    changes.push({ label: "Budget annuel", oldValue: before.annual_budget === null || before.annual_budget === undefined ? "" : String(Number(before.annual_budget)), newValue: amount === null ? "" : String(amount) });
   }
+
+  await users.updateIdentity(studentId, { prenom, nom, dateNaissance });
+  if (newEmail) await users.updateEmail(studentId, newEmail);
   if (sets.length) {
     const { query } = require("../../db");
     await query(`UPDATE student_profiles SET ${sets.join(", ")} WHERE user_id = $1`, values);
   }
+  await profileChanges.record(studentId, auth, actingRole(auth), changes);
   if (newEmail) {
-    require("./emailService").sendEmailChangedEmail(newEmail, prenom).catch((err) => require("../logger").warn({ err }, "Email de changement d'adresse non envoyé"));
+    const emailService = require("./emailService");
+    emailService.sendEmailChangedEmail(newEmail, prenom).catch((err) => require("../logger").warn({ err }, "Email de changement d'adresse non envoyé"));
+    // L'ancienne adresse est prévenue aussi (si le changement n'était pas voulu).
+    emailService.sendEmailChangedOldAddressEmail(user.email, prenom, newEmail).catch((err) => require("../logger").warn({ err }, "Email à l'ancienne adresse non envoyé"));
   }
   return getDetail(auth, studentId);
 }
 
 async function setStudyDestination(auth, studentId, body) {
-  const row = await assertCanView(auth, studentId);
-  if (auth.role !== "ADMIN" && auth.role !== "SALES") {
-    const error = new Error("Seul le conseiller ou l'administrateur peut changer la destination.");
-    error.status = 403;
-    throw error;
-  }
+  const row = await assertCanEdit(auth, studentId, "changer la destination");
   const countryRepo = require("../repositories/countryRepository");
   const programmeService = require("./programmeService");
   const country = await countryRepo.findById(String(body.countryId || ""));
@@ -731,13 +771,29 @@ async function setStudyDestination(auth, studentId, body) {
       throw error;
     }
   }
+  // Le pays principal change ; un 2e pays déjà ajouté (candidatures dans deux pays) est conservé.
+  const others = (row.preferred_countries || []).slice(1).filter((name) => String(name).toLowerCase() !== country.name.toLowerCase());
   await students.setDestination(studentId, {
-    preferredCountries: [country.name],
+    preferredCountries: [country.name, ...others],
     targetLevel: level ? level.name : "",
     targetLevelId: level ? level.id : null
   });
   await require("./paymentService").retargetStudentPlan(studentId, country.id, level ? level.id : null);
+  await profileChanges.record(studentId, auth, actingRole(auth), [
+    { label: "Destination", oldValue: (row.preferred_countries || []).join(", "), newValue: country.name },
+    { label: "Niveau visé", oldValue: row.target_level, newValue: level ? level.name : "" }
+  ]);
   return getDetail(auth, studentId);
 }
 
-module.exports = { getMine, getDetail, saveOnboarding, updateIdentity, saveAvatar, listStudents, assignSales, assertCanView, setStudyDestination, staffUpdateProfile };
+// Historique des modifications de la fiche (admin seulement).
+async function profileHistory(auth, studentId) {
+  if (!authRoles(auth).includes("ADMIN")) {
+    const error = new Error("Historique réservé à l'administrateur.");
+    error.status = 403;
+    throw error;
+  }
+  return profileChanges.listForStudent(studentId);
+}
+
+module.exports = { getMine, getDetail, saveOnboarding, updateIdentity, saveAvatar, listStudents, assignSales, assertCanView, setStudyDestination, staffUpdateProfile, profileHistory };

@@ -662,10 +662,15 @@ async function removeDepositedApplication(auth, applicationId) {
   const application = await appRepo.findById(applicationId);
   if (!application) throw fail("Candidature introuvable.", 404);
   const roles = authRoles(auth);
-  if (!roles.includes("ADMIN") && !roles.includes("SALES")) {
-    throw fail("Seul le conseiller ou l'administrateur peut supprimer une candidature.", 403);
+  if (!roles.includes("ADMIN") && !roles.includes("SALES") && !roles.includes("RDV")) {
+    throw fail("Seuls l'administrateur, le conseiller et le Gestionnaire de dossiers peuvent supprimer une candidature.", 403);
   }
-  await assertApplicationAccess(auth, application);
+  // Gestionnaire de dossiers (sans rôle conseiller) : seulement une candidature qui lui est confiée.
+  if (!roles.includes("ADMIN") && !roles.includes("SALES")) {
+    if (!handlesApplication(auth, application, "RDV")) throw fail("Vous n’avez pas accès à cette candidature.", 403);
+  } else {
+    await assertApplicationAccess(auth, application);
+  }
   if (!application.applied_at) {
     throw fail("Cette candidature n'est pas encore déposée.", 400);
   }
@@ -684,6 +689,11 @@ async function removeDepositedApplication(auth, applicationId) {
   const removed = await appRepo.remove(applicationId);
   if (!removed) throw fail("Candidature introuvable.", 404);
   await refreshDossierStage(application.student_id);
+  // Historique de la fiche : qui a retiré quelle candidature.
+  const [country, university] = await Promise.all([countryRepo.findById(application.country_id), universityRepo.findById(application.university_id)]);
+  await require("../repositories/profileChangeRepository").record(application.student_id, auth, roles.includes("ADMIN") ? "ADMIN" : roles.includes("SALES") ? "SALES" : "RDV", [
+    { label: "Candidature supprimée", oldValue: `${university?.name || "Université"} · ${country?.name || ""}`, newValue: "" }
+  ]);
   return { ok: true };
 }
 
@@ -1878,7 +1888,7 @@ async function depositRecap(auth, applicationId) {
     application.assigned_rdv_id ? userRepo.findById(application.assigned_rdv_id) : Promise.resolve(null),
     studentDocRepo.listDossierStatusesForDeposit(application.country_id, application.university_id, application.student_id),
     translationRepo.listForStudent(application.student_id),
-    paymentRepo.findPlan(application.student_id, application.country_id)
+    paymentRepo.findPlanCovering(application.student_id, application.country_id)
   ]);
   const sales = profile?.assigned_sales_id ? await userRepo.findById(profile.assigned_sales_id) : null;
   const translationOf = (name, universityId) => translations.find((t) => t.doc_name === name && (t.university_id || null) === (universityId || null));

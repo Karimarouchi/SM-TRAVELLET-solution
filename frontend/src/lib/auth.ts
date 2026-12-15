@@ -2741,6 +2741,12 @@ export type StaffProfileEdit = Partial<{
   currentStudyLevel: string; lastDiploma: string; studyField: string; currentInstitution: string;
   targetField: string; targetIntake: string; targetUniversity: string; annualBudget: string;
 }>;
+// Historique des modifications de la fiche par l'équipe (admin seulement).
+export type StudentProfileChange = { id: string; changedAt: string; changedByName: string | null; changedByRole: string | null; field: string; oldValue: string | null; newValue: string | null };
+export async function fetchStudentProfileHistory(studentId: string): Promise<StudentProfileChange[]> {
+  return request<StudentProfileChange[]>(`/api/students/${studentId}/profile-history`);
+}
+
 export async function updateStudentProfileByStaff(studentId: string, payload: StaffProfileEdit): Promise<{ user: AuthUser; profile: StudentProfile }> {
   return request(`/api/students/${studentId}/profile`, { method: "PATCH", body: JSON.stringify(payload) });
 }

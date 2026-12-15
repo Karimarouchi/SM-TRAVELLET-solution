@@ -785,7 +785,7 @@ async function applyCodePayment(studentId, claimed) {
 // Tranche visa restant à payer pour un dossier (null si rien n'est dû ou si
 // l'étudiant n'a pas de plan) : sert à avertir le RDV avant même qu'il clique.
 async function visaPaymentDue(studentId, countryId) {
-  const plan = await paymentRepo.findPlan(studentId, countryId);
+  const plan = await paymentRepo.findPlanCovering(studentId, countryId);
   if (!plan) return null;
   const t2 = trancheState(plan.tranche2_due, plan.paid2);
   if (t2.complete) return null;
@@ -794,7 +794,7 @@ async function visaPaymentDue(studentId, countryId) {
 
 // Tranche inscription restant à payer (null si rien n'est dû ou pas de plan).
 async function registrationPaymentDue(studentId, countryId) {
-  const plan = await paymentRepo.findPlan(studentId, countryId);
+  const plan = await paymentRepo.findPlanCovering(studentId, countryId);
   if (!plan) return null;
   const t1 = trancheState(plan.tranche1_due, plan.paid1);
   if (t1.complete) return null;
@@ -803,7 +803,7 @@ async function registrationPaymentDue(studentId, countryId) {
 
 // ── Blocage du dépôt de la candidature (tranche 1) ──
 async function assertRegistrationPaid(application) {
-  const plan = await paymentRepo.findPlan(application.student_id, application.country_id);
+  const plan = await paymentRepo.findPlanCovering(application.student_id, application.country_id);
   if (!plan) return;
   const t1 = trancheState(plan.tranche1_due, plan.paid1);
   if (t1.complete) return;
@@ -832,11 +832,11 @@ function visaGateOpen(plan) {
 }
 
 async function isVisaGateOpen(studentId, countryId) {
-  return visaGateOpen(await paymentRepo.findPlan(studentId, countryId));
+  return visaGateOpen(await paymentRepo.findPlanCovering(studentId, countryId));
 }
 
 async function assertVisaGateOpen(studentId, countryId) {
-  const plan = await paymentRepo.findPlan(studentId, countryId);
+  const plan = await paymentRepo.findPlanCovering(studentId, countryId);
   if (visaGateOpen(plan)) return;
   const t2 = trancheState(plan.tranche2_due, plan.paid2);
   throw fail(`Dossier visa bloqué : la tranche visa n'est pas réglée (reste ${formatAmount(t2.remaining, plan.currency)}). Un paiement, total ou partiel avec date limite, est nécessaire.`, 409);
@@ -844,18 +844,34 @@ async function assertVisaGateOpen(studentId, countryId) {
 
 // Clés « étudiant:pays » des dossiers dont le dossier visa est bloqué faute de paiement.
 async function blockedVisaKeys() {
-  const plans = await paymentRepo.listPlans();
+  return blockedKeys((plan) => !visaGateOpen(plan));
+}
+
+// Clés « étudiant:pays » bloquées selon le plan. Un pays sans plan à lui (2e pays, un seul paiement)
+// suit le premier plan de l'étudiant.
+async function blockedKeys(isBlocked) {
+  const plans = [...(await paymentRepo.listPlans())].sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
   const keys = new Set();
-  for (const plan of plans) if (!visaGateOpen(plan)) keys.add(`${plan.student_id}:${plan.country_id}`);
+  const withPlan = new Set();
+  const mainPlan = new Map();
+  for (const plan of plans) {
+    const key = `${plan.student_id}:${plan.country_id}`;
+    withPlan.add(key);
+    if (!mainPlan.has(plan.student_id)) mainPlan.set(plan.student_id, plan);
+    if (isBlocked(plan)) keys.add(key);
+  }
+  const { rows } = await query("SELECT DISTINCT student_id, country_id FROM university_applications");
+  for (const row of rows) {
+    const key = `${row.student_id}:${row.country_id}`;
+    const main = mainPlan.get(row.student_id);
+    if (!withPlan.has(key) && main && isBlocked(main)) keys.add(key);
+  }
   return keys;
 }
 
 // Clés « étudiant:pays » dont la tranche 1 (inscription) n'est pas soldée : le dépôt de la candidature est bloqué.
 async function blockedRegistrationKeys() {
-  const plans = await paymentRepo.listPlans();
-  const keys = new Set();
-  for (const plan of plans) if (!trancheState(plan.tranche1_due, plan.paid1).complete) keys.add(`${plan.student_id}:${plan.country_id}`);
-  return keys;
+  return blockedKeys((plan) => !trancheState(plan.tranche1_due, plan.paid1).complete);
 }
 
 function frDate(ymd) {
@@ -876,7 +892,7 @@ async function emailStudentVisaPayment(studentId, details) {
 // (notification + e-mail) et le conseiller sait que le dossier est bloqué.
 async function requestVisaPayment(application) {
   try {
-    const plan = await paymentRepo.findPlan(application.student_id, application.country_id);
+    const plan = await paymentRepo.findPlanCovering(application.student_id, application.country_id);
     if (visaGateOpen(plan)) return;
     const t2 = trancheState(plan.tranche2_due, plan.paid2);
     const remaining = formatAmount(t2.remaining, plan.currency);
@@ -909,7 +925,10 @@ async function afterTranche2Payment(studentId, countryId, wasOpen) {
     const plan = await paymentRepo.findPlan(studentId, countryId);
     if (wasOpen || !visaGateOpen(plan)) return;
     const apps = await query(
-      "SELECT id FROM university_applications WHERE student_id = $1 AND country_id = $2 AND status = 'ACCEPTED' AND visa_status IS NULL",
+      // Ce pays, et les pays sans plan à eux (un seul paiement pour tous les pays de l'étudiant).
+      `SELECT ua.id FROM university_applications ua
+       WHERE ua.student_id = $1 AND ua.status = 'ACCEPTED' AND ua.visa_status IS NULL
+         AND (ua.country_id = $2 OR NOT EXISTS (SELECT 1 FROM payment_plans pp WHERE pp.student_id = ua.student_id AND pp.country_id = ua.country_id))`,
       [studentId, countryId]
     );
     if (!apps.rows.length) return;
@@ -979,7 +998,7 @@ async function sendVisaDeadlineReminders() {
 // Un étudiant qui n'a pas de plan (inscrit avant cette fonction, ou pays sans
 // tarif) n'est jamais bloqué.
 async function assertVisaPaid(application) {
-  const plan = await paymentRepo.findPlan(application.student_id, application.country_id);
+  const plan = await paymentRepo.findPlanCovering(application.student_id, application.country_id);
   if (!plan) return;
   const t2 = trancheState(plan.tranche2_due, plan.paid2);
   if (t2.complete) return;

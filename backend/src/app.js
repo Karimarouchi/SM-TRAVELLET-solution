@@ -204,10 +204,11 @@ app.get("/api/students", requireAuth, requireRoles("SALES", "ADMIN"), studentCon
 app.get("/api/students/:id/application-blockers", requireAuth, requireRoles("SALES", "ADMIN"), studentController.blockers);
 app.get("/api/students/:id", requireAuth, requireRoles("SALES", "ADMIN", "RDV"), studentController.detail);
 app.patch("/api/students/:id/assign", requireAuth, requireRoles("ADMIN"), studentController.assign);
-app.patch("/api/students/:id/profile", requireAuth, requireRoles("SALES", "ADMIN"), studentController.staffProfile);
+app.patch("/api/students/:id/profile", requireAuth, requireRoles("SALES", "RDV", "ADMIN"), studentController.staffProfile);
+app.get("/api/students/:id/profile-history", requireAuth, requireRoles("ADMIN"), studentController.profileHistory);
 // Sessions de départ proposées (les 4 prochaines, février / septembre).
 app.get("/api/intakes", requireAuth, (req, res) => res.json({ intakes: require("./services/intakes").upcomingIntakes() }));
-app.patch("/api/students/:id/destination", requireAuth, requireRoles("SALES", "ADMIN"), studentController.destination);
+app.patch("/api/students/:id/destination", requireAuth, requireRoles("SALES", "RDV", "ADMIN"), studentController.destination);
 app.post("/api/students/avis", requireAuth, requireRoles("STUDENT"), avisController.createStudentAvis);
 app.get("/api/documents/files/:filename", requireAuth, studentDocumentController.file);
 app.get("/api/documents/files/:filename/link", requireAuth, studentDocumentController.fileLink);
@@ -272,7 +273,7 @@ app.patch("/api/applications/:id/apply", requireAuth, requireRoles("RDV", "ADMIN
 app.patch("/api/applications/:id/portal-account", requireAuth, requireRoles("RDV", "ADMIN"), universityApplicationController.updatePortalAccount);
 // Correction silencieuse d'une candidature déjà déposée : ni e-mail, ni notification.
 app.patch("/api/applications/:id/university", requireAuth, requireRoles("RDV", "ADMIN"), universityApplicationController.correctUniversity);
-app.delete("/api/applications/:id", requireAuth, requireRoles("SALES", "ADMIN"), universityApplicationController.removeDeposited);
+app.delete("/api/applications/:id", requireAuth, requireRoles("SALES", "RDV", "ADMIN"), universityApplicationController.removeDeposited);
 app.patch("/api/applications/:id/interview", requireAuth, requireRoles("RDV", "ADMIN"), universityApplicationController.scheduleInterview);
 app.patch("/api/applications/:id/interview-completed", requireAuth, requireRoles("RDV", "ADMIN", "STUDENT"), universityApplicationController.completeInterview);
 app.patch("/api/applications/:id/accept", requireAuth, requireRoles("RDV", "ADMIN"), universityApplicationController.markAccepted);
