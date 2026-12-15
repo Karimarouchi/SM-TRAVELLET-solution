@@ -9,10 +9,20 @@ import { useMemo } from "react";
 // Pipeline : seulement « gestionnaire de dossier » et « conseiller ». Tableau : tous les autres.
 
 export type PipelineFilters = { rdv: string; sales: string };
-export type TableFilters = { destination: string; university: string; convention: string; payment: string; region: string; field: string; age: string; gender: string; rdv: string; sales: string; intake: string };
+export type TableFilters = { destination: string; university: string; convention: string; payment: string; region: string; field: string; age: string; gender: string; rdv: string; sales: string; intake: string; outcome: string };
 
 export const EMPTY_PIPELINE_FILTERS: PipelineFilters = { rdv: "", sales: "" };
-export const EMPTY_TABLE_FILTERS: TableFilters = { destination: "", university: "", convention: "", payment: "", region: "", field: "", age: "", gender: "", rdv: "", sales: "", intake: "" };
+export const EMPTY_TABLE_FILTERS: TableFilters = { destination: "", university: "", convention: "", payment: "", region: "", field: "", age: "", gender: "", rdv: "", sales: "", intake: "", outcome: "" };
+
+// Résultat d'un étudiant : il compte dès qu'une de ses candidatures a ce résultat
+// (un étudiant refusé par une université et accepté par une autre apparaît dans les deux).
+const OUTCOMES: Record<string, { label: string; test: (a: StudentOverview["applications"][number]) => boolean }> = {
+  uni_accepted: { label: "Accepté par l'université", test: (a) => a.status === "ACCEPTED" },
+  uni_rejected: { label: "Refusé par l'université", test: (a) => a.status === "REJECTED" },
+  visa_accepted: { label: "Visa accepté", test: (a) => a.visaStatus === "ACCEPTED" },
+  visa_rejected: { label: "Visa refusé", test: (a) => a.visaStatus === "REJECTED" }
+};
+const hasOutcome = (s: StudentOverview, key: string) => Boolean(OUTCOMES[key]) && s.applications.some(OUTCOMES[key].test);
 
 const AGE_BUCKETS = [
   { id: "16-19", label: "16 – 19 ans", min: 16, max: 19 },
@@ -64,6 +74,7 @@ export function applyTableFilters(list: StudentOverview[], f: TableFilters, inta
     if (f.region && clean(s.governorate) !== f.region) return false;
     if (f.field && clean(s.targetField) !== f.field) return false;
     if (f.gender && (s.gender || "") !== f.gender) return false;
+    if (f.outcome && !hasOutcome(s, f.outcome)) return false;
     if (f.rdv && !s.applications.some((a) => a.rdvId === f.rdv)) return false;
     if (f.sales && s.assignedSalesId !== f.sales) return false;
     if (bucket) {
@@ -190,7 +201,7 @@ export function PipelineFilterBar({ students, value, onChange, shown }: { studen
 }
 
 const TABLE_LABELS: Record<keyof TableFilters, string> = {
-  destination: "Destination", university: "Université", convention: "Convention", payment: "Paiement", region: "Région", field: "Spécialité", age: "Âge", gender: "Sexe", rdv: "Gestionnaire", sales: "Conseiller", intake: "Session"
+  destination: "Destination", university: "Université", convention: "Convention", payment: "Paiement", region: "Région", field: "Spécialité", age: "Âge", gender: "Sexe", rdv: "Gestionnaire", sales: "Conseiller", intake: "Session", outcome: "Résultat"
 };
 
 const PAYMENT_LABEL: Record<string, string> = { none: "Aucun paiement", tranche1: "Tranche 1 payée", full: "Payé en totalité", imported: "Ancien étudiant (importé)" };
@@ -256,6 +267,7 @@ export function TableFilterBar({ students, filtered, value, onChange, intakes = 
     if (key === "convention") return raw === "yes" ? "Conventionnées" : "Non conventionnées";
     if (key === "payment") return PAYMENT_LABEL[raw] || raw;
     if (key === "gender") return raw === "MALE" ? "Hommes" : "Femmes";
+    if (key === "outcome") return OUTCOMES[raw]?.label || raw;
     const list = options[key as keyof typeof options] as Option[] | undefined;
     return list?.find((o) => o.id === raw)?.label || raw;
   };
@@ -306,6 +318,10 @@ export function TableFilterBar({ students, filtered, value, onChange, intakes = 
         <Segmented
           icon="👤" label="Sexe" value={value.gender} onChange={(v) => set("gender", v)}
           options={[{ id: "", label: "Tous" }, { id: "MALE", label: "Hommes", count: countGender("MALE") }, { id: "FEMALE", label: "Femmes", count: countGender("FEMALE") }]}
+        />
+        <Segmented
+          icon="🏁" label="Résultat" value={value.outcome} onChange={(v) => set("outcome", v)}
+          options={[{ id: "", label: "Tous" }, ...Object.entries(OUTCOMES).map(([id, o]) => ({ id, label: o.label, count: students.filter((s) => hasOutcome(s, id)).length }))]}
         />
       </div>
 
