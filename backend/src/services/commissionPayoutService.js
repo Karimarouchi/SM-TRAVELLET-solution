@@ -42,17 +42,18 @@ async function listDue() {
      ORDER BY ce.earned_at ASC`
   );
   const byUser = new Map();
+  const openByUser = new Map(); // cycle en cours : visible par l'admin, payable seulement après la clôture
   const open = new Map(); // cycle en cours (non payable) : cycle -> { total, count }
   for (const row of rows) {
     const key = cycle.cycleKey(row.earned_at);
+    const target = cycle.isClosed(key) ? byUser : openByUser;
     if (!cycle.isClosed(key)) {
       const entry = open.get(key) || { cycle: key, closesOn: cycle.closesOn(key), total: 0, count: 0 };
       entry.total = money(entry.total + Number(row.amount_dinar));
       entry.count += 1;
       open.set(key, entry);
-      continue;
     }
-    const entry = byUser.get(row.user_id) || {
+    const entry = target.get(row.user_id) || {
       userId: row.user_id,
       name: `${row.user_prenom || ""} ${row.user_nom || ""}`.trim(),
       email: row.user_email,
@@ -67,15 +68,18 @@ async function listDue() {
     entry.total = money(entry.total + Number(row.amount_dinar));
     entry.count += 1;
     entry.lines.push(lineDto(row));
-    byUser.set(row.user_id, entry);
+    target.set(row.user_id, entry);
   }
   const employees = [...byUser.values()].sort((a, b) => b.total - a.total);
+  // Détail du cycle en cours par employé (lecture seule : le versement s'ouvre à la clôture du cycle).
+  const openEmployees = [...openByUser.values()].map((e) => ({ ...e, closesOn: cycle.closesOn(e.lines[0].cycle) })).sort((a, b) => b.total - a.total);
   const monthPaid = await db.query(
     `SELECT COALESCE(SUM(amount_dinar), 0)::float AS total, COUNT(*)::int AS payouts
      FROM commission_payouts WHERE paid_at >= date_trunc('month', NOW())`
   );
   return {
     employees,
+    openEmployees,
     openCycles: [...open.values()].sort((a, b) => a.cycle.localeCompare(b.cycle)),
     totals: {
       due: money(employees.reduce((sum, e) => sum + e.total, 0)),

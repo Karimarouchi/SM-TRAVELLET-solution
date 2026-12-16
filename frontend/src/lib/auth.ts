@@ -1280,6 +1280,8 @@ export type DueEmployee = {
   oldestAt: string;
   lines: PayoutLine[];
 };
+// Commissions du cycle en cours : visibles par l'admin, payables seulement à la clôture (le 26 à 00:00).
+export type OpenDueEmployee = DueEmployee & { closesOn: string };
 export type DueSummary = { due: number; dueCount: number; employees: number; paidThisMonth: number; payoutsThisMonth: number };
 export type CommissionPayout = {
   id: string;
@@ -1296,7 +1298,7 @@ export type UserCommissionMonth = { cycle: string; closed: boolean; closesOn: st
 export type UserCommissions = { due: PayoutLine[]; dueTotal: number; openTotal: number; months: UserCommissionMonth[]; paidTotal: number; payouts: CommissionPayout[] };
 
 export async function fetchCommissionsDue() {
-  return request<{ employees: DueEmployee[]; totals: DueSummary; openCycles?: OpenCycle[] }>("/api/admin/commission-payouts/due");
+  return request<{ employees: DueEmployee[]; openEmployees?: OpenDueEmployee[]; totals: DueSummary; openCycles?: OpenCycle[] }>("/api/admin/commission-payouts/due");
 }
 export async function fetchCommissionPayouts(filters: { year?: number; month?: number; userId?: string } = {}) {
   const params = new URLSearchParams();

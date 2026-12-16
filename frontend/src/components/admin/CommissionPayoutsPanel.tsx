@@ -14,10 +14,11 @@ import {
   type DueEmployee,
   type DueSummary,
   type OpenCycle,
+  type OpenDueEmployee,
   type PayoutLine
 } from "@/lib/auth";
 import { cn } from "@/lib/utils";
-import { BarChart3, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Coins, HandCoins, History, Search, Users, Wallet } from "lucide-react";
+import { BarChart3, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Coins, HandCoins, History, Hourglass, Lock, Search, Users, Wallet } from "lucide-react";
 import { motion } from "motion/react";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
@@ -101,7 +102,8 @@ function Pagination({ page, pageCount, setPage, label }: { page: number; pageCou
 // Finance → Versements : ce qu'il reste à verser aux employés, et l'historique des versements.
 export default function CommissionPayoutsPanel() {
   const [tab, setTab] = useState<"due" | "history">("due");
-  const [due, setDue] = useState<{ employees: DueEmployee[]; totals: DueSummary; openCycles?: OpenCycle[] } | null>(null);
+  const [due, setDue] = useState<{ employees: DueEmployee[]; openEmployees?: OpenDueEmployee[]; totals: DueSummary; openCycles?: OpenCycle[] } | null>(null);
+  const [openCurrent, setOpenCurrent] = useState<string | null>(null);
   const [payouts, setPayouts] = useState<CommissionPayout[]>([]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
@@ -239,9 +241,10 @@ export default function CommissionPayoutsPanel() {
       </div>
 
       {tab === "due" ? (
-        employees.length === 0 ? (
+        <>
+        {employees.length === 0 ? (
           <p className="rounded-2xl border border-dashed border-line bg-white p-8 text-center text-sm text-muted">
-            <CheckCircle2 className="mx-auto mb-2 h-6 w-6 text-emerald-500" /> Tout est à jour : aucune commission en attente de versement.
+            <CheckCircle2 className="mx-auto mb-2 h-6 w-6 text-emerald-500" /> {(due.openEmployees || []).length ? "Rien à verser pour l'instant : les commissions du cycle en cours sont listées ci-dessous, payables à sa clôture." : "Tout est à jour : aucune commission en attente de versement."}
           </p>
         ) : (
           <>
@@ -307,7 +310,9 @@ export default function CommissionPayoutsPanel() {
             </div>
             <Pagination page={currentDuePage} pageCount={duePageCount} setPage={setDuePage} label="Pagination des commissions à verser" />
           </>
-        )
+        )}
+        <CurrentCycleSection employees={due.openEmployees || []} open={openCurrent} setOpen={setOpenCurrent} />
+        </>
       ) : (
         <>
           <div className="flex flex-wrap items-center gap-3">
@@ -372,5 +377,70 @@ export default function CommissionPayoutsPanel() {
         </>
       )}
     </div>
+  );
+}
+
+// Cycle en cours : l'admin voit déjà qui a gagné quoi, mais le bouton « Payer » reste verrouillé
+// jusqu'à la clôture du cycle (le serveur refuse aussi tout versement avant).
+function CurrentCycleSection({ employees, open, setOpen }: { employees: OpenDueEmployee[]; open: string | null; setOpen: (id: string | null) => void }) {
+  if (!employees.length) return null;
+  const closes = (key: string) => new Date(`${key}T00:00:00`).toLocaleDateString("fr-FR", { day: "2-digit", month: "long" });
+  const total = employees.reduce((sum, e) => sum + e.total, 0);
+  return (
+    <section className="mt-6 space-y-3" aria-labelledby="current-cycle-title">
+      <div className="flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <h3 id="current-cycle-title" className="flex items-center gap-2 font-display text-base font-bold text-dark">
+            <Hourglass className="h-4 w-4 text-sky-600" aria-hidden /> Cycle en cours · déjà attribuées
+          </h3>
+          <p className="text-xs text-muted">Visibles dès maintenant ; le versement s'ouvre à la clôture du cycle, le {closes(employees[0].closesOn)} à 00:00.</p>
+        </div>
+        <p className="text-xs text-muted">{employees.length} employé{employees.length > 1 ? "s" : ""} · <Amount className="font-bold text-dark">{dt(total)}</Amount></p>
+      </div>
+      {employees.map((employee) => {
+        const isOpen = open === employee.userId;
+        return (
+          <article key={employee.userId} className="overflow-hidden rounded-[22px] border border-sky-200 bg-white shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-4 px-5 py-4">
+              <div className="flex min-w-0 items-center gap-3">
+                <UserAvatar name={employee.name} size="md" />
+                <div className="min-w-0">
+                  <p className="truncate font-display text-base font-bold text-dark">{employee.name}</p>
+                  <p className="truncate text-xs text-muted">{employee.email}</p>
+                  <div className="mt-1 flex flex-wrap gap-1.5">
+                    {employee.roles.map((role) => (
+                      <span key={role} className="rounded-full bg-violet-50 px-2 py-0.5 text-[10px] font-bold text-brand">{ROLE_LABEL[role]}</span>
+                    ))}
+                    <span className="rounded-full bg-sky-50 px-2 py-0.5 text-[10px] font-bold text-sky-700">Cycle en cours</span>
+                  </div>
+                </div>
+              </div>
+              <div className="text-right">
+                <p className="font-display text-2xl font-extrabold leading-none text-dark"><Amount>{dt(employee.total)}</Amount></p>
+                <p className="mt-1 text-[11px] text-muted"><Amount>{employee.count}</Amount> commission{employee.count > 1 ? "s" : ""} · depuis le {frDate(employee.oldestAt)}</p>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-sky-100 bg-sky-50/50 px-5 py-3">
+              <button type="button" disabled title="Le versement s'ouvre à la clôture du cycle" className="inline-flex cursor-not-allowed items-center gap-1.5 rounded-xl bg-slate-200 px-4 py-2 text-xs font-bold text-slate-500">
+                <Lock className="h-3.5 w-3.5" aria-hidden /> Payer · à partir du {closes(employee.closesOn)}
+              </button>
+              <div className="flex items-center gap-2">
+                <Link to={`/admin/equipe/${employee.userId}`} className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-bold text-brand transition hover:bg-brand/10">
+                  <BarChart3 className="h-3.5 w-3.5" /> Ses stats
+                </Link>
+                <button type="button" onClick={() => setOpen(isOpen ? null : employee.userId)} aria-expanded={isOpen} className="inline-flex items-center gap-1 rounded-lg border border-line bg-white px-3 py-2 text-xs font-bold text-mid transition hover:border-brand hover:text-brand">
+                  Détail <ChevronDown className={cn("h-3.5 w-3.5 transition-transform", isOpen && "rotate-180")} />
+                </button>
+              </div>
+            </div>
+            {isOpen && (
+              <div className="border-t border-sky-100">
+                <Lines lines={employee.lines} />
+              </div>
+            )}
+          </article>
+        );
+      })}
+    </section>
   );
 }
