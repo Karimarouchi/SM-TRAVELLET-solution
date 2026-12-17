@@ -1,4 +1,5 @@
 import { NotificationIcon, notificationTime } from "@/components/notification-visual";
+import { startPolling } from "@/lib/polling";
 import { SkeletonRows } from "@/components/ui/skeleton";
 import {
   NOTIFICATIONS_CHANGED,
@@ -19,6 +20,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 
 const POLL_MS = 15_000;
+const HIDDEN_POLL_MS = 30_000;
 
 export default function NotificationBell() {
   const [open, setOpen] = useState(false);
@@ -53,10 +55,11 @@ export default function NotificationBell() {
 
   useEffect(() => {
     refreshCount();
-    const timer = window.setInterval(refreshCount, POLL_MS);
+    // Onglet caché : on continue toutes les 30 s (avec le son), pour ne rater aucune notification.
+    const stop = startPolling(refreshCount, POLL_MS, HIDDEN_POLL_MS);
     window.addEventListener(NOTIFICATIONS_CHANGED, refreshCount);
     return () => {
-      window.clearInterval(timer);
+      stop();
       window.removeEventListener(NOTIFICATIONS_CHANGED, refreshCount);
     };
   }, [refreshCount]);

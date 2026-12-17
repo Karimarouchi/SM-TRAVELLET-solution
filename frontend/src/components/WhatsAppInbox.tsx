@@ -1,4 +1,5 @@
 import { confirmDialog } from "@/components/ui/dialog-host";
+import { startPolling } from "@/lib/polling";
 import { SkeletonRows, SkeletonThread } from "@/components/ui/skeleton";
 import WhatsAppDiagnosticModal from "@/components/WhatsAppDiagnosticModal";
 import WhatsAppCloseModal from "@/components/WhatsAppCloseModal";
@@ -386,10 +387,11 @@ export default function WhatsAppInbox({ segment }: { segment: WhatsAppSegment })
 
   useEffect(() => {
     const timer = window.setTimeout(loadList, 250);
-    const interval = window.setInterval(loadList, LIST_POLL_MS);
+    // Onglet caché : liste en pause, rechargée au retour.
+    const stop = startPolling(loadList, LIST_POLL_MS);
     return () => {
       window.clearTimeout(timer);
-      window.clearInterval(interval);
+      stop();
     };
   }, [loadList]);
 
@@ -421,8 +423,8 @@ export default function WhatsAppInbox({ segment }: { segment: WhatsAppSegment })
     lastMessageIdRef.current = null;
     lastInboundIdRef.current = undefined;
     loadThread(activeId);
-    const interval = window.setInterval(() => loadThread(activeId), THREAD_POLL_MS);
-    return () => window.clearInterval(interval);
+    // Onglet caché : conversation en pause, rechargée au retour.
+    return startPolling(() => loadThread(activeId), THREAD_POLL_MS);
   }, [activeId, loadThread]);
 
   // Défilement : en bas à chaque nouveau message, position conservée quand

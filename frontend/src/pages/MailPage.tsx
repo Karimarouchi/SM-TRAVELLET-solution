@@ -267,13 +267,20 @@ export default function MailPage() {
   const viewingOther = isAdmin && Boolean(mailbox) && mailbox !== "shared" && mailbox !== myId;
   const [notice, setNotice] = useState("");
 
+  // Une nouvelle recherche (ou un changement de dossier/boîte) annule la
+  // requête précédente : une ancienne réponse ne remplace jamais la plus récente.
+  const listAbort = useRef<AbortController | null>(null);
+  useEffect(() => () => listAbort.current?.abort(), []);
   const loadList = useCallback(
     (silent = false) => {
+      listAbort.current?.abort();
+      const controller = new AbortController();
+      listAbort.current = controller;
       if (!silent) setLoading(true);
-      fetchMailList(folder, page, search, mailbox)
-        .then((data) => { setList(data); setError(""); })
-        .catch((err) => setError(err instanceof Error ? err.message : t("Impossible de charger les mails.", "Unable to load mails.")))
-        .finally(() => setLoading(false));
+      fetchMailList(folder, page, search, mailbox, controller.signal)
+        .then((data) => { if (controller.signal.aborted) return; setList(data); setError(""); })
+        .catch((err) => { if (!controller.signal.aborted) setError(err instanceof Error ? err.message : t("Impossible de charger les mails.", "Unable to load mails.")); })
+        .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     },
     [folder, page, search, t, mailbox]
   );

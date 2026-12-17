@@ -15,7 +15,7 @@ export default function ApplicationBlockers({ blockers, compact = false, classNa
   return (
     <div className={cn("space-y-1.5", className)}>
       {compact && (
-        <p className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wide text-muted">
+        <p className="flex items-center gap-1 text-xs font-medium text-muted">
           <CircleHelp className="h-3 w-3" aria-hidden /> Pourquoi sans candidature ?
         </p>
       )}

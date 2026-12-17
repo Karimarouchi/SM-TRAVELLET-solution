@@ -1,4 +1,5 @@
 import ApplicationBlockers from "@/components/ApplicationBlockers";
+import { startPolling } from "@/lib/polling";
 import SeeAllButton from "@/components/ui/see-all-button";
 import { Skeleton, SkeletonRows } from "@/components/ui/skeleton";
 import StudentsPipelineBoard, { STAGE_META, StageBadge } from "@/components/admin/StudentsPipelineBoard";
@@ -27,7 +28,7 @@ import {
   KeyRound,
   MessageCircle,
   Search,
-  Sparkles,
+  ListChecks,
   Trophy,
   UserCheck,
   Users
@@ -242,7 +243,7 @@ function FollowUpPicker({ onPick }: { onPick: (date: string) => void }) {
         aria-expanded={open}
         className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-line bg-white px-2.5 py-2 text-xs font-bold text-mid transition hover:border-brand hover:text-brand"
       >
-        <CalendarClock className="h-3.5 w-3.5" aria-hidden /> {t("Relancer le…", "Follow up on…")}
+        <CalendarClock className="h-3.5 w-3.5" aria-hidden /> {t("Rappel à une date", "Remind on a date")}
       </button>
       {open && (
         <div className="absolute right-0 z-30 mt-2 w-60 rounded-xl border border-line bg-white p-3 shadow-lg">
@@ -287,8 +288,8 @@ function ActionRow({ student, item, intakes, onDone }: { student: SalesOverviewS
         {item.key === "passport" ? <KeyRound className="h-5 w-5" aria-hidden /> : item.tone === "danger" ? <AlertTriangle className="h-5 w-5" aria-hidden /> : item.key === "docs-review" || item.key === "visa-docs" ? <FileCheck2 className="h-5 w-5" aria-hidden /> : <ClipboardCheck className="h-5 w-5" aria-hidden />}
       </span>
       <div className="min-w-0 flex-1">
-        <p className="text-sm font-bold text-dark">{t(titleFr, titleEn)}</p>
-        <p className="mt-0.5 truncate text-xs text-mid">
+        <p className="text-sm font-semibold text-dark">{t(titleFr, titleEn)}</p>
+        <p className="mt-0.5 text-xs leading-relaxed text-mid">
           <Link to={`/conseiller/etudiants/${student.id}`} className="font-semibold text-dark hover:text-brand hover:underline">{fullName(student)}</Link>
           {" · "}{item.text}
         </p>
@@ -413,7 +414,7 @@ function KpiTile({
       onClick={onClick}
       aria-pressed={active}
       className={cn(
-        "group min-w-0 rounded-2xl border bg-white p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md",
+        "group min-w-0 rounded-2xl border bg-white p-4 text-left shadow-sm transition-[border-color,box-shadow] duration-150 active:scale-[0.99]",
         active ? "border-brand ring-2 ring-brand/20" : "border-line hover:border-brand/40"
       )}
     >
@@ -421,10 +422,10 @@ function KpiTile({
         <span className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-xl", tone)}>
           <Icon className="h-[18px] w-[18px]" aria-hidden />
         </span>
-        <p className="min-w-0 truncate text-[11px] font-bold uppercase tracking-wide text-muted">{label}</p>
+        <p className="min-w-0 truncate text-sm font-medium text-mid">{label}</p>
       </div>
-      <p className="mt-3 font-display text-3xl font-extrabold leading-none text-dark">{value}</p>
-      <p className="mt-1 text-[11px] text-muted">{hint}</p>
+      <p className="mt-3 font-display text-3xl font-semibold leading-none tabular-nums text-dark">{value}</p>
+      <p className="mt-1 text-xs text-muted">{hint}</p>
     </button>
   );
 }
@@ -459,8 +460,8 @@ export default function SalesEspacePage() {
       .catch((err) => setError(err instanceof Error ? err.message : t("Impossible de charger vos étudiants.", "Unable to load your students.")));
     const refresh = () => fetchWhatsAppUnread().then((u) => setUnread(u.unread)).catch(() => undefined);
     refresh();
-    const timer = window.setInterval(refresh, 15000);
-    return () => window.clearInterval(timer);
+    // Onglet caché : en pause, actualisé au retour.
+    return startPolling(refresh, 15000);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -553,26 +554,26 @@ export default function SalesEspacePage() {
   return (
     <main className="mx-auto max-w-6xl px-4 pb-16 sm:px-6">
       {/* ── En-tête ─────────────────────────────────────────────────── */}
-      <section className="rounded-[28px] bg-gradient-to-br from-brand-dark via-brand to-violet-500 p-6 text-white shadow-[0_16px_40px_rgba(109,40,217,.22)] sm:p-8">
+      <section className="rounded-[28px] bg-brand-dark p-6 text-white sm:p-8">
         <div className="flex flex-wrap items-end justify-between gap-5">
           <div>
-            <p className="text-sm text-white/75">{t("Espace conseiller(ère) commercial(e)", "Advisor area")}</p>
-            <h1 className="mt-1 font-display text-3xl font-extrabold sm:text-4xl">{t("Bonjour", "Hello")}, {session.user.prenom}</h1>
-            <p className="mt-2 max-w-xl text-sm text-white/85">
+            <p className="text-sm text-violet-200/80">{session.user.prenom} {session.user.nom} · {t("conseiller(ère) commercial(e)", "advisor")}</p>
+            <h1 className="mt-1.5 font-voyage text-3xl font-medium tracking-[-0.01em] sm:text-4xl">{t("Mes étudiants", "My students")}</h1>
+            <p className="mt-2 max-w-xl text-sm text-violet-100/85">
               {!k
                 ? !error && <Skeleton light className="h-4 w-64 max-w-full" />
                 : k.needAttention
                   ? t(`${k.students} étudiant${k.students > 1 ? "s" : ""} suivis · ${k.needAttention} dossier${k.needAttention > 1 ? "s" : ""} à traiter aujourd'hui.`, `${k.students} students · ${k.needAttention} file(s) to handle today.`)
-                  : t(`${k.students} étudiant${k.students > 1 ? "s" : ""} suivis · tout est à jour, bravo !`, `${k.students} students · everything is up to date, well done!`)}
+                  : t(`${k.students} étudiant${k.students > 1 ? "s" : ""} suivis · tout est à jour`, `${k.students} students · everything is up to date`)}
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
-            <Link to="/conseiller/codes" className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-bold text-brand transition hover:bg-violet-50">
+            <Link to="/conseiller/codes" className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-semibold text-brand-dark transition-colors hover:bg-violet-50">
               <KeyRound className="h-4 w-4" aria-hidden /> {t("Générer un code", "Generate a code")}
             </Link>
-            <Link to="/whatsapp" className="relative inline-flex items-center gap-2 rounded-xl bg-white/15 px-4 py-2.5 text-sm font-bold text-white ring-1 ring-white/25 transition hover:bg-white/25">
+            <Link to="/whatsapp" className="relative inline-flex items-center gap-2 rounded-xl bg-white/10 px-4 py-2.5 text-sm font-semibold text-white ring-1 ring-white/20 transition-colors hover:bg-white/20">
               <MessageCircle className="h-4 w-4" aria-hidden /> WhatsApp
-              {unread > 0 && <span className="rounded-full bg-emerald-400 px-2 py-0.5 text-[11px] font-extrabold text-emerald-950">{unread}</span>}
+              {unread > 0 && <span className="rounded-full bg-emerald-400 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-emerald-950">{unread}</span>}
             </Link>
           </div>
         </div>
@@ -597,11 +598,11 @@ export default function SalesEspacePage() {
       </section>
 
       <section className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-5" aria-label={t("Indicateurs", "Indicators")}>
-        <KpiTile icon={ClipboardCheck} label={t("À traiter", "To handle")} value={k?.needAttention ?? "–"} hint={t("dossiers demandant une action", "files needing action")} tone="bg-amber-100 text-amber-600" active={false} onClick={() => openDrawer("attention")} />
-        <KpiTile icon={FileCheck2} label={t("Documents", "Documents")} value={k?.docsToReview ?? "–"} hint={t("à valider", "to review")} tone="bg-sky-100 text-sky-600" active={false} onClick={() => openDrawer("docs")} />
+        <KpiTile icon={ClipboardCheck} label={t("À traiter", "To handle")} value={k?.needAttention ?? "–"} hint={t("dossiers demandant une action", "files needing action")} tone="bg-brand-light text-brand" active={false} onClick={() => openDrawer("attention")} />
+        <KpiTile icon={FileCheck2} label={t("Documents", "Documents")} value={k?.docsToReview ?? "–"} hint={t("à valider", "to review")} tone="bg-brand-light text-brand" active={false} onClick={() => openDrawer("docs")} />
         <KpiTile icon={Banknote} label={t("Paiements", "Payments")} value={k?.paymentsLate ?? "–"} hint={t("en retard", "overdue")} tone="bg-red-100 text-red-600" active={false} onClick={() => openDrawer("payment")} />
-        <KpiTile icon={GraduationCap} label={t("En cours", "In progress")} value={k?.inProgress ?? "–"} hint={t("candidatures et visas", "applications and visas")} tone="bg-violet-100 text-brand" active={false} onClick={() => openDrawer("in_progress")} />
-        <KpiTile icon={Trophy} label={t("Visas obtenus", "Visas granted")} value={k?.visasObtained ?? "–"} hint={t("dossiers terminés", "completed files")} tone="bg-emerald-100 text-emerald-600" active={false} onClick={() => openDrawer("visa")} />
+        <KpiTile icon={GraduationCap} label={t("En cours", "In progress")} value={k?.inProgress ?? "–"} hint={t("candidatures et visas", "applications and visas")} tone="bg-brand-light text-brand" active={false} onClick={() => openDrawer("in_progress")} />
+        <KpiTile icon={Trophy} label={t("Visas obtenus", "Visas granted")} value={k?.visasObtained ?? "–"} hint={t("dossiers terminés", "completed files")} tone="bg-brand-light text-brand" active={false} onClick={() => openDrawer("visa")} />
         <StageStudentsDrawer data={drawer} onClose={() => setDrawer(null)} />
       </section>
 
@@ -610,7 +611,7 @@ export default function SalesEspacePage() {
         <section aria-labelledby="urgent-title" className="min-w-0">
           <div className="mb-3 flex items-center justify-between gap-3">
             <h2 id="urgent-title" className="flex items-center gap-2 font-display text-lg font-bold text-dark">
-              <Sparkles className="h-5 w-5 text-brand" aria-hidden /> {t("À traiter maintenant", "To handle now")}
+              <ListChecks className="h-5 w-5 text-brand" aria-hidden /> {t("À traiter maintenant", "To handle now")}
             </h2>
             {actions.length > 6 && (
               <SeeAllButton total={actions.length} expanded={showAllActions} onToggle={() => setShowAllActions((v) => !v)} />
@@ -644,10 +645,10 @@ export default function SalesEspacePage() {
                 <button key={f.id} type="button" onClick={() => toggle(f.id)} className="block w-full text-left">
                   <span className="flex items-center justify-between text-xs">
                     <span className="font-semibold text-mid">{f.label}</span>
-                    <span className="font-extrabold text-dark">{f.count}</span>
+                    <span className="font-semibold tabular-nums text-dark">{f.count}</span>
                   </span>
                   <span className="mt-1 block h-1.5 overflow-hidden rounded-full bg-line">
-                    <span className="block h-full rounded-full bg-brand transition-all" style={{ width: `${students.length ? (f.count / students.length) * 100 : 0}%` }} />
+                    <span className="block h-full rounded-full bg-brand transition-[width] duration-300 ease-out" style={{ width: `${students.length ? (f.count / students.length) * 100 : 0}%` }} />
                   </span>
                 </button>
               ))}
@@ -681,7 +682,7 @@ export default function SalesEspacePage() {
         <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4" role="group" aria-label={t("Filtrer par étape", "Filter by stage")}>
           {STAGE_GROUPS.map((group) => (
             <div key={group.fr} className="rounded-2xl border border-line bg-white p-3 shadow-sm">
-              <p className="mb-1.5 px-1 text-[10px] font-extrabold uppercase tracking-wider text-muted">{t(group.fr, group.en)}</p>
+              <p className="mb-1.5 px-1 text-xs font-medium text-muted">{t(group.fr, group.en)}</p>
               <div className="space-y-0.5">
                 {group.stages.map((stage) => {
                   const count = STAGE_FILTERS.find((f) => f.id === stage)?.count || 0;
@@ -699,7 +700,7 @@ export default function SalesEspacePage() {
                       )}
                     >
                       <span className={cn("h-2 w-2 shrink-0 rounded-full", STAGE_META[stage].dot, !count && !active && "opacity-40")} aria-hidden />
-                      <span className="min-w-0 flex-1 truncate">{STAGE_META[stage].label}</span>
+                      <span className="min-w-0 flex-1 leading-snug">{STAGE_META[stage].label}</span>
                       <span className={cn("shrink-0 rounded-full px-1.5 text-[10px] font-bold", active ? "bg-brand text-white" : count ? "bg-slate-100 text-dark" : "text-muted/60")}>{count}</span>
                     </button>
                   );
@@ -757,7 +758,7 @@ export default function SalesEspacePage() {
                   <div className="flex items-start gap-3">
                     <UserAvatar name={fullName(student)} src={student.avatarUrl} size="lg" />
                     <div className="min-w-0 flex-1">
-                      <Link to={`/conseiller/etudiants/${student.id}`} className="block truncate text-sm font-extrabold text-dark hover:text-brand">{fullName(student)}</Link>
+                      <Link to={`/conseiller/etudiants/${student.id}`} className="block truncate text-sm font-semibold text-dark hover:text-brand">{fullName(student)}</Link>
                       <p className="truncate text-[11px] text-muted">{student.preferredCountries.join(", ") || student.email}</p>
                       <CoverTag student={student} />
                     </div>
@@ -778,9 +779,9 @@ export default function SalesEspacePage() {
                     {student.stage === "no_application" && <ApplicationBlockers blockers={student.blockers} compact className="mt-1" />}
                   </div>
                   <div className="mt-3 grid grid-cols-3 gap-2 rounded-xl bg-slate-50 p-2.5">
-                    <div><p className="text-[10px] font-bold uppercase text-muted">{t("Docs", "Docs")}</p><div className="mt-1"><DocsCell docs={student.docs} /></div></div>
-                    <div><p className="text-[10px] font-bold uppercase text-muted">{t("Passeport", "Passport")}</p><div className="mt-1"><PassportBadge status={student.passport.status} expiresOn={student.passport.expiresOn} monthsLeft={student.passport.monthsLeft} /></div></div>
-                    <div><p className="text-[10px] font-bold uppercase text-muted">{t("Paiement", "Payment")}</p><div className="mt-1"><PaymentBadge payment={student.payment} /></div></div>
+                    <div><p className="text-xs text-muted">{t("Docs", "Docs")}</p><div className="mt-1"><DocsCell docs={student.docs} /></div></div>
+                    <div><p className="text-xs text-muted">{t("Passeport", "Passport")}</p><div className="mt-1"><PassportBadge status={student.passport.status} expiresOn={student.passport.expiresOn} monthsLeft={student.passport.monthsLeft} /></div></div>
+                    <div><p className="text-xs text-muted">{t("Paiement", "Payment")}</p><div className="mt-1"><PaymentBadge payment={student.payment} /></div></div>
                   </div>
                   <div className="mt-auto flex items-center justify-between gap-2 pt-3">
                     {student.attention.length > 0 ? (

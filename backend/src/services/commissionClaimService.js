@@ -129,14 +129,24 @@ async function listAll(status) {
   const where = status === "OPEN" || status === "RESOLVED" || status === "REJECTED" ? "WHERE cc.status = $1" : "";
   const { rows } = await db.query(`${SELECT} ${where} ORDER BY (cc.status = 'OPEN') DESC, cc.created_at DESC LIMIT 200`, where ? [status] : []);
   const claims = rows.map(dto);
-  for (const claim of claims) {
-    if (!claim.studentId) { claim.earnings = []; continue; }
+  // Une seule requête pour toutes les réclamations (au lieu d'une par réclamation).
+  const withStudent = claims.filter((claim) => claim.studentId);
+  const byPair = new Map();
+  if (withStudent.length) {
     const e = await db.query(
-      "SELECT id, stage, amount_dinar, earned_at, payout_id IS NOT NULL AS paid FROM commission_earnings WHERE user_id = $1 AND student_id = $2 ORDER BY earned_at",
-      [claim.userId, claim.studentId]
+      `SELECT id, user_id, student_id, stage, amount_dinar, earned_at, payout_id IS NOT NULL AS paid
+         FROM commission_earnings
+        WHERE user_id = ANY($1::uuid[]) AND student_id = ANY($2::uuid[])
+        ORDER BY earned_at`,
+      [[...new Set(withStudent.map((c) => c.userId))], [...new Set(withStudent.map((c) => c.studentId))]]
     );
-    claim.earnings = e.rows.map((r) => ({ id: r.id, stage: r.stage, stageLabel: STAGE_LABELS[r.stage], amountDinar: Number(r.amount_dinar), earnedAt: r.earned_at, paid: r.paid }));
+    for (const r of e.rows) {
+      const key = `${r.user_id}:${r.student_id}`;
+      if (!byPair.has(key)) byPair.set(key, []);
+      byPair.get(key).push({ id: r.id, stage: r.stage, stageLabel: STAGE_LABELS[r.stage], amountDinar: Number(r.amount_dinar), earnedAt: r.earned_at, paid: r.paid });
+    }
   }
+  for (const claim of claims) claim.earnings = claim.studentId ? byPair.get(`${claim.userId}:${claim.studentId}`) || [] : [];
   return claims;
 }
 

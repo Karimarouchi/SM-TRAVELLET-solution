@@ -103,16 +103,7 @@ export default function AppLayout() {
   // au-dessus des halos (z-10), sinon ils voilent cartes et textes.
   return (
     <div className="relative min-h-screen bg-surface">
-      {/* Espace étudiant : fond neutre et calme (audit unslop), sans taches de couleur floues.
-          Les espaces du personnel gardent leurs halos tels quels. */}
-      {session.user.role !== "STUDENT" && (
-        <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
-          <span className="absolute -right-16 -top-24 h-80 w-80 rounded-full bg-violet-300/70 blur-3xl" />
-          <span className="absolute -left-20 top-40 h-64 w-64 rounded-full bg-fuchsia-300/50 blur-3xl" />
-          <span className="absolute bottom-10 right-[12%] h-40 w-40 rounded-full bg-cyan-200/60 blur-3xl" />
-        </div>
-      )}
-
+      {/* Fond neutre et calme pour tous les espaces (audit unslop) : plus de taches de couleur floues. */}
       <Navbar1 />
 
       <div className={cn("relative z-10 min-h-screen pt-24 text-dark", session.user.role === "STUDENT" && "pb-20 sm:pb-0")}>

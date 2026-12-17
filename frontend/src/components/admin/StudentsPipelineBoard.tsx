@@ -224,9 +224,9 @@ function StudentBubble({ student }: { student: PipelineStudent }) {
         ref={anchorRef}
         type="button"
         className={cn(
-          "relative flex h-11 w-11 items-center justify-center rounded-full shadow-md ring-2 ring-white transition hover:scale-110",
+          "relative flex h-11 w-11 items-center justify-center rounded-full ring-2 ring-white transition-shadow duration-150 hover:ring-brand",
           !student.isActive && "ring-red-400 grayscale",
-          isOpen && "scale-110"
+          isOpen && "ring-brand"
         )}
       >
         <UserAvatar name={`${student.prenom} ${student.nom}`} src={student.avatarUrl} size="lg" className="h-11 w-11 text-xs" />
@@ -290,7 +290,7 @@ function PipelineColumn({
               type="button"
               onClick={() => setExpanded(true)}
               title={`Afficher ${hidden} étudiant${hidden > 1 ? "s" : ""} de plus`}
-              className="flex h-11 w-11 items-center justify-center rounded-full bg-dark text-xs font-black text-white shadow-md ring-2 ring-white transition hover:scale-110 hover:bg-brand"
+              className="flex h-11 w-11 items-center justify-center rounded-full bg-dark text-xs font-semibold text-white ring-2 ring-white transition-colors duration-150 hover:bg-brand"
             >
               +{hidden}
             </button>
@@ -300,7 +300,7 @@ function PipelineColumn({
               type="button"
               onClick={() => setExpanded(false)}
               title="Réduire"
-              className="flex h-11 w-11 flex-col items-center justify-center rounded-full bg-dark text-[9px] font-black uppercase text-white shadow-md ring-2 ring-white transition hover:scale-110 hover:bg-brand"
+              className="flex h-11 w-11 flex-col items-center justify-center rounded-full bg-dark text-[9px] font-semibold text-white ring-2 ring-white transition-colors duration-150 hover:bg-brand"
             >
               <span>▴</span>
               Réduire

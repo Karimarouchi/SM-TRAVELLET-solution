@@ -579,13 +579,13 @@ export type ArchivedEntry = {
   updatedAt: string;
 };
 
-export async function fetchArchive(params?: { salesId?: string; countryId?: string; search?: string }) {
+export async function fetchArchive(params?: { salesId?: string; countryId?: string; search?: string }, signal?: AbortSignal) {
   const qs = new URLSearchParams();
   if (params?.salesId) qs.set("salesId", params.salesId);
   if (params?.countryId) qs.set("countryId", params.countryId);
   if (params?.search) qs.set("search", params.search);
   const suffix = qs.toString() ? `?${qs.toString()}` : "";
-  return request<{ entries: ArchivedEntry[]; total: number }>(`/api/archive${suffix}`);
+  return request<{ entries: ArchivedEntry[]; total: number }>(`/api/archive${suffix}`, { signal });
 }
 
 export type ArchiveSettings = { enabled: boolean; days: number };

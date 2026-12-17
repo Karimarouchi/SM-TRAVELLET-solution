@@ -18,7 +18,7 @@ function jours(value: number) {
   return `${n} jour${n > 1 ? "s" : ""}`;
 }
 
-const WEEKDAYS = ["lu", "ma", "me", "je", "ve", "sa", "di"];
+const WEEKDAYS = ["lun.", "mar.", "mer.", "jeu.", "ven.", "sam.", "dim."];
 type Tab = "apercu" | "conge" | "absences" | "paie";
 const TABS: Array<{ id: Tab; label: string; icon: typeof Palmtree }> = [
   { id: "apercu", label: "Aperçu", icon: LayoutDashboard },
@@ -58,7 +58,7 @@ function LeaveCalendar({ startOn, endOn, coveredEnd, holidays, onPick }: { start
         <p className="font-display text-sm font-bold capitalize text-dark">{title}</p>
         <button type="button" onClick={() => setCursor(isoOf(month === 12 ? year + 1 : year, month === 12 ? 1 : month + 1, 1).slice(0, 7))} className="rounded-full px-3 py-1 text-sm font-bold text-mid hover:bg-orange-50" aria-label="Mois suivant">›</button>
       </div>
-      <div className="mt-2 grid grid-cols-7 gap-1 text-center text-[11px] font-bold uppercase text-muted">
+      <div className="mt-2 grid grid-cols-7 gap-1 text-center text-xs text-muted">
         {WEEKDAYS.map((day) => <span key={day}>{day}</span>)}
       </div>
       <div className="mt-1 grid grid-cols-7 gap-1">
@@ -86,11 +86,11 @@ function LeaveCalendar({ startOn, endOn, coveredEnd, holidays, onPick }: { start
   );
 }
 
-function Kpi({ label, value, hint, tone, onClick }: { label: string; value: string; hint: string; tone: string; onClick: () => void }) {
+function Kpi({ label, value, hint, onClick }: { label: string; value: string; hint: string; onClick: () => void }) {
   return (
-    <button type="button" onClick={onClick} className="rounded-[24px] border border-line bg-white p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
-      <span className={cn("inline-flex rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide", tone)}>{label}</span>
-      <p className="mt-3 font-display text-3xl font-extrabold leading-none text-dark">{value}</p>
+    <button type="button" onClick={onClick} className="rounded-[24px] border border-line bg-white p-4 text-left shadow-sm transition-[border-color,box-shadow] duration-150 hover:border-orange-300 active:scale-[0.99]">
+      <span className="text-sm font-medium text-mid">{label}</span>
+      <p className="mt-3 font-display text-3xl font-semibold leading-none tabular-nums text-dark">{value}</p>
       <p className="mt-2 text-xs text-muted">{hint}</p>
     </button>
   );
@@ -122,14 +122,14 @@ function Apercu({ data, absences, payslips, requests, holidays, monthTitle, mont
         <p className="mt-6 rounded-2xl border border-dashed border-line bg-white p-5 text-sm text-muted">Votre fiche RH n'est pas encore remplie. L'administrateur enregistre le contrat et la date d'embauche. Le solde de congé apparaîtra ensuite.</p>
       )}
       <div className="mt-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <Kpi label="Solde" value={remaining === null ? "—" : String(remaining)} hint={remaining === null ? "Fiche à remplir" : remaining > 1 ? "jours restants" : "jour restant"} tone="bg-orange-100 text-orange-700" onClick={() => onOpen("conge")} />
-        <Kpi label="En attente" value={String(pendingLeave)} hint={pendingLeave > 1 ? "demandes de congé" : "demande de congé"} tone="bg-amber-100 text-amber-800" onClick={() => onOpen("conge")} />
-        <Kpi label="Pris" value={taken === null ? "—" : String(taken)} hint={taken !== null && taken > 1 ? "jours déjà retirés" : "jour déjà retiré"} tone="bg-emerald-100 text-emerald-800" onClick={() => onOpen("conge")} />
-        <Kpi label="Acquis" value={earned === null ? "—" : String(earned)} hint={data.balance ? `Reportés ${wholeDays(data.balance.carry)}` : "Fiche à remplir"} tone="bg-orange-50 text-orange-800" onClick={() => onOpen("conge")} />
-        <Kpi label="Absences" value={String(absences.length)} hint="validées ce mois-ci" tone="bg-rose-100 text-rose-700" onClick={() => onOpen("absences")} />
-        <Kpi label="Certificats" value={String(missingCert)} hint={missingCert ? "encore à déposer" : "tous déposés"} tone="bg-rose-50 text-rose-800" onClick={() => onOpen("absences")} />
-        <Kpi label="Fiches" value={String(payslips.length)} hint={latestSlip ? `Dernière ${latestSlip.month} · ${money(latestSlip.net)}` : "aucune fiche émise"} tone="bg-emerald-50 text-emerald-800" onClick={() => onOpen("paie")} />
-        <Kpi label="Documents" value={String(pendingDocs)} hint={pendingDocs ? "demandes en cours" : "aucune demande en cours"} tone="bg-slate-100 text-slate-700" onClick={() => onOpen("paie")} />
+        <Kpi label="Solde" value={remaining === null ? "—" : String(remaining)} hint={remaining === null ? "Fiche à remplir" : remaining > 1 ? "jours restants" : "jour restant"} onClick={() => onOpen("conge")} />
+        <Kpi label="En attente" value={String(pendingLeave)} hint={pendingLeave > 1 ? "demandes de congé" : "demande de congé"} onClick={() => onOpen("conge")} />
+        <Kpi label="Pris" value={taken === null ? "—" : String(taken)} hint={taken !== null && taken > 1 ? "jours déjà retirés" : "jour déjà retiré"} onClick={() => onOpen("conge")} />
+        <Kpi label="Acquis" value={earned === null ? "—" : String(earned)} hint={data.balance ? `Reportés ${wholeDays(data.balance.carry)}` : "Fiche à remplir"} onClick={() => onOpen("conge")} />
+        <Kpi label="Absences" value={String(absences.length)} hint="validées ce mois-ci" onClick={() => onOpen("absences")} />
+        <Kpi label="Certificats" value={String(missingCert)} hint={missingCert ? "encore à déposer" : "tous déposés"} onClick={() => onOpen("absences")} />
+        <Kpi label="Fiches" value={String(payslips.length)} hint={latestSlip ? `Dernière ${latestSlip.month} · ${money(latestSlip.net)}` : "aucune fiche émise"} onClick={() => onOpen("paie")} />
+        <Kpi label="Documents" value={String(pendingDocs)} hint={pendingDocs ? "demandes en cours" : "aucune demande en cours"} onClick={() => onOpen("paie")} />
       </div>
       <section className="mt-4 rounded-[24px] border border-line bg-white p-5">
         <div className="flex flex-wrap items-end justify-between gap-2">
@@ -245,13 +245,13 @@ export default function MyRhPage() {
 
   return (
     <main className="mx-auto max-w-5xl px-4 pb-16 sm:px-6">
-      <section className="rounded-[28px] bg-gradient-to-br from-orange-700 via-orange-500 to-amber-400 p-6 text-white shadow-[0_16px_40px_rgba(234,88,12,.22)] sm:p-8">
-        <p className="text-sm text-white/80">Espace employé</p>
-        <h1 className="mt-1 font-display text-3xl font-extrabold">Mon espace RH</h1>
+      <section className="rounded-[28px] bg-orange-700 p-6 text-white sm:p-8">
+        <p className="text-sm text-orange-100/85">Espace employé</p>
+        <h1 className="mt-1.5 font-voyage text-3xl font-medium tracking-[-0.01em] sm:text-4xl">Mon espace RH</h1>
         <p className="mt-2 max-w-xl text-sm text-white/85">Congés, absences et paie. Une seule partie à la fois.</p>
         <div className="relative mt-6 grid grid-cols-4 gap-1 rounded-xl bg-white/15 p-1">
           {TABS.map((item) => (
-            <button key={item.id} type="button" onClick={() => openTab(item.id)} className={cn("flex min-w-0 items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-xs font-bold transition", tab === item.id ? "bg-white text-orange-700 shadow" : "text-white/85 hover:text-white")}>
+            <button key={item.id} type="button" onClick={() => openTab(item.id)} className={cn("flex min-w-0 items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-xs font-semibold transition-colors", tab === item.id ? "bg-white text-orange-800" : "text-white/85 hover:text-white")}>
               <item.icon className="h-3.5 w-3.5 shrink-0" />
               <span className="truncate">{item.label}</span>
             </button>
@@ -266,7 +266,7 @@ export default function MyRhPage() {
       ) : tab === "conge" && data.balance ? (
         <section className="mt-6 rounded-[24px] border border-line bg-white p-5">
           <p className="text-sm text-muted">{data.year} · {data.contractType}{data.contractEndsOn ? ` jusqu'au ${fr(data.contractEndsOn)}` : ""}</p>
-          <p className="mt-2 font-display text-4xl font-extrabold text-dark">{wholeDays(data.balance.remaining)} <span className="text-lg text-muted">{wholeDays(data.balance.remaining) > 1 ? "jours restants" : "jour restant"}</span></p>
+          <p className="mt-2 font-display text-4xl font-semibold tabular-nums text-dark">{wholeDays(data.balance.remaining)} <span className="text-lg text-muted">{wholeDays(data.balance.remaining) > 1 ? "jours restants" : "jour restant"}</span></p>
           <p className="mt-2 text-xs text-muted">Reportés {wholeDays(data.balance.carry)} · acquis {wholeDays(data.balance.accrued + data.balance.manual)} · pris {wholeDays(data.balance.used)}</p>
         </section>
       ) : null}
@@ -341,7 +341,7 @@ export default function MyRhPage() {
         <div className="mt-4 space-y-4">
           {pdfError && <p className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-600">{pdfError}</p>}
           <section className="rounded-[24px] border border-line bg-white p-5">
-            <p className="text-[11px] font-bold uppercase tracking-wide text-orange-700">1 · Demander</p>
+            <p className="text-sm font-medium text-orange-700">1 · Demander</p>
             <h2 className="mt-1 font-display font-bold text-dark">Choisir le document</h2>
             <p className="mt-1 text-xs text-muted">Un seul type par demande. L'attestation de travail est unique, pour le mois en cours. La fiche de paie se choisit par mois : plusieurs mois donnent un seul PDF.</p>
             <div className="mt-4 grid gap-2 sm:grid-cols-2">
@@ -384,7 +384,7 @@ export default function MyRhPage() {
             )}
           </section>
           <section className="rounded-[24px] border border-line bg-white p-5">
-            <p className="text-[11px] font-bold uppercase tracking-wide text-orange-700">2 · Suivre</p>
+            <p className="text-sm font-medium text-orange-700">2 · Suivre</p>
             <h2 className="mt-1 font-display font-bold text-dark">Demandes en cours</h2>
             <ul className="mt-3 divide-y divide-line">
               {latest("WORK")?.status === "PENDING" && <li className="flex items-center justify-between gap-3 py-2.5 text-sm"><span className="font-semibold text-dark">Attestation de travail</span><span className="text-xs font-bold text-orange-800">Envoyée</span></li>}
@@ -399,7 +399,7 @@ export default function MyRhPage() {
             </ul>
           </section>
           <section className="rounded-[24px] border border-line bg-white p-5">
-            <p className="text-[11px] font-bold uppercase tracking-wide text-orange-700">3 · Télécharger</p>
+            <p className="text-sm font-medium text-orange-700">3 · Télécharger</p>
             <h2 className="mt-1 font-display font-bold text-dark">Documents prêts</h2>
             <ul className="mt-3 divide-y divide-line">
               {latest("WORK")?.status === "APPROVED" && (

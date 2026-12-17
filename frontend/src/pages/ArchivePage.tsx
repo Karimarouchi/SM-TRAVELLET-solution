@@ -1,5 +1,6 @@
 import { alertDialog, confirmDialog } from "@/components/ui/dialog-host";
 import { SkeletonRows } from "@/components/ui/skeleton";
+import { FancySelect } from "@/components/ui/fancy-select";
 import {
   fetchArchive,
   fetchAdminDashboard,
@@ -27,7 +28,7 @@ import {
   Save,
   AlertTriangle
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 const PAGE_SIZE = 15;
@@ -57,7 +58,7 @@ function Avatar({ name, src, size = "md" }: { name: string; src?: string | null;
   const sz = size === "sm" ? "h-8 w-8 text-[11px]" : "h-10 w-10 text-sm";
   if (src) return <img src={src} alt={name} className={cn("rounded-full object-cover shrink-0 ring-2 ring-white shadow-sm", sz)} />;
   return (
-    <span className={cn("inline-flex items-center justify-center rounded-full bg-gradient-to-br from-brand to-violet-600 font-bold text-white shrink-0 ring-2 ring-white shadow-sm", sz)}>
+    <span className={cn("inline-flex items-center justify-center rounded-full bg-brand-light font-semibold text-brand shrink-0 ring-2 ring-white", sz)}>
       {initials || "?"}
     </span>
   );
@@ -89,20 +90,29 @@ export default function ArchivePage() {
   // Admin filters data
   const [salesList, setSalesList] = useState<Array<{ id: string; prenom: string; nom: string }>>([]);
 
+  // Chaque nouvelle recherche annule la précédente : une ancienne réponse
+  // n'écrase jamais la plus récente.
+  const loadAbort = useRef<AbortController | null>(null);
+  useEffect(() => () => loadAbort.current?.abort(), []);
   const load = async (params?: { search?: string }) => {
+    loadAbort.current?.abort();
+    const controller = new AbortController();
+    loadAbort.current = controller;
     setLoading(true);
     try {
       const data = await fetchArchive({
-        search: params?.search || search || undefined,
+        search: params?.search ?? (search || undefined),
         salesId: filterSales || undefined
-      });
+      }, controller.signal);
+      if (controller.signal.aborted) return;
       setEntries(data.entries);
       setPage(1);
       setError("");
     } catch (err) {
+      if (controller.signal.aborted) return;
       setError(err instanceof Error ? err.message : "Impossible de charger l'archive.");
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) setLoading(false);
     }
   };
 
@@ -183,73 +193,52 @@ export default function ArchivePage() {
   if (!session?.user) return null;
 
   return (
-    <main className="mx-auto max-w-[1400px] px-4 pb-16 sm:px-6">
-      {/* ── Hero Banner ─────────────────── */}
-      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#1a0533] via-brand to-violet-600 p-6 sm:p-8 text-white shadow-[0_24px_60px_rgba(109,40,217,.30)]">
-        <span className="pointer-events-none absolute -right-10 -top-10 h-48 w-48 rounded-full bg-white/5 blur-3xl" />
-        <span className="pointer-events-none absolute -bottom-8 left-16 h-40 w-40 rounded-full bg-fuchsia-400/10 blur-3xl" />
-
-        <div className="relative">
-          <div className="flex justify-between items-center mb-4">
+    <main className="mx-auto max-w-6xl px-4 pb-16 sm:px-6">
+      {/* ── En-tête : violet uni, sans halo ni verre (audit unslop) ── */}
+      <div className="rounded-[28px] bg-brand-dark p-6 text-white sm:p-8">
+        <div className="mb-4 flex items-center justify-between">
+          <button
+            type="button"
+            onClick={() => navigate(backHref)}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-white/10 px-3 py-1.5 text-xs font-semibold transition-colors hover:bg-white/20"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" aria-hidden />
+            {t("Retour", "Back")}
+          </button>
+          {isAdmin && (
             <button
               type="button"
-              onClick={() => navigate(backHref)}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-white/10 px-3 py-1.5 text-xs font-semibold backdrop-blur hover:bg-white/20 transition"
+              onClick={() => setShowSettings(true)}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-white/10 px-3 py-1.5 text-xs font-semibold transition-colors hover:bg-white/20"
             >
-              <ArrowLeft className="h-3.5 w-3.5" />
-              {t("Retour", "Back")}
+              <Settings className="h-3.5 w-3.5" aria-hidden />
+              {t("Réglages de purge", "Purge settings")}
             </button>
-            {isAdmin && (
-              <button
-                type="button"
-                onClick={() => setShowSettings(true)}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-white/10 px-3 py-1.5 text-xs font-semibold backdrop-blur hover:bg-white/20 transition"
-              >
-                <Settings className="h-3.5 w-3.5" />
-                {t("Réglages de purge", "Purge settings")}
-              </button>
-            )}
-          </div>
-
-          <div className="flex flex-wrap items-end justify-between gap-4">
-            <div>
-              <div className="flex items-center gap-3 mb-2">
-                <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-white/20 backdrop-blur">
-                  <Archive className="h-5 w-5" />
-                </span>
-                <h1 className="font-display text-2xl sm:text-3xl font-extrabold">
-                  {t("Archive des dossiers", "File Archive")}
-                </h1>
-              </div>
-              <p className="text-sm text-white/80 max-w-lg">
-                {isAdmin
-                  ? t("Tous les dossiers complétés, clôturés ou refusés.", "All completed, closed, or rejected files.")
-                  : t("Vos dossiers complétés, clôturés ou refusés.", "Your completed, closed, or rejected files.")
-                }
-              </p>
-            </div>
-
-            {/* Quick stats */}
-            <div className="flex flex-wrap gap-3">
-              <div className="rounded-2xl bg-white/10 backdrop-blur px-4 py-2 text-center">
-                <p className="text-2xl font-extrabold">{stats.total}</p>
-                <p className="text-[11px] text-white/70">{t("Dossiers", "Files")}</p>
-              </div>
-              <div className="rounded-2xl bg-emerald-500/30 backdrop-blur px-4 py-2 text-center">
-                <p className="text-2xl font-extrabold">{stats.completed}</p>
-                <p className="text-[11px] text-white/70">{t("Complétés", "Completed")}</p>
-              </div>
-              <div className="rounded-2xl bg-slate-500/30 backdrop-blur px-4 py-2 text-center">
-                <p className="text-2xl font-extrabold">{stats.closed}</p>
-                <p className="text-[11px] text-white/70">{t("Clôturés", "Closed")}</p>
-              </div>
-              <div className="rounded-2xl bg-red-500/30 backdrop-blur px-4 py-2 text-center">
-                <p className="text-2xl font-extrabold">{stats.rejected}</p>
-                <p className="text-[11px] text-white/70">{t("Refusés", "Rejected")}</p>
-              </div>
-            </div>
-          </div>
+          )}
         </div>
+        <h1 className="flex items-center gap-2.5 font-voyage text-3xl font-medium tracking-[-0.01em] sm:text-4xl">
+          <Archive className="h-6 w-6 text-violet-200" aria-hidden /> {t("Archive des dossiers", "File Archive")}
+        </h1>
+        <p className="mt-2 max-w-lg text-sm text-violet-100/85">
+          {isAdmin
+            ? t("Tous les dossiers complétés, clôturés ou refusés.", "All completed, closed, or rejected files.")
+            : t("Vos dossiers complétés, clôturés ou refusés.", "Your completed, closed, or rejected files.")}
+        </p>
+      </div>
+
+      {/* ── Compteurs : tuiles blanches, un point de couleur pour le statut ── */}
+      <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {[
+          { label: t("Dossiers", "Files"), value: stats.total, dot: "bg-brand" },
+          { label: t("Complétés", "Completed"), value: stats.completed, dot: "bg-emerald-500" },
+          { label: t("Clôturés", "Closed"), value: stats.closed, dot: "bg-slate-400" },
+          { label: t("Refusés", "Rejected"), value: stats.rejected, dot: "bg-red-500" }
+        ].map((tile) => (
+          <div key={tile.label} className="rounded-2xl border border-line bg-white px-4 py-3 shadow-sm">
+            <p className="flex items-center gap-2 text-sm text-mid"><span className={cn("h-2 w-2 rounded-full", tile.dot)} aria-hidden />{tile.label}</p>
+            <p className="mt-1.5 font-display text-2xl font-semibold tabular-nums text-dark">{tile.value}</p>
+          </div>
+        ))}
       </div>
 
       {/* ── Filters ─────────────────────── */}
@@ -272,29 +261,25 @@ export default function ArchivePage() {
         </div>
 
         {/* Country filter */}
-        <select
-          value={filterCountry}
-          onChange={(e) => { setFilterCountry(e.target.value); setPage(1); }}
-          className="rounded-xl border border-line bg-white px-4 py-2.5 text-sm outline-none focus:border-brand focus:ring-2 focus:ring-brand/20 shadow-sm"
-        >
-          <option value="">{t("Tous les pays", "All countries")}</option>
-          {countries.map((c) => (
-            <option key={c} value={c}>{c}</option>
-          ))}
-        </select>
+        <div className="w-full sm:w-56">
+          <FancySelect
+            value={filterCountry}
+            onChange={(value) => { setFilterCountry(value); setPage(1); }}
+            placeholder={t("Tous les pays", "All countries")}
+            options={[{ value: "", label: t("Tous les pays", "All countries") }, ...countries.map((c) => ({ value: c, label: c }))]}
+          />
+        </div>
 
         {/* Sales filter - Admin only */}
         {isAdmin && salesList.length > 0 && (
-          <select
-            value={filterSales}
-            onChange={(e) => setFilterSales(e.target.value)}
-            className="rounded-xl border border-line bg-white px-4 py-2.5 text-sm outline-none focus:border-brand focus:ring-2 focus:ring-brand/20 shadow-sm"
-          >
-            <option value="">{t("Tous les conseillers(ères) commerciaux(ales)", "All advisors")}</option>
-            {salesList.map((s) => (
-              <option key={s.id} value={s.id}>{s.prenom} {s.nom}</option>
-            ))}
-          </select>
+          <div className="w-full sm:w-64">
+            <FancySelect
+              value={filterSales}
+              onChange={setFilterSales}
+              placeholder={t("Tous les conseillers(ères) commerciaux(ales)", "All advisors")}
+              options={[{ value: "", label: t("Tous les conseillers(ères) commerciaux(ales)", "All advisors") }, ...salesList.map((s) => ({ value: s.id, label: `${s.prenom} ${s.nom}` }))]}
+            />
+          </div>
         )}
       </div>
 
@@ -335,12 +320,12 @@ export default function ArchivePage() {
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-line bg-slate-50/80">
-                  <th className="px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-muted">{t("Étudiant", "Student")}</th>
-                  <th className="px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-muted">{t("Destination", "Destination")}</th>
-                  <th className="px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-muted">{t("Conseiller(ère) commercial(e)", "Advisor")}</th>
-                  <th className="px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-muted">{t("Gestionnaire de dossiers", "File manager")}</th>
-                  <th className="px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-muted">{t("Statut", "Status")}</th>
-                  <th className="px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-muted">{t("Date", "Date")}</th>
+                  <th className="px-4 py-3 text-left text-xs font-medium text-muted">{t("Étudiant", "Student")}</th>
+                  <th className="px-4 py-3 text-left text-xs font-medium text-muted">{t("Destination", "Destination")}</th>
+                  <th className="px-4 py-3 text-left text-xs font-medium text-muted">{t("Conseiller(ère) commercial(e)", "Advisor")}</th>
+                  <th className="px-4 py-3 text-left text-xs font-medium text-muted">{t("Gestionnaire de dossiers", "File manager")}</th>
+                  <th className="px-4 py-3 text-left text-xs font-medium text-muted">{t("Statut", "Status")}</th>
+                  <th className="px-4 py-3 text-left text-xs font-medium text-muted">{t("Date", "Date")}</th>
                   {(role === "ADMIN" || role === "SALES") && (
                     <th className="px-4 py-3"></th>
                   )}
@@ -456,22 +441,22 @@ export default function ArchivePage() {
 
                   <div className="mt-3 grid grid-cols-2 gap-2 text-sm">
                     <div>
-                      <p className="text-[10px] font-bold uppercase tracking-wider text-muted">{t("Pays", "Country")}</p>
+                      <p className="text-xs text-muted">{t("Pays", "Country")}</p>
                       <p className="font-semibold text-dark">{entry.countryName}</p>
                     </div>
                     <div>
-                      <p className="text-[10px] font-bold uppercase tracking-wider text-muted">{t("Université", "University")}</p>
+                      <p className="text-xs text-muted">{t("Université", "University")}</p>
                       <p className="text-dark line-clamp-1">{entry.universityName}</p>
                     </div>
                     {entry.salesName && (
                       <div>
-                        <p className="text-[10px] font-bold uppercase tracking-wider text-muted">{t("Conseiller(ère) commercial(e)", "Advisor")}</p>
+                        <p className="text-xs text-muted">{t("Conseiller(ère) commercial(e)", "Advisor")}</p>
                         <p className="text-dark">{entry.salesName}</p>
                       </div>
                     )}
                     {entry.rdvName && (
                       <div>
-                        <p className="text-[10px] font-bold uppercase tracking-wider text-muted">Gestionnaire de dossiers</p>
+                        <p className="text-xs text-muted">Gestionnaire de dossiers</p>
                         <p className="text-dark">{entry.rdvName}</p>
                       </div>
                     )}
@@ -546,7 +531,7 @@ export default function ArchivePage() {
 
       {/* Settings Modal */}
       {showSettings && (
-        <div className="fixed inset-0 z-[10000] flex items-center justify-center p-4 bg-dark/60 backdrop-blur-sm">
+        <div className="fixed inset-0 z-[10000] flex items-center justify-center p-4 bg-dark/60">
           <div className="w-full max-w-md overflow-hidden rounded-3xl bg-white shadow-2xl">
             <div className="flex items-center justify-between border-b border-line px-6 py-4">
               <h3 className="font-display text-lg font-bold text-dark">{t("Réglages de purge", "Purge settings")}</h3>
@@ -620,7 +605,7 @@ export default function ArchivePage() {
                     </button>
                     {purgeResult && (
                       <p className="mt-2 text-xs font-bold text-emerald-600">
-                        {t("Terminé !", "Done !")} {purgeResult.students} {t("étudiant(s)", "student(s)")}, {purgeResult.files} {t("fichier(s) supprimé(s).", "file(s) deleted.")}
+                        {t("Terminé :", "Done:")} {purgeResult.students} {t("étudiant(s)", "student(s)")}, {purgeResult.files} {t("fichier(s) supprimé(s).", "file(s) deleted.")}
                       </p>
                     )}
                   </div>

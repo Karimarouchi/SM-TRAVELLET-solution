@@ -1,4 +1,5 @@
 "use client";
+import { startPolling } from "@/lib/polling";
 
 import * as React from "react";
 import { useState } from "react";
@@ -184,10 +185,11 @@ const Navbar1 = () => {
       (role === "STUDENT" ? fetchMyMailsUnread() : fetchMailUnread()).then((data) => setMailUnread(data.unread)).catch(() => setMailUnread(0));
     }
     refresh();
-    const timer = window.setInterval(refresh, 60000);
+    // Onglet caché : en pause, actualisé au retour.
+    const stop = startPolling(refresh, 60000);
     window.addEventListener("student-mails-changed", refresh);
     return () => {
-      window.clearInterval(timer);
+      stop();
       window.removeEventListener("student-mails-changed", refresh);
     };
   }, [role]);
@@ -202,10 +204,10 @@ const Navbar1 = () => {
         .catch(() => { if (!cancelled) setRhAttention(0); });
     }
     refresh();
-    const timer = window.setInterval(refresh, 30000);
+    const stop = startPolling(refresh, 30000);
     return () => {
       cancelled = true;
-      window.clearInterval(timer);
+      stop();
     };
   }, [role, location.pathname]);
 
@@ -227,8 +229,8 @@ const Navbar1 = () => {
         .catch(() => undefined);
     }
     refresh();
-    const timer = window.setInterval(refresh, 10000);
-    return () => window.clearInterval(timer);
+    // Onglet caché : toutes les 30 s au lieu de 10, pour garder le son des nouveaux messages.
+    return startPolling(refresh, 10000, 30000);
   }, [location.pathname, role]);
 
   const toggleMenu = () => setIsOpen((open) => !open);

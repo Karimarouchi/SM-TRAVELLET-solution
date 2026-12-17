@@ -87,11 +87,11 @@ export const connectMyMailbox = (email: string, password: string) => request<{ e
 export const disconnectMyMailbox = () => request<{ ok: boolean }>("/api/mail/mailbox", { method: "DELETE" });
 export const fetchMailUnread = () => request<{ unread: number }>("/api/mail/unread-count");
 
-export function fetchMailList(folder: MailFolder, page: number, q: string, mailbox?: string) {
+export function fetchMailList(folder: MailFolder, page: number, q: string, mailbox?: string, signal?: AbortSignal) {
   const params = new URLSearchParams({ folder, page: String(page) });
   if (q.trim()) params.set("q", q.trim());
   if (mailbox) params.set("mailbox", mailbox);
-  return request<MailList>(`/api/mail/messages?${params.toString()}`);
+  return request<MailList>(`/api/mail/messages?${params.toString()}`, { signal });
 }
 
 export const fetchMailMessage = (folder: MailFolder, uid: number, mailbox?: string) => request<MailMessage>(`/api/mail/messages/${folder}/${uid}${mailboxQuery(mailbox)}`);

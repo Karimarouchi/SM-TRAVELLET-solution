@@ -20,7 +20,7 @@ import { useLanguage } from "@/lib/i18n";
 import { cn, todayLocal } from "@/lib/utils";
 import { Link } from "react-router-dom";
 import { fetchWhatsAppConversations, formatWhatsAppPhone, type WhatsAppConversation } from "@/lib/whatsapp";
-import { AlertTriangle, Banknote, CheckCircle2, ClipboardCopy, Globe2, MessageCircle, Percent, Plus, Search, Sparkles, X } from "lucide-react";
+import { AlertTriangle, Banknote, CheckCircle2, ClipboardCopy, Globe2, MessageCircle, Percent, KeyRound, Plus, Search, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 type FormData = {
@@ -285,10 +285,10 @@ export default function SalesCodesPage() {
 
   return (
     <main className="mx-auto max-w-5xl px-4 sm:px-6 pb-16">
-      <section className="rounded-[28px] bg-gradient-to-br from-brand-dark via-brand to-violet-500 p-6 sm:p-8 text-white shadow-[0_16px_40px_rgba(109,40,217,.22)]">
-        <p className="text-sm text-white/80">{t("Espace conseiller(ère) commercial(e)", "Advisor area")}</p>
-        <h1 className="mt-1 font-display text-3xl font-extrabold">{t("Codes étudiants", "Student codes")}</h1>
-        <p className="mt-3 max-w-2xl text-sm leading-6 text-white/85">
+      <section className="rounded-[28px] bg-brand-dark p-6 text-white sm:p-8">
+        <p className="text-sm text-violet-200/80">{t("Espace conseiller(ère) commercial(e)", "Advisor area")}</p>
+        <h1 className="mt-1.5 font-voyage text-3xl font-medium tracking-[-0.01em] sm:text-4xl">{t("Codes étudiants", "Student codes")}</h1>
+        <p className="mt-3 max-w-2xl text-sm leading-6 text-violet-100/85">
           {t(
             "Générez un code à transmettre à un prospect. Il sera automatiquement rattaché à vous et au pays choisi dès qu'il l'utilisera lors de son inscription.",
             "Generate a code to give to a prospect. It will automatically be linked to you and the chosen country as soon as they use it when registering."
@@ -317,12 +317,12 @@ export default function SalesCodesPage() {
       {/* Formulaire de création */}
       <section className="mt-6 rounded-[24px] border border-line bg-white p-6 shadow-sm">
         <h2 className="flex items-center gap-2 font-display text-lg font-bold text-dark">
-          <Sparkles className="h-5 w-5 text-brand" /> {t("Générer un nouveau code", "Generate a new code")}
+          <KeyRound className="h-5 w-5 text-brand" aria-hidden /> {t("Générer un nouveau code", "Generate a new code")}
         </h2>
         <form onSubmit={handleSubmit} className="mt-4 grid gap-4 sm:grid-cols-2">
           <div className="sm:col-span-2">
-            <label className="mb-1.5 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-muted">
-              <MessageCircle className="h-3 w-3 text-emerald-600" /> Envoyer à un contact WhatsApp (optionnel)
+            <label className="mb-1.5 flex items-center gap-1.5 text-sm font-medium text-mid">
+              <MessageCircle className="h-3.5 w-3.5 text-emerald-600" aria-hidden /> Envoyer à un contact WhatsApp · <span className="font-normal text-muted">facultatif</span>
             </label>
             <WhatsAppContactPicker
               selected={contact}
@@ -335,8 +335,8 @@ export default function SalesCodesPage() {
             />
           </div>
           <div>
-            <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-muted">
-              {t("Pays de destination (optionnel)", "Destination country (optional)")}
+            <label className="mb-1.5 block text-sm font-medium text-mid">
+              {t("Pays de destination", "Destination country")} · <span className="font-normal text-muted">{t("facultatif", "optional")}</span>
             </label>
             <FancySelect
               value={form.countryId}
@@ -347,8 +347,8 @@ export default function SalesCodesPage() {
           </div>
           {levels.length > 0 && (
             <div>
-              <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-muted">
-                {t("Niveau (optionnel)", "Level (optional)")}
+              <label className="mb-1.5 block text-sm font-medium text-mid">
+                {t("Niveau", "Level")} · <span className="font-normal text-muted">{t("facultatif", "optional")}</span>
               </label>
               <FancySelect
                 value={form.levelId}
@@ -460,8 +460,8 @@ export default function SalesCodesPage() {
             </div>
           )}
           <div>
-            <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-muted">
-              {t("Téléphone (optionnel)", "Phone (optional)")}
+            <label className="mb-1.5 block text-sm font-medium text-mid">
+              {t("Téléphone", "Phone")} · <span className="font-normal text-muted">{t("facultatif", "optional")}</span>
             </label>
             <input
               type="text"
@@ -472,8 +472,8 @@ export default function SalesCodesPage() {
             />
           </div>
           <div>
-            <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-muted">
-              {t("Niveau d'études actuel (optionnel)", "Current study level (optional)")}
+            <label className="mb-1.5 block text-sm font-medium text-mid">
+              {t("Niveau d'études actuel", "Current study level")} · <span className="font-normal text-muted">{t("facultatif", "optional")}</span>
             </label>
             <FancySelect
               value={form.prefillCurrentStudyLevel}
@@ -489,9 +489,9 @@ export default function SalesCodesPage() {
             <button
               type="submit"
               disabled={saving}
-              className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-brand to-violet-600 px-6 py-2.5 text-sm font-bold text-white shadow-lg hover:opacity-90 transition disabled:opacity-60"
+              className="inline-flex items-center gap-2 rounded-xl bg-brand px-6 py-2.5 text-sm font-semibold text-white transition-[background-color,transform] duration-150 hover:bg-brand-dark active:scale-[0.97] disabled:opacity-60"
             >
-              <Plus className="h-4 w-4" /> {saving ? t("Génération...", "Generating...") : t("Générer le code", "Generate code")}
+              <Plus className="h-4 w-4" /> {saving ? t("Génération…", "Generating…") : t("Générer le code", "Generate code")}
             </button>
           </div>
         </form>
@@ -514,7 +514,7 @@ export default function SalesCodesPage() {
                       onClick={() => handleCopy(c.code)}
                       className="inline-flex items-center gap-1 rounded-lg border border-line bg-white px-2.5 py-1 text-[11px] font-bold text-muted hover:border-brand hover:text-brand transition"
                     >
-                      <ClipboardCopy className="h-3 w-3" /> {copied === c.code ? t("Copié !", "Copied!") : t("Copier", "Copy")}
+                      <ClipboardCopy className="h-3 w-3" /> {copied === c.code ? t("Copié", "Copied") : t("Copier", "Copy")}
                     </button>
                   </div>
                   <p className="mt-2 inline-flex items-center gap-1 text-xs text-muted">

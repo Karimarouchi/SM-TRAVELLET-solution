@@ -138,10 +138,14 @@ async function listForStaff(auth, studentId) {
   if (!(await canViewStudent(auth, studentId, profile.assigned_sales_id))) throw fail("Vous n'avez pas accès à ce dossier.", 403);
   const rows = await interviewRepo.listForStudent(studentId);
   const result = [];
+  // Requêtes partagées : la liste de tous les RDV une seule fois, et un seul appel par pays.
+  const allRdv = rows.length ? await userRoleRepo.findLeastLoadedActiveRdv() : [];
+  const specialistsByCountry = new Map();
   for (const row of rows) {
-    const specialists = await userRoleRepo.findRdvForCountry(row.country_id);
+    if (!specialistsByCountry.has(row.country_id)) specialistsByCountry.set(row.country_id, await userRoleRepo.findRdvForCountry(row.country_id));
+    const specialists = specialistsByCountry.get(row.country_id);
     const specialistIds = new Set(specialists.map((r) => r.id));
-    const others = (await userRoleRepo.findLeastLoadedActiveRdv()).filter((r) => !specialistIds.has(r.id));
+    const others = allRdv.filter((r) => !specialistIds.has(r.id));
     const option = (r, specialist) => ({ id: r.id, name: `${r.prenom} ${r.nom}`.trim(), specialist, activeLoad: r.active_load });
     result.push({ ...dto(row), options: [...specialists.map((r) => option(r, true)), ...others.map((r) => option(r, false))] });
   }
