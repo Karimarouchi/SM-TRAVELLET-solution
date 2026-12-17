@@ -1,3 +1,4 @@
+import { FancySelect } from "@/components/ui/fancy-select";
 import {
   fetchApplicationStudyDocuments,
   fetchApplicationVisaDocuments,
@@ -57,7 +58,7 @@ import {
   MessageCircle,
   Phone,
   Plane,
-  Sparkles,
+  ListChecks,
   Clock,
   FileText,
   GraduationCap,
@@ -91,7 +92,7 @@ function statusMeta(t: (fr: string, en: string) => string): Record<StudentDocume
 function InfoRow({ label, value }: { label: string; value: string }) {
   return (
     <div className="min-w-0">
-      <p className="text-[10px] font-bold uppercase tracking-wider text-muted">{label}</p>
+      <p className="text-xs text-muted">{label}</p>
       <p className="mt-0.5 break-words text-sm font-semibold text-dark">{value || "—"}</p>
     </div>
   );
@@ -149,10 +150,10 @@ function CollapsibleSection({ id, icon, title, summary, children }: { id: string
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
-        className="flex w-full items-center justify-between gap-3 rounded-2xl border border-line bg-white px-4 py-3.5 text-left shadow-sm transition hover:border-brand/40 hover:shadow-md"
+        className="flex w-full items-center justify-between gap-3 rounded-2xl border border-line bg-white px-4 py-3.5 text-left transition-colors hover:border-brand/40"
       >
         <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-          <span className="flex items-center gap-2 font-display text-lg font-bold text-dark">{icon} {title}</span>
+          <span className="flex items-center gap-2 font-display text-lg font-semibold text-dark">{icon} {title}</span>
           {summary}
         </span>
         <ChevronDown className={cn("h-5 w-5 shrink-0 text-muted transition-transform duration-200", open && "rotate-180")} aria-hidden />
@@ -167,17 +168,17 @@ function DocSummary({ docs }: { docs: Array<{ status: string }> }) {
   const toReview = docs.filter((d) => d.status === "SUBMITTED").length;
   const rejected = docs.filter((d) => d.status === "REJECTED").length;
   return (
-    <span className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
-      <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-mid">{validated}/{docs.length} validés</span>
-      {toReview > 0 && <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-amber-700">{toReview} à vérifier</span>}
-      {rejected > 0 && <span className="rounded-full bg-red-50 px-2.5 py-0.5 text-red-600">{rejected} refusé{rejected > 1 ? "s" : ""}</span>}
+    <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+      <span className="text-muted">{validated}/{docs.length} validés</span>
+      {toReview > 0 && <span className="font-medium text-amber-700">· {toReview} à vérifier</span>}
+      {rejected > 0 && <span className="font-medium text-red-600">· {rejected} refusé{rejected > 1 ? "s" : ""}</span>}
     </span>
   );
 }
 
 function ContactButton({ href, icon: Icon, label, tone }: { href: string; icon: typeof Mail; label: string; tone: string }) {
   return (
-    <a href={href} target={href.startsWith("http") ? "_blank" : undefined} rel="noopener noreferrer" className={cn("inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-bold transition", tone)}>
+    <a href={href} target={href.startsWith("http") ? "_blank" : undefined} rel="noopener noreferrer" className={cn("inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold transition", tone)}>
       <Icon className="h-4 w-4" aria-hidden /> {label}
     </a>
   );
@@ -186,7 +187,7 @@ function ContactButton({ href, icon: Icon, label, tone }: { href: string; icon: 
 function InfoGroup({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div>
-      <p className="mb-2 text-[11px] font-extrabold uppercase tracking-wider text-brand">{title}</p>
+      <p className="mb-2 text-sm font-semibold text-dark">{title}</p>
       <div className="grid grid-cols-2 gap-x-4 gap-y-3">{children}</div>
     </div>
   );
@@ -429,17 +430,17 @@ export default function StudentDetailPage() {
       </button>
 
       {/* ── En-tête du dossier ─────────────────────────────────────── */}
-      <section className="rounded-[28px] bg-gradient-to-br from-brand-dark via-brand to-violet-500 p-6 text-white shadow-[0_16px_40px_rgba(109,40,217,.22)] sm:p-8">
+      <section className="rounded-[28px] bg-brand-dark p-6 text-white sm:p-8">
         <div className="flex flex-wrap items-start justify-between gap-5">
           <div className="flex min-w-0 items-center gap-4">
             <UserAvatar name={fullName} src={user.avatarUrl} size="xl" className="ring-4 ring-white/25" />
             <div className="min-w-0">
-              <h1 className="truncate font-display text-2xl font-extrabold sm:text-3xl">{fullName}</h1>
+              <h1 className="truncate font-voyage text-3xl font-medium tracking-[-0.01em] sm:text-4xl">{fullName}</h1>
               <p className="mt-1 flex items-center gap-1.5 truncate text-sm text-white/85"><Mail className="h-3.5 w-3.5 shrink-0" /> {user.email}</p>
               <div className="mt-2.5 flex flex-wrap items-center gap-2">
                 <span className="rounded-full bg-white px-1 py-0.5"><StageBadge stage={stage} /></span>
                 {profile.coverOwnerName && (
-                  <span className="inline-flex items-center rounded-full bg-orange-100 px-3 py-1 text-[11px] font-bold text-orange-700">Remplacement de {profile.coverOwnerName} pendant son congé</span>
+                  <span className="inline-flex items-center rounded-full bg-orange-100 px-3 py-1 text-[11px] font-semibold text-orange-700">Remplacement de {profile.coverOwnerName} pendant son congé</span>
                 )}
                 {profile.preferredCountries.length > 0 && (
                   <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-[11px] font-semibold"><Globe2 className="h-3 w-3" aria-hidden /> {profile.preferredCountries.join(", ")}</span>
@@ -451,7 +452,7 @@ export default function StudentDetailPage() {
             {phoneDigits && <ContactButton href={`https://wa.me/${phoneDigits}`} icon={MessageCircle} label="WhatsApp" tone="bg-emerald-500 text-white hover:bg-emerald-600" />}
             {phoneDigits && <ContactButton href={`tel:+${phoneDigits}`} icon={Phone} label={t("Appeler", "Call")} tone="bg-white/15 text-white ring-1 ring-white/25 hover:bg-white/25" />}
             {/* Écrire depuis la boîte mail de l'agence (équipe SM) ; le lien mailto reste le repli pour l'ouvrir dans un autre logiciel. */}
-            <Link to={`/mail?compose=1&to=${encodeURIComponent(user.email)}&name=${encodeURIComponent(fullName)}`} className="inline-flex items-center gap-1.5 rounded-xl bg-white/15 px-4 py-2 text-xs font-bold text-white ring-1 ring-white/25 transition hover:bg-white/25">
+            <Link to={`/mail?compose=1&to=${encodeURIComponent(user.email)}&name=${encodeURIComponent(fullName)}`} className="inline-flex items-center gap-1.5 rounded-xl bg-white/15 px-4 py-2 text-xs font-semibold text-white ring-1 ring-white/25 transition hover:bg-white/25">
               <Mail className="h-3.5 w-3.5" aria-hidden /> {t("Écrire un mail", "Write an email")}
             </Link>
           </div>
@@ -459,7 +460,7 @@ export default function StudentDetailPage() {
 
         {/* Équipe en charge : le conseiller(ère) commercial(e) et le(s) Responsable(s) Dossier de l'étudiant. */}
         <div className="mt-5">
-          <p className="mb-2 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-white/70">
+          <p className="mb-2 flex items-center gap-1.5 text-xs font-medium text-violet-200/80">
             <UsersRound className="h-3.5 w-3.5" aria-hidden /> {t("Équipe en charge", "Team in charge")}
           </p>
           <div className="grid gap-2.5 md:grid-cols-2">
@@ -504,19 +505,19 @@ export default function StudentDetailPage() {
             { label: t("Paiement", "Payment"), value: plans.length ? (plans.every((p) => p.status === "PAID") ? t("Soldé", "Settled") : plans.some((p) => p.late) ? t("En retard", "Overdue") : t("En cours", "In progress")) : "—", warn: plans.some((p) => p.late), target: "paiements" },
             { label: t("Candidatures", "Applications"), value: `${applications.filter((a) => a.status !== "CLOSED").length}`, warn: false, target: "candidatures" }
           ].map((chip) => (
-            <button key={chip.label} type="button" onClick={() => scrollToSection(chip.target)} className="rounded-2xl bg-white/12 px-4 py-3 text-left ring-1 ring-white/20 transition hover:bg-white/20">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-white/70">{chip.label}</p>
-              <p className={cn("mt-0.5 text-sm font-extrabold", chip.warn ? "text-amber-200" : "text-white")}>{chip.value}</p>
+            <button key={chip.label} type="button" onClick={() => scrollToSection(chip.target)} className="rounded-2xl bg-white/[0.07] px-4 py-3 text-left transition-colors hover:bg-white/[0.12]">
+              <p className="text-xs text-violet-200/80">{chip.label}</p>
+              <p className={cn("mt-0.5 text-sm font-semibold", chip.warn ? "text-amber-200" : "text-white")}>{chip.value}</p>
             </button>
           ))}
         </div>
 
         {/* Bascule : Vue d'ensemble / Historique complet */}
-        <div className="relative mt-5 inline-flex items-center gap-1 rounded-xl bg-white/10 p-1 backdrop-blur">
-          <button type="button" onClick={() => setActiveTab("overview")} className={cn("flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-bold transition", activeTab === "overview" ? "bg-white text-brand shadow" : "text-white/80 hover:text-white")}>
+        <div className="relative mt-5 inline-flex items-center gap-1 rounded-xl bg-white/[0.07] p-1">
+          <button type="button" onClick={() => setActiveTab("overview")} className={cn("flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold transition", activeTab === "overview" ? "bg-white text-brand" : "text-white/80 hover:text-white")}>
             <LayoutGrid className="h-3.5 w-3.5" /> {t("Vue d'ensemble", "Overview")}
           </button>
-          <button type="button" onClick={() => setActiveTab("history")} className={cn("flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-bold transition", activeTab === "history" ? "bg-white text-brand shadow" : "text-white/80 hover:text-white")}>
+          <button type="button" onClick={() => setActiveTab("history")} className={cn("flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold transition", activeTab === "history" ? "bg-white text-brand" : "text-white/80 hover:text-white")}>
             <History className="h-3.5 w-3.5" /> {t("Historique complet", "Full history")}
           </button>
         </div>
@@ -526,9 +527,9 @@ export default function StudentDetailPage() {
         <>
           {isReviewer && stage === "no_application" && blockers && (
             <section className="mt-6 rounded-2xl border border-line bg-white p-4 shadow-sm" aria-label={t("Pourquoi pas encore de candidature", "Why no application yet")}>
-              <p className="mb-2.5 flex items-center gap-2 text-sm font-extrabold text-dark">
+              <p className="mb-2.5 flex items-center gap-2 text-sm font-semibold text-dark">
                 <CircleHelp className="h-4 w-4 text-brand" aria-hidden /> {t("Pourquoi pas encore de candidature ?", "Why no application yet?")}
-                <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-muted">{blockers.documents.validated}/{blockers.documents.required} {t("documents validés", "documents approved")}</span>
+                <span className="text-xs font-normal text-muted">{blockers.documents.validated}/{blockers.documents.required} {t("documents validés", "documents approved")}</span>
               </p>
               <ApplicationBlockers blockers={blockers} />
             </section>
@@ -537,10 +538,10 @@ export default function StudentDetailPage() {
           {/* À traiter */}
           {alerts.length > 0 && (
             <section className="mt-6 rounded-2xl border border-line bg-white p-4 shadow-sm" aria-label={t("À traiter", "To handle")}>
-              <p className="mb-2.5 flex items-center gap-2 text-sm font-extrabold text-dark"><Sparkles className="h-4 w-4 text-brand" aria-hidden /> {t("À traiter sur ce dossier", "To handle on this file")}</p>
+              <p className="mb-2.5 flex items-center gap-2 text-sm font-semibold text-dark"><ListChecks className="h-4 w-4 text-brand" aria-hidden /> {t("À traiter sur ce dossier", "To handle on this file")}</p>
               <div className="flex flex-wrap gap-2">
                 {alerts.map((alert) => (
-                  <button key={alert.key} type="button" onClick={() => scrollToSection(alert.target)} className={cn("inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-bold transition hover:shadow-sm", ALERT_STYLES[alert.tone])}>
+                  <button key={alert.key} type="button" onClick={() => scrollToSection(alert.target)} className={cn("inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition hover:shadow-sm", ALERT_STYLES[alert.tone])}>
                     {alert.tone === "danger" && <AlertTriangle className="h-3 w-3" aria-hidden />} {alert.text} <ArrowRight className="h-3 w-3 opacity-60" aria-hidden />
                   </button>
                 ))}
@@ -556,7 +557,7 @@ export default function StudentDetailPage() {
 
               {(role === "RDV" || role === "ADMIN") && interviews.some((i) => i.confirmedAt && i.status !== "COMPLETED") && (
                 <section id="interviews" className="scroll-mt-24 rounded-[24px] border border-fuchsia-200 bg-fuchsia-50/50 p-5 shadow-sm sm:p-6">
-                  <h2 className="flex items-center gap-2 font-display text-lg font-bold text-dark">
+                  <h2 className="flex items-center gap-2 font-display text-lg font-semibold text-dark">
                     <GraduationCap className="h-5 w-5 text-brand" /> {t("Entretien d'orientation", "Orientation interview")}
                   </h2>
                   <p className="mt-1 text-xs text-muted">{t("Planifiez la réunion d'orientation avec l'étudiant, puis saisissez avec lui l'université et la filière (1 à 3). Vous pourrez ensuite les modifier dans « Universités visées » tant que la candidature n'est pas déposée.", "Schedule the orientation meeting with the student, then enter the university and field together (1 to 3). You can change them later in \"Target universities\" until the application is filed.")}</p>
@@ -618,7 +619,7 @@ export default function StudentDetailPage() {
                       const isStaffSide = isSalesSide || role === "RDV";
                       return (
                         <div key={bundle.application.id}>
-                          <p className="text-xs font-bold text-dark">{bundle.application.universityName}{bundle.application.countryName ? ` · ${bundle.application.countryName}` : ""}</p>
+                          <p className="text-xs font-semibold text-dark">{bundle.application.universityName}{bundle.application.countryName ? ` · ${bundle.application.countryName}` : ""}</p>
                           {!bundle.application.visaStatus && isSalesSide ? (
                             <p className="mt-1 text-xs text-amber-700">{t("Le dossier visa s'ouvre dès que la tranche visa est réglée (totalité, ou une partie avec date limite). Sinon l'ajout de documents est refusé.", "The visa file opens once the visa instalment is paid (in full, or partly with a deadline). Otherwise adding documents is refused.")}</p>
                           ) : withOfficer ? (
@@ -659,7 +660,7 @@ export default function StudentDetailPage() {
               )}
 
               <section id="candidatures" className="scroll-mt-24">
-                <h2 className="flex items-center gap-2 font-display text-lg font-bold text-dark">
+                <h2 className="flex items-center gap-2 font-display text-lg font-semibold text-dark">
                   <GraduationCap className="h-5 w-5 text-brand" /> {t("Candidatures universitaires", "University applications")} ({applications.length})
                 </h2>
                 <div className="mt-3">
@@ -674,7 +675,7 @@ export default function StudentDetailPage() {
             <aside className="min-w-0 space-y-6">
               <section id="profil" className="scroll-mt-24 rounded-[24px] border border-line bg-white p-5 shadow-sm">
                 <div className="flex items-center justify-between gap-2">
-                  <h2 className="flex items-center gap-2 font-display text-lg font-bold text-dark">
+                  <h2 className="flex items-center gap-2 font-display text-lg font-semibold text-dark">
                     <UserRound className="h-5 w-5 text-brand" /> {t("Profil", "Profile")}
                   </h2>
                   {id && user && (role === "SALES" || role === "RDV" || role === "ADMIN") && (
@@ -751,7 +752,7 @@ function FullHistoryTimeline({ history }: { history: ApplicationHistoryEntry[] }
 
   return (
     <section className="mt-6">
-      <h2 className="flex items-center gap-2 font-display text-lg font-bold text-dark">
+      <h2 className="flex items-center gap-2 font-display text-lg font-semibold text-dark">
         <History className="h-5 w-5 text-brand" /> {t("Historique complet", "Full history")} ({entries.length})
       </h2>
       <div className="mt-3 space-y-2">
@@ -847,7 +848,7 @@ function DocumentReviewRow({
         <div className="flex items-start gap-2">
           <FileText className="mt-0.5 h-4 w-4 shrink-0 text-brand" />
           <div>
-            <p className="text-sm font-bold text-dark">
+            <p className="text-sm font-semibold text-dark">
               {doc.name}
               {doc.required && <span className="ml-1.5 text-red-500">*</span>}
             </p>
@@ -876,7 +877,7 @@ function DocumentReviewRow({
           </div>
         </div>
         <span className="flex shrink-0 items-center gap-2">
-          <span className={cn("inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-bold", meta.color)}>
+          <span className={cn("inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold", meta.color)}>
             <StatusIcon className="h-3 w-3" /> {meta.label}
           </span>
           <ChevronDown className={cn("h-4 w-4 text-muted transition-transform duration-200", open && "rotate-180")} aria-hidden />
@@ -885,7 +886,7 @@ function DocumentReviewRow({
 
       {open && onUpload && (
         <div className="mt-3 flex flex-wrap items-center gap-2" onClick={(e) => e.stopPropagation()}>
-          <label className={cn("inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-brand/10 px-3 py-1.5 text-xs font-bold text-brand transition hover:bg-brand/20", busy && "pointer-events-none opacity-60")}>
+          <label className={cn("inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-brand/10 px-3 py-1.5 text-xs font-semibold text-brand transition hover:bg-brand/20", busy && "pointer-events-none opacity-60")}>
             <Upload className="h-3 w-3" /> {doc.fileUrl ? t("Remplacer le fichier", "Replace the file") : t("Ajouter le document", "Add the document")}
             <input
               type="file"
@@ -924,7 +925,7 @@ function DocumentReviewRow({
                   type="button"
                   disabled={busy || doc.status === "VALIDATED"}
                   onClick={handleValidate}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-700 hover:bg-emerald-100 transition disabled:opacity-60"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 transition disabled:opacity-60"
                 >
                   <ThumbsUp className="h-3 w-3" /> {t("Valider", "Approve")}
                 </button>
@@ -933,7 +934,7 @@ function DocumentReviewRow({
                 type="button"
                 disabled={busy}
                 onClick={() => setRejecting(true)}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-red-50 px-3 py-1.5 text-xs font-bold text-red-600 hover:bg-red-100 transition"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-100 transition"
               >
                 <ThumbsDown className="h-3 w-3" /> {t("Refuser", "Reject")}
               </button>
@@ -952,7 +953,7 @@ function DocumentReviewRow({
                 <button
                   type="button"
                   onClick={() => { setRejecting(false); setReason(""); }}
-                  className="rounded-lg border border-line px-3 py-1.5 text-[11px] font-bold text-muted hover:bg-slate-50"
+                  className="rounded-lg border border-line px-3 py-1.5 text-[11px] font-semibold text-muted hover:bg-slate-50"
                 >
                   {t("Annuler", "Cancel")}
                 </button>
@@ -960,7 +961,7 @@ function DocumentReviewRow({
                   type="button"
                   disabled={busy || !reason.trim()}
                   onClick={handleReject}
-                  className="rounded-lg bg-red-600 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-red-700 disabled:opacity-60"
+                  className="rounded-lg bg-red-600 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-red-700 disabled:opacity-60"
                 >
                   {t("Confirmer le refus", "Confirm rejection")}
                 </button>
@@ -990,7 +991,7 @@ function DocumentReviewRow({
                 setBusy(false);
               }
             }}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-violet-50 px-3 py-1.5 text-xs font-bold text-violet-700 transition hover:bg-violet-100 disabled:opacity-60"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-violet-50 px-3 py-1.5 text-xs font-semibold text-violet-700 transition hover:bg-violet-100 disabled:opacity-60"
           >
             <Languages className="h-3 w-3" aria-hidden /> {t("Demander la traduction", "Request the translation")}
           </button>
@@ -1038,7 +1039,7 @@ function VisaSalesReviewRow({
         <div className="flex items-start gap-2">
           <FileText className="mt-0.5 h-4 w-4 shrink-0 text-brand" />
           <div>
-            <p className="text-sm font-bold text-dark">
+            <p className="text-sm font-semibold text-dark">
               {doc.name}
               {doc.required && <span className="ml-1.5 text-red-500">*</span>}
             </p>
@@ -1057,7 +1058,7 @@ function VisaSalesReviewRow({
           </div>
         </div>
         <span className="flex shrink-0 items-center gap-2">
-          <span className={cn("inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold", meta.color)}>
+          <span className={cn("inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold", meta.color)}>
             <StatusIcon className="h-2.5 w-2.5" /> {meta.label}
           </span>
           <ChevronDown className={cn("h-4 w-4 text-muted transition-transform duration-200", open && "rotate-180")} aria-hidden />
@@ -1066,12 +1067,13 @@ function VisaSalesReviewRow({
       {open && canUpload && studyDocs.length > 0 && (
         <label className="mt-3 block text-xs text-muted">
           {t("Reprendre un document déjà déposé pour l'université", "Reuse a document already filed for the university")}
-          <select
-            defaultValue=""
-            disabled={busy}
-            onChange={async (event) => {
-              const sourceId = event.target.value;
-              event.target.value = "";
+          <FancySelect
+            className="mt-1"
+            value=""
+            placeholder={t("Choisir un document déjà déposé", "Choose an already filed document")}
+            options={studyDocs.map((item) => ({ value: item.id, label: `${item.name}${item.universityName ? ` · ${item.universityName}` : ""}${item.originalFilename ? ` · ${item.originalFilename}` : ""}` }))}
+            onChange={async (sourceId) => {
+              if (busy) return;
               if (!sourceId) return;
               setBusy(true);
               setError("");
@@ -1083,15 +1085,7 @@ function VisaSalesReviewRow({
                 setBusy(false);
               }
             }}
-            className="mt-1 w-full rounded-lg border border-line bg-white px-3 py-2 text-xs text-dark"
-          >
-            <option value="">{t("Choisir un document déjà déposé", "Choose an already filed document")}</option>
-            {studyDocs.map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.name}{item.universityName ? ` · ${item.universityName}` : ""}{item.originalFilename ? ` · ${item.originalFilename}` : ""}
-              </option>
-            ))}
-          </select>
+          />
         </label>
       )}
       {open && doc.status === "REJECTED" && doc.rejectionReason && (
@@ -1123,11 +1117,11 @@ function VisaSalesReviewRow({
                       setBusy(false);
                     }
                   }}
-                  className="rounded-lg bg-red-500 px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50"
+                  className="rounded-lg bg-red-500 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
                 >
                   {t("Confirmer le refus", "Confirm rejection")}
                 </button>
-                <button type="button" onClick={() => setRejecting(false)} className="rounded-lg border border-line px-3 py-1.5 text-xs font-bold text-muted">{t("Annuler", "Cancel")}</button>
+                <button type="button" onClick={() => setRejecting(false)} className="rounded-lg border border-line px-3 py-1.5 text-xs font-semibold text-muted">{t("Annuler", "Cancel")}</button>
               </div>
             </div>
           ) : (
@@ -1147,13 +1141,13 @@ function VisaSalesReviewRow({
                       setBusy(false);
                     }
                   }}
-                  className="inline-flex items-center gap-1 rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-bold text-white"
+                  className="inline-flex items-center gap-1 rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-white"
                 >
                   <ThumbsUp className="h-3 w-3" /> {t("Valider", "Approve")}
                 </button>
               )}
               {showReject && (
-                <button type="button" onClick={() => setRejecting(true)} className="inline-flex items-center gap-1 rounded-lg bg-red-50 px-3 py-1.5 text-xs font-bold text-red-600">
+                <button type="button" onClick={() => setRejecting(true)} className="inline-flex items-center gap-1 rounded-lg bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-600">
                   <ThumbsDown className="h-3 w-3" /> {t("Refuser", "Reject")}
                 </button>
               )}
@@ -1169,26 +1163,26 @@ function VisaSalesReviewRow({
 // Carte « équipe en charge » dans l'en-tête violet de la fiche étudiant.
 function TeamCard({ role, icon: Icon, name, detail, email, phone, empty }: { role: string; icon: typeof Plane; name: string | null; detail?: string | null; email?: string | null; phone?: string | null; empty?: string }) {
   return (
-    <div className="rounded-2xl bg-white/12 p-3.5 ring-1 ring-white/20">
-      <p className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-white/70"><Icon className="h-3 w-3" aria-hidden /> {role}</p>
+    <div className="rounded-2xl bg-white/[0.07] p-3.5">
+      <p className="flex items-center gap-1.5 text-xs text-violet-200/80"><Icon className="h-3 w-3" aria-hidden /> {role}</p>
       {name ? (
         <>
           <div className="mt-2 flex items-center gap-2.5">
             <UserAvatar name={name} size="sm" className="h-9 w-9 shrink-0 text-xs ring-2 ring-white/30" />
             <div className="min-w-0">
-              <p className="truncate text-sm font-extrabold text-white">{name}</p>
+              <p className="truncate text-sm font-semibold text-white">{name}</p>
               {detail && <p className="truncate text-[11px] text-white/75">{detail}</p>}
             </div>
           </div>
           {(email || phone) && (
             <div className="mt-2.5 flex flex-wrap gap-1.5">
               {email && (
-                <a href={`mailto:${email}`} className="inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-lg bg-white/15 px-2.5 py-1.5 text-[11px] font-bold text-white ring-1 ring-white/20 transition hover:bg-white/25">
+                <a href={`mailto:${email}`} className="inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-lg bg-white/10 px-2.5 py-1.5 text-[11px] font-medium text-white transition-colors hover:bg-white/20">
                   <Mail className="h-3 w-3 shrink-0" /> <span className="truncate">{email}</span>
                 </a>
               )}
               {phone && (
-                <a href={`tel:${phone}`} className="inline-flex items-center gap-1.5 rounded-lg bg-white/15 px-2.5 py-1.5 text-[11px] font-bold text-white ring-1 ring-white/20 transition hover:bg-white/25">
+                <a href={`tel:${phone}`} className="inline-flex items-center gap-1.5 rounded-lg bg-white/10 px-2.5 py-1.5 text-[11px] font-medium text-white transition-colors hover:bg-white/20">
                   <Phone className="h-3 w-3 shrink-0" /> {phone}
                 </a>
               )}

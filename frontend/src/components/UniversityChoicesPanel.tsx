@@ -139,11 +139,11 @@ export default function UniversityChoicesPanel({ studentId, onChanged, readOnly 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           {staff ? (
-            <h2 className="flex items-center gap-2 font-display text-lg font-bold text-dark">
+            <h2 className="flex items-center gap-2 font-display text-lg font-semibold text-dark">
               <GraduationCap className="h-5 w-5 text-brand" aria-hidden />
               {t("Universités visées", "Target universities")}
               {summary && (
-                <span className="rounded-full bg-brand/10 px-2.5 py-0.5 text-xs font-bold text-brand">
+                <span className="text-sm font-normal tabular-nums text-muted">
                   {summary.used} / {summary.limit}
                 </span>
               )}

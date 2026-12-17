@@ -22,9 +22,9 @@ export default function StudentMailLog({ studentId }: { studentId: string }) {
 
   return (
     <section className="rounded-[24px] border border-line bg-white p-5 shadow-sm" aria-label={t("E-mails envoyés à l'étudiant", "Emails sent to the student")}>
-      <h2 className="flex items-center gap-2 font-display text-lg font-bold text-dark">
+      <h2 className="flex items-center gap-2 font-display text-lg font-semibold text-dark">
         <Mail className="h-5 w-5 text-brand" aria-hidden /> {t("E-mails envoyés à l'étudiant", "Emails sent to the student")}
-        <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-muted">{mails.length}</span>
+        <span className="text-sm font-normal tabular-nums text-muted">{mails.length}</span>
       </h2>
       <ul className="mt-3 space-y-2">
         {mails.map((mail) => (
