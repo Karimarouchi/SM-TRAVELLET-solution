@@ -69,7 +69,7 @@ export default function RdvStudentSearch({ applications, pipeline = [] }: { appl
           type="search"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder={t(`Rechercher parmi vos ${students.length} étudiant${students.length > 1 ? "s" : ""} (nom ou e-mail)…`, `Search among your ${students.length} student(s) (name or email)…`)}
+          placeholder={t(`Rechercher parmi vos ${students.length} étudiant${students.length > 1 ? "s" : ""} (nom ou e-mail)`, `Search among your ${students.length} student(s) (name or email)`)}
           className="w-full rounded-2xl border border-line bg-white py-3 pl-10 pr-4 text-sm shadow-sm outline-none focus:border-brand focus:ring-2 focus:ring-brand/20"
         />
       </div>
@@ -85,7 +85,7 @@ export default function RdvStudentSearch({ applications, pipeline = [] }: { appl
                     <span className="flex min-w-0 items-center gap-3">
                       <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand/10 text-brand"><UserRound className="h-4 w-4" aria-hidden /></span>
                       <span className="min-w-0">
-                        <span className="block truncate text-sm font-bold text-dark">{s.name}</span>
+                        <span className="block truncate text-sm font-semibold text-dark">{s.name}</span>
                         <span className="block truncate text-[11px] text-muted">
                           {s.apps.length ? s.apps.map((a) => `${a.countryName} · ${a.universityName} (${stepLabel(a, t)})`).join("  |  ") : s.note}
                         </span>

@@ -80,6 +80,7 @@ export default function ApplicationTimeline({
   canDelete = false,
   canMarkTranslation = false,
   collapsible = false,
+  hideStudentName = false,
   onChanged
 }: {
   applications: UniversityApplication[];
@@ -92,6 +93,8 @@ export default function ApplicationTimeline({
   canMarkTranslation?: boolean;
   /** Liste du Gestionnaire de dossiers : cartes fermées, ouvertes sur demande. */
   collapsible?: boolean;
+  /** Liste déjà groupée par étudiant : le nom n'est pas répété dans chaque carte. */
+  hideStudentName?: boolean;
   onChanged: () => void;
 }) {
   if (!applications.length) {
@@ -105,15 +108,15 @@ export default function ApplicationTimeline({
   return (
     <div className="space-y-3">
       {applications.map((app) => (
-        <ApplicationCard key={app.id} app={app} canAct={canActOn ? canActOn(app) : canAct} canDelete={canDelete} canMarkTranslation={canMarkTranslation} collapsible={collapsible} onChanged={onChanged} />
+        <ApplicationCard key={app.id} app={app} canAct={canActOn ? canActOn(app) : canAct} canDelete={canDelete} canMarkTranslation={canMarkTranslation} collapsible={collapsible} hideStudentName={hideStudentName} onChanged={onChanged} />
       ))}
     </div>
   );
 }
 
-function ApplicationCard({ app, canAct, canDelete = false, canMarkTranslation, collapsible = false, onChanged }: { app: UniversityApplication; canAct: boolean; canDelete?: boolean; canMarkTranslation: boolean; collapsible?: boolean; onChanged: () => void }) {
+function ApplicationCard({ app, canAct, canDelete = false, canMarkTranslation, collapsible = false, hideStudentName = false, onChanged }: { app: UniversityApplication; canAct: boolean; canDelete?: boolean; canMarkTranslation: boolean; collapsible?: boolean; hideStudentName?: boolean; onChanged: () => void }) {
   // La liste du RDV mélange plusieurs étudiants : leur nom est joint à chaque candidature.
-  const studentName = (app as UniversityApplication & { studentName?: string }).studentName;
+  const studentName = hideStudentName ? undefined : (app as UniversityApplication & { studentName?: string }).studentName;
   const [open, setOpen] = useState(!collapsible);
   const [modal, setModal] = useState<null | "apply" | "interview" | "reject" | "reapply" | "meet" | "postpone" | "rename">(null);
   const [busy, setBusy] = useState(false);
@@ -150,18 +153,18 @@ function ApplicationCard({ app, canAct, canDelete = false, canMarkTranslation, c
               setOpen((value) => !value);
             }
           }}
-          className="flex cursor-pointer items-center justify-between gap-3"
+          className="-m-1 flex cursor-pointer items-center justify-between gap-3 rounded-lg p-1 outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
         >
           <div className="min-w-0">
             {studentName && (
-              <p className="truncate text-[11px] font-bold uppercase tracking-wide text-brand">
+              <p className="truncate text-xs font-medium text-mid">
                 <Link to={studentProfilePath(getSession()?.user?.role, app.studentId)} className="hover:underline" title="Ouvrir le profil de l'étudiant" onClick={(event) => event.stopPropagation()}>{studentName}</Link>
               </p>
             )}
-            <p className="truncate text-sm font-bold text-dark">{app.universityName}</p>
+            <p className="truncate text-sm font-semibold text-dark">{app.universityName}</p>
           </div>
           <span className="flex shrink-0 items-center gap-2">
-            <span className={cn("inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-bold", meta.color)}>
+            <span className={cn("inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold", meta.color)}>
               {meta.label}
             </span>
             <ChevronDown className={cn("h-4 w-4 text-muted transition-transform", open && "rotate-180")} aria-hidden />
@@ -173,15 +176,15 @@ function ApplicationCard({ app, canAct, canDelete = false, canMarkTranslation, c
             <GraduationCap className="mt-0.5 h-4 w-4 shrink-0 text-brand" />
             <div>
               {studentName && (
-                <p className="mb-0.5 text-[11px] font-bold uppercase tracking-wide text-brand">
+                <p className="mb-0.5 text-xs font-medium text-mid">
                   <Link to={studentProfilePath(getSession()?.user?.role, app.studentId)} className="hover:underline" title="Ouvrir le profil de l'étudiant">{studentName}</Link>
                 </p>
               )}
-              <p className="text-sm font-bold text-dark">{app.universityName}{app.fieldOfStudy ? ` · ${app.fieldOfStudy}` : ""}</p>
+              <p className="text-sm font-semibold text-dark">{app.universityName}{app.fieldOfStudy ? ` · ${app.fieldOfStudy}` : ""}</p>
               <p className="text-xs text-muted">{app.countryName}{app.programmeTitle ? ` · ${app.programmeTitle}` : ""}</p>
             </div>
           </div>
-          <span className={cn("inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-bold", meta.color)}>
+          <span className={cn("inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold", meta.color)}>
             {meta.label}
           </span>
         </div>
@@ -196,7 +199,7 @@ function ApplicationCard({ app, canAct, canDelete = false, canMarkTranslation, c
           <p className="flex items-center gap-1.5 font-semibold"><Languages className="h-3.5 w-3.5" /> Documents validés, en cours de traduction.</p>
           <p className="mt-0.5">Le dossier part chez le Gestionnaire de dossiers (« À déposer ») dès que le conseiller(ère) commercial(e) confirme la fin de la traduction.</p>
           {canMarkTranslation && (
-            <button type="button" disabled={busy} onClick={() => act(() => markApplicationTranslationDone(app.id))} className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-cyan-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-cyan-700 disabled:opacity-60">
+            <button type="button" disabled={busy} onClick={() => act(() => markApplicationTranslationDone(app.id))} className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover disabled:opacity-60">
               <CheckCircle2 className="h-3 w-3" /> Traduction terminée
             </button>
           )}
@@ -224,7 +227,7 @@ function ApplicationCard({ app, canAct, canDelete = false, canMarkTranslation, c
         <PortalAccount app={app} onChanged={onChanged} />
       )}
       {app.interviewDate && (app.status === "INTERVIEW_SCHEDULED" || app.status === "WAITING_UNIVERSITY_RESPONSE") && (
-        <div className="mt-2 rounded-xl bg-violet-50 px-3 py-2 text-xs text-violet-700">
+        <div className="mt-2 rounded-xl bg-slate-50 px-3 py-2 text-xs text-mid">
           <p className="flex items-center gap-1.5 font-semibold"><Calendar className="h-3.5 w-3.5" /> Entretien : {fmtDateTime(app.interviewDate)}</p>
           {app.interviewLink && (
             <a href={app.interviewLink} target="_blank" rel="noreferrer" className="mt-1 flex items-center gap-1 underline">
@@ -253,7 +256,7 @@ function ApplicationCard({ app, canAct, canDelete = false, canMarkTranslation, c
         <p className="mt-2 text-[11px] font-semibold text-muted">Tentative n°{app.attemptNumber}</p>
       )}
       {app.staffMeetAt && app.status === "READY_TO_APPLY" && (
-        <div className="mt-2 rounded-xl bg-sky-50 px-3 py-2 text-xs text-sky-700">
+        <div className="mt-2 rounded-xl bg-slate-50 px-3 py-2 text-xs text-mid">
           <p className="flex items-center gap-1.5 font-semibold"><Video className="h-3.5 w-3.5" /> Meet optionnel : {fmtDateTime(app.staffMeetAt)}</p>
           {app.staffMeetLink && (
             <a href={app.staffMeetLink} target="_blank" rel="noreferrer" className="mt-1 flex items-center gap-1 underline">
@@ -278,10 +281,10 @@ function ApplicationCard({ app, canAct, canDelete = false, canMarkTranslation, c
         <div className="mt-3 flex flex-wrap items-center gap-2">
           {app.status === "READY_TO_APPLY" && !inTranslation && (
             <>
-              <button type="button" disabled={busy} onClick={() => setModal("meet")} className="inline-flex items-center gap-1.5 rounded-lg bg-sky-50 px-3 py-1.5 text-xs font-bold text-sky-700 hover:bg-sky-100">
+              <button type="button" disabled={busy} onClick={() => setModal("meet")} className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-white px-3 py-1.5 text-xs font-semibold text-mid transition-colors hover:border-brand hover:text-brand">
                 <Video className="h-3 w-3" /> {app.staffMeetAt ? "Modifier le Meet (optionnel)" : "Planifier un Meet (optionnel)"}
               </button>
-              <button type="button" disabled={busy || Boolean(app.registrationPaymentDue) || Boolean((app as UniversityApplication & { translationsPending?: string[] }).translationsPending?.length)} title={app.registrationPaymentDue ? "Paiement de l'inscription non réglé." : (app as UniversityApplication & { translationsPending?: string[] }).translationsPending?.length ? "Une traduction demandée n'est pas encore validée." : undefined} onClick={() => setModal("apply")} className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3 py-1.5 text-xs font-bold text-white hover:opacity-90 disabled:opacity-50">
+              <button type="button" disabled={busy || Boolean(app.registrationPaymentDue) || Boolean((app as UniversityApplication & { translationsPending?: string[] }).translationsPending?.length)} title={app.registrationPaymentDue ? "Paiement de l'inscription non réglé." : (app as UniversityApplication & { translationsPending?: string[] }).translationsPending?.length ? "Une traduction demandée n'est pas encore validée." : undefined} onClick={() => setModal("apply")} className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-brand-hover disabled:opacity-50">
                 <Send className="h-3 w-3" /> Marquer comme candidature déposée
               </button>
             </>
@@ -289,56 +292,56 @@ function ApplicationCard({ app, canAct, canDelete = false, canMarkTranslation, c
           {(app.status === "WAITING_UNIVERSITY_RESPONSE" || app.status === "INTERVIEW_SCHEDULED") && (
             <>
               {app.status === "WAITING_UNIVERSITY_RESPONSE" && (
-                <button type="button" disabled={busy} onClick={() => setModal("interview")} className="inline-flex items-center gap-1.5 rounded-lg bg-violet-50 px-3 py-1.5 text-xs font-bold text-violet-700 hover:bg-violet-100">
+                <button type="button" disabled={busy} onClick={() => setModal("interview")} className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-white px-3 py-1.5 text-xs font-semibold text-mid transition-colors hover:border-brand hover:text-brand">
                   <Calendar className="h-3 w-3" /> Entretien demandé
                 </button>
               )}
               {app.status === "INTERVIEW_SCHEDULED" && (
                 <>
-                  <button type="button" disabled={busy} onClick={() => setModal("interview")} className="inline-flex items-center gap-1.5 rounded-lg bg-violet-50 px-3 py-1.5 text-xs font-bold text-violet-700 hover:bg-violet-100">
+                  <button type="button" disabled={busy} onClick={() => setModal("interview")} className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-white px-3 py-1.5 text-xs font-semibold text-mid transition-colors hover:border-brand hover:text-brand">
                     <Calendar className="h-3 w-3" /> Modifier l'entretien
                   </button>
-                  <button type="button" disabled={busy} onClick={() => act(() => completeApplicationInterview(app.id))} className="inline-flex items-center gap-1.5 rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-bold text-dark hover:bg-slate-200">
+                  <button type="button" disabled={busy} onClick={() => act(() => completeApplicationInterview(app.id))} className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-white px-3 py-1.5 text-xs font-semibold text-mid transition-colors hover:border-brand hover:text-brand">
                     <CheckCircle2 className="h-3 w-3" /> Entretien terminé
                   </button>
                 </>
               )}
-              <button type="button" disabled={busy} onClick={() => act(() => acceptApplication(app.id, {}))} className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-700 hover:bg-emerald-100">
+              <button type="button" disabled={busy} onClick={() => act(() => acceptApplication(app.id, {}))} className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-white px-3 py-1.5 text-xs font-semibold text-mid transition-colors hover:border-brand hover:text-brand">
                 <ThumbsUp className="h-3 w-3" /> Étudiant accepté
               </button>
-              <button type="button" disabled={busy} onClick={() => setModal("reject")} className="inline-flex items-center gap-1.5 rounded-lg bg-red-50 px-3 py-1.5 text-xs font-bold text-red-600 hover:bg-red-100">
+              <button type="button" disabled={busy} onClick={() => setModal("reject")} className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-white px-3 py-1.5 text-xs font-semibold text-red-600 transition-colors hover:border-red-300">
                 <ThumbsDown className="h-3 w-3" /> Refusé par l'université
               </button>
             </>
           )}
           {app.status === "REJECTED" && (
             <>
-              <button type="button" disabled={busy} onClick={() => act(() => closeApplication(app.id))} className="inline-flex items-center gap-1.5 rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-bold text-dark hover:bg-slate-200">
+              <button type="button" disabled={busy} onClick={() => act(() => closeApplication(app.id))} className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-white px-3 py-1.5 text-xs font-semibold text-mid transition-colors hover:border-brand hover:text-brand">
                 <XCircle className="h-3 w-3" /> Clôturer le parcours universitaire
               </button>
-              <button type="button" disabled={busy} onClick={() => setModal("postpone")} className="inline-flex items-center gap-1.5 rounded-lg bg-orange-50 px-3 py-1.5 text-xs font-bold text-orange-700 hover:bg-orange-100">
+              <button type="button" disabled={busy} onClick={() => setModal("postpone")} className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-white px-3 py-1.5 text-xs font-semibold text-mid transition-colors hover:border-brand hover:text-brand">
                 <CalendarClock className="h-3 w-3" /> Reporter à une date
               </button>
-              <button type="button" disabled={busy} onClick={() => setModal("reapply")} className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3 py-1.5 text-xs font-bold text-white hover:opacity-90">
+              <button type="button" disabled={busy} onClick={() => setModal("reapply")} className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-brand-hover">
                 <Send className="h-3 w-3" /> Postuler dans une autre université
               </button>
             </>
           )}
           {app.status === "POSTPONED" && (
             <>
-              <button type="button" disabled={busy} onClick={() => act(() => retryPostponedApplication(app.id))} className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3 py-1.5 text-xs font-bold text-white hover:opacity-90">
+              <button type="button" disabled={busy} onClick={() => act(() => retryPostponedApplication(app.id))} className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-brand-hover">
                 <RotateCcw className="h-3 w-3" /> {app.postponedKind === "VISA" ? "Relancer le visa maintenant" : "Relancer la candidature maintenant"}
               </button>
-              <button type="button" disabled={busy} onClick={() => setModal("postpone")} className="inline-flex items-center gap-1.5 rounded-lg bg-orange-50 px-3 py-1.5 text-xs font-bold text-orange-700 hover:bg-orange-100">
+              <button type="button" disabled={busy} onClick={() => setModal("postpone")} className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-white px-3 py-1.5 text-xs font-semibold text-mid transition-colors hover:border-brand hover:text-brand">
                 <CalendarClock className="h-3 w-3" /> Changer la date
               </button>
-              <button type="button" disabled={busy} onClick={() => act(() => closeApplication(app.id))} className="inline-flex items-center gap-1.5 rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-bold text-dark hover:bg-slate-200">
+              <button type="button" disabled={busy} onClick={() => act(() => closeApplication(app.id))} className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-white px-3 py-1.5 text-xs font-semibold text-mid transition-colors hover:border-brand hover:text-brand">
                 <XCircle className="h-3 w-3" /> Abandonner
               </button>
             </>
           )}
           {app.appliedAt && (
-            <button type="button" disabled={busy} onClick={() => setModal("rename")} className="inline-flex items-center gap-1.5 rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-bold text-dark hover:bg-slate-200">
+            <button type="button" disabled={busy} onClick={() => setModal("rename")} className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-white px-3 py-1.5 text-xs font-semibold text-mid transition-colors hover:border-brand hover:text-brand">
               <Pencil className="h-3 w-3" /> Modifier le nom
             </button>
           )}
@@ -354,7 +357,7 @@ function ApplicationCard({ app, canAct, canDelete = false, canMarkTranslation, c
               if (!ok) return;
               await deleteDepositedApplication(app.id);
             })}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-red-50 px-3 py-1.5 text-xs font-bold text-red-600 hover:bg-red-100"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-white px-3 py-1.5 text-xs font-semibold text-red-600 transition-colors hover:border-red-300"
           >
             <Trash2 className="h-3 w-3" /> Supprimer
           </button>
@@ -422,21 +425,21 @@ export function PostponeModal({ app, onClose, onDone }: { app: UniversityApplica
           Le dossier sort du suivi courant (aucun retard ni tâche) et un rappel est envoyé avant la date.
         </p>
         <div>
-          <label className="mb-1 block text-[11px] font-bold uppercase text-muted">Date de la nouvelle tentative *</label>
+          <label className="mb-1 block text-xs font-medium text-mid">Date de la nouvelle tentative *</label>
           <input type="date" min={today} value={retryOn} onChange={(e) => setRetryOn(e.target.value)} className="w-full rounded-lg border border-line bg-slate-50 px-3 py-2 text-sm" />
         </div>
         <div>
-          <label className="mb-1 block text-[11px] font-bold uppercase text-muted">Rentrée visée</label>
+          <label className="mb-1 block text-xs font-medium text-mid">Rentrée visée</label>
           <input type="text" maxLength={120} value={intake} onChange={(e) => setIntake(e.target.value)} placeholder="Ex. Septembre 2027" className="w-full rounded-lg border border-line bg-slate-50 px-3 py-2 text-sm" />
         </div>
         <div>
-          <label className="mb-1 block text-[11px] font-bold uppercase text-muted">Note</label>
+          <label className="mb-1 block text-xs font-medium text-mid">Note</label>
           <textarea rows={2} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} className="w-full rounded-lg border border-line bg-slate-50 px-3 py-2 text-sm" />
         </div>
         {error && <p className="text-xs text-red-500">{error}</p>}
         <div className="flex justify-end gap-2 pt-2">
-          <button type="button" onClick={onClose} className="rounded-lg border border-line px-4 py-2 text-xs font-bold text-muted">Annuler</button>
-          <button type="button" disabled={busy || !retryOn} onClick={submit} className="rounded-lg bg-brand px-4 py-2 text-xs font-bold text-white disabled:opacity-60">Reporter</button>
+          <button type="button" onClick={onClose} className="rounded-lg border border-line px-4 py-2 text-xs font-semibold text-muted">Annuler</button>
+          <button type="button" disabled={busy || !retryOn} onClick={submit} className="rounded-lg bg-brand px-4 py-2 text-xs font-semibold text-white disabled:opacity-60">Reporter</button>
         </div>
       </div>
     </ModalShell>
@@ -470,22 +473,22 @@ function StaffMeetModal({ app, onClose, onDone }: { app: UniversityApplication; 
       <p className="mt-1 text-xs text-muted">Ce rendez-vous n'est pas obligatoire : vous pouvez déposer la candidature sans le planifier.</p>
       <div className="mt-4 space-y-3">
         <div>
-          <label className="mb-1 block text-[11px] font-bold uppercase text-muted">Date et heure</label>
+          <label className="mb-1 block text-xs font-medium text-mid">Date et heure</label>
           <input type="datetime-local" value={date} onChange={(e) => setDate(e.target.value)} className="w-full rounded-lg border border-line bg-slate-50 px-3 py-2 text-sm" />
         </div>
         <div>
-          <label className="mb-1 block text-[11px] font-bold uppercase text-muted">Lien Meet</label>
+          <label className="mb-1 block text-xs font-medium text-mid">Lien Meet</label>
           <input type="text" value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://meet.google.com/..." className="w-full rounded-lg border border-line bg-slate-50 px-3 py-2 text-sm" />
           <MeetLinkButton applicationId={app.id} kind="staff" date={date} onCreated={setLink} />
         </div>
         <div>
-          <label className="mb-1 block text-[11px] font-bold uppercase text-muted">Instructions (optionnel)</label>
+          <label className="mb-1 block text-xs font-medium text-mid">Instructions (optionnel)</label>
           <textarea value={instructions} onChange={(e) => setInstructions(e.target.value)} rows={2} className="w-full rounded-lg border border-line bg-slate-50 px-3 py-2 text-sm" />
         </div>
         {error && <p className="text-xs text-red-500">{error}</p>}
         <div className="flex justify-end gap-2 pt-2">
-          <button type="button" onClick={onClose} className="rounded-lg border border-line px-4 py-2 text-xs font-bold text-muted">Annuler</button>
-          <button type="button" disabled={busy} onClick={submit} className="rounded-lg bg-brand px-4 py-2 text-xs font-bold text-white disabled:opacity-60">Enregistrer</button>
+          <button type="button" onClick={onClose} className="rounded-lg border border-line px-4 py-2 text-xs font-semibold text-muted">Annuler</button>
+          <button type="button" disabled={busy} onClick={submit} className="rounded-lg bg-brand px-4 py-2 text-xs font-semibold text-white disabled:opacity-60">Enregistrer</button>
         </div>
       </div>
     </ModalShell>
@@ -496,7 +499,7 @@ function ModalShell({ title, onClose, wide, children }: { title: string; onClose
   return (
     <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 p-3" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div className={cn("w-full overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl", wide ? "max-h-[90vh] max-w-lg" : "max-w-md")}>
-        <h3 className="font-display text-lg font-bold text-dark">{title}</h3>
+        <h3 className="font-display text-lg font-semibold text-dark">{title}</h3>
         {children}
       </div>
     </div>
@@ -528,17 +531,17 @@ function RenameUniversityModal({ app, onClose, onDone }: { app: UniversityApplic
       <div className="mt-4 space-y-3">
         <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-muted">Cette correction reste interne : aucun e-mail et aucune notification ne partent.</p>
         <div>
-          <label className="mb-1 block text-[11px] font-bold uppercase text-muted">Nom de l'université *</label>
+          <label className="mb-1 block text-xs font-medium text-mid">Nom de l'université *</label>
           <input value={universityName} onChange={(e) => setUniversityName(e.target.value)} maxLength={200} className="w-full rounded-lg border border-line bg-slate-50 px-3 py-2 text-sm" />
         </div>
         <div>
-          <label className="mb-1 block text-[11px] font-bold uppercase text-muted">Filière</label>
+          <label className="mb-1 block text-xs font-medium text-mid">Filière</label>
           <input value={fieldOfStudy} onChange={(e) => setFieldOfStudy(e.target.value)} maxLength={200} className="w-full rounded-lg border border-line bg-slate-50 px-3 py-2 text-sm" />
         </div>
         {error && <p className="text-xs text-red-500">{error}</p>}
         <div className="flex justify-end gap-2 pt-2">
-          <button type="button" onClick={onClose} className="rounded-lg border border-line px-4 py-2 text-xs font-bold text-muted">Annuler</button>
-          <button type="button" disabled={busy} onClick={submit} className="rounded-lg bg-brand px-4 py-2 text-xs font-bold text-white disabled:opacity-60">Enregistrer</button>
+          <button type="button" onClick={onClose} className="rounded-lg border border-line px-4 py-2 text-xs font-semibold text-muted">Annuler</button>
+          <button type="button" disabled={busy} onClick={submit} className="rounded-lg bg-brand px-4 py-2 text-xs font-semibold text-white disabled:opacity-60">Enregistrer</button>
         </div>
       </div>
     </ModalShell>
@@ -555,9 +558,9 @@ function PortalAccount({ app, onChanged }: { app: UniversityApplication; onChang
   return (
     <div className="mt-2 rounded-xl bg-slate-50 px-3 py-2 text-xs text-muted">
       <div className="flex items-center justify-between gap-2">
-        <p className="font-bold uppercase tracking-wide text-[10px]">Compte sur la plateforme de l'université</p>
+        <p className="text-[11px] font-semibold">Compte sur la plateforme de l'université</p>
         {canEdit && (
-          <button type="button" onClick={() => setEditing(true)} className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-bold text-brand transition hover:bg-brand/10">
+          <button type="button" onClick={() => setEditing(true)} className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-semibold text-brand transition hover:bg-brand/10">
             <Pencil className="h-3 w-3" /> Modifier
           </button>
         )}
@@ -607,15 +610,15 @@ function PortalAccountModal({ app, onClose, onDone }: { app: UniversityApplicati
     <ModalShell title="Modifier le compte de la plateforme" onClose={onClose}>
       <div className="mt-4 space-y-3">
         <div className="rounded-lg border border-brand/20 bg-brand/5 px-3 py-2">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-muted">Université</p>
-          <p className="mt-0.5 text-sm font-bold text-dark">{app.universityName || "—"}</p>
+          <p className="text-xs font-medium text-mid">Université</p>
+          <p className="mt-0.5 text-sm font-semibold text-dark">{app.universityName || "—"}</p>
         </div>
         <div>
-          <label className="mb-1 block text-[11px] font-bold uppercase text-muted">Identifiant du compte *</label>
+          <label className="mb-1 block text-xs font-medium text-mid">Identifiant du compte *</label>
           <input type="text" autoComplete="off" maxLength={200} value={portalLogin} onChange={(e) => setPortalLogin(e.target.value)} className="w-full rounded-lg border border-line bg-slate-50 px-3 py-2 text-sm" />
         </div>
         <div>
-          <label className="mb-1 block text-[11px] font-bold uppercase text-muted">Nouveau mot de passe</label>
+          <label className="mb-1 block text-xs font-medium text-mid">Nouveau mot de passe</label>
           <div className="relative">
             <input type={showPassword ? "text" : "password"} autoComplete="new-password" maxLength={200} value={portalPassword} onChange={(e) => setPortalPassword(e.target.value)} placeholder="Laisser vide pour garder l'actuel" className="w-full rounded-lg border border-line bg-slate-50 py-2 pl-3 pr-10 text-sm" />
             <button type="button" onClick={() => setShowPassword((v) => !v)} aria-label={showPassword ? "Masquer le mot de passe" : "Afficher le mot de passe"} className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full p-1 text-muted transition hover:text-dark">
@@ -624,13 +627,13 @@ function PortalAccountModal({ app, onClose, onDone }: { app: UniversityApplicati
           </div>
         </div>
         <div>
-          <label className="mb-1 block text-[11px] font-bold uppercase text-muted">Lien de la plateforme de l'université *</label>
+          <label className="mb-1 block text-xs font-medium text-mid">Lien de la plateforme de l'université *</label>
           <input type="url" maxLength={500} value={portalUrl} onChange={(e) => setPortalUrl(e.target.value)} placeholder="https://" className="w-full rounded-lg border border-line bg-slate-50 px-3 py-2 text-sm" />
         </div>
         {error && <p className="text-xs text-red-500">{error}</p>}
         <div className="flex justify-end gap-2 pt-2">
-          <button type="button" onClick={onClose} className="rounded-lg border border-line px-4 py-2 text-xs font-bold text-muted">Annuler</button>
-          <button type="button" disabled={busy} onClick={submit} className="rounded-lg bg-brand px-4 py-2 text-xs font-bold text-white disabled:opacity-60">{busy ? "Enregistrement..." : "Enregistrer"}</button>
+          <button type="button" onClick={onClose} className="rounded-lg border border-line px-4 py-2 text-xs font-semibold text-muted">Annuler</button>
+          <button type="button" disabled={busy} onClick={submit} className="rounded-lg bg-brand px-4 py-2 text-xs font-semibold text-white disabled:opacity-60">{busy ? "Enregistrement…" : "Enregistrer"}</button>
         </div>
       </div>
     </ModalShell>
@@ -762,7 +765,7 @@ function ApplyModal({ app, onClose, onDone }: { app: UniversityApplication; onCl
           {recap && (
             <>
               <div className="space-y-1.5 rounded-xl border border-brand/20 bg-brand/5 px-3 py-2.5">
-                <p className="text-[11px] font-bold uppercase tracking-wider text-muted">Candidature</p>
+                <p className="text-xs font-medium text-mid">Candidature</p>
                 <RecapLine label="Université" value={recap.application.universityName} />
                 <RecapLine label="Filière" value={recap.application.fieldOfStudy} />
                 <RecapLine label="Pays" value={recap.application.countryName} />
@@ -770,7 +773,7 @@ function ApplyModal({ app, onClose, onDone }: { app: UniversityApplication; onCl
                 <RecapLine label="Conseiller(ère) commercial(e)" value={recap.student.salesName} />
               </div>
               <div className="space-y-1.5 rounded-xl border border-line px-3 py-2.5">
-                <p className="text-[11px] font-bold uppercase tracking-wider text-muted">Étudiant</p>
+                <p className="text-xs font-medium text-mid">Étudiant</p>
                 <RecapLine label="Nom" value={recap.student.name} />
                 <RecapLine label="E-mail" value={recap.student.email} />
                 <RecapLine label="Téléphone" value={recap.student.phone} />
@@ -787,7 +790,7 @@ function ApplyModal({ app, onClose, onDone }: { app: UniversityApplication; onCl
                 <RecapLine label="Italien" value={recap.student.italian} />
               </div>
               <div className="space-y-1.5 rounded-xl border border-line px-3 py-2.5">
-                <p className="text-[11px] font-bold uppercase tracking-wider text-muted">Paiement · {recap.application.countryName}</p>
+                <p className="text-xs font-medium text-mid">Paiement · {recap.application.countryName}</p>
                 {recap.payment ? (
                   <>
                     <RecapLine label="Tranche 1 · inscription" value={`${formatMoney(recap.payment.tranche1.paid, recap.payment.currency)} / ${formatMoney(recap.payment.tranche1.due, recap.payment.currency)}${recap.payment.tranche1.complete ? " · réglée" : ` · reste ${formatMoney(recap.payment.tranche1.remaining, recap.payment.currency)}`}`} />
@@ -798,7 +801,7 @@ function ApplyModal({ app, onClose, onDone }: { app: UniversityApplication; onCl
                 )}
               </div>
               <div className="rounded-xl border border-line px-3 py-2.5">
-                <p className="text-[11px] font-bold uppercase tracking-wider text-muted">
+                <p className="text-xs font-medium text-mid">
                   Documents de {recap.application.countryName} · {validatedDocs.length}/{requiredDocs.length} obligatoires validés
                 </p>
                 <ul className="mt-2 space-y-1.5">
@@ -813,7 +816,7 @@ function ApplyModal({ app, onClose, onDone }: { app: UniversityApplication; onCl
                           {doc.originalFilename && <span className="block truncate text-[11px] text-muted">{doc.originalFilename}</span>}
                           {translation && <span className={cn("block text-[11px]", doc.translationStatus === "VALIDATED" ? "text-emerald-700" : "text-amber-700")}>{translation}</span>}
                         </span>
-                        <span className={cn("shrink-0 font-bold", status.tone)}>{status.label}</span>
+                        <span className={cn("shrink-0 font-semibold", status.tone)}>{status.label}</span>
                       </li>
                     );
                   })}
@@ -822,7 +825,7 @@ function ApplyModal({ app, onClose, onDone }: { app: UniversityApplication; onCl
               </div>
               {problems.length > 0 && (
                 <div className="rounded-xl bg-red-50 px-3 py-2 text-xs text-red-600">
-                  <p className="font-bold">À corriger avant le dépôt</p>
+                  <p className="font-semibold">À corriger avant le dépôt</p>
                   <ul className="mt-1 list-disc pl-4">
                     {problems.map((line) => <li key={line}>{line}</li>)}
                   </ul>
@@ -831,8 +834,8 @@ function ApplyModal({ app, onClose, onDone }: { app: UniversityApplication; onCl
             </>
           )}
           <div className="flex justify-end gap-2 pt-2">
-            <button type="button" onClick={onClose} className="rounded-lg border border-line px-4 py-2 text-xs font-bold text-muted">Annuler</button>
-            <button type="button" disabled={!recap?.ready} onClick={() => setStep("form")} className="rounded-lg bg-brand px-4 py-2 text-xs font-bold text-white disabled:opacity-60">Les détails sont justes, continuer</button>
+            <button type="button" onClick={onClose} className="rounded-lg border border-line px-4 py-2 text-xs font-semibold text-muted">Annuler</button>
+            <button type="button" disabled={!recap?.ready} onClick={() => setStep("form")} className="rounded-lg bg-brand px-4 py-2 text-xs font-semibold text-white disabled:opacity-60">Les détails sont justes, continuer</button>
           </div>
         </div>
       </ModalShell>
@@ -856,8 +859,8 @@ function ApplyModal({ app, onClose, onDone }: { app: UniversityApplication; onCl
           </div>
           {error && <p className="text-xs text-red-500">{error}</p>}
           <div className="flex justify-end gap-2 pt-2">
-            <button type="button" onClick={() => setStep("form")} className="rounded-lg border border-line px-4 py-2 text-xs font-bold text-muted">Modifier</button>
-            <button type="button" disabled={busy} onClick={submit} className="rounded-lg bg-brand px-4 py-2 text-xs font-bold text-white disabled:opacity-60">Confirmer la candidature</button>
+            <button type="button" onClick={() => setStep("form")} className="rounded-lg border border-line px-4 py-2 text-xs font-semibold text-muted">Modifier</button>
+            <button type="button" disabled={busy} onClick={submit} className="rounded-lg bg-brand px-4 py-2 text-xs font-semibold text-white disabled:opacity-60">Confirmer la candidature</button>
           </div>
         </div>
       </ModalShell>
@@ -868,24 +871,24 @@ function ApplyModal({ app, onClose, onDone }: { app: UniversityApplication; onCl
     <ModalShell title="Marquer comme candidature déposée" onClose={onClose}>
       <div className="mt-4 space-y-3">
         <div className="rounded-lg border border-brand/20 bg-brand/5 px-3 py-2">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-muted">Université visée par l'étudiant</p>
-          <p className="mt-0.5 text-sm font-bold text-dark">{app.universityName || "—"}{app.fieldOfStudy ? ` · ${app.fieldOfStudy}` : ""} · {app.countryName}</p>
+          <p className="text-xs font-medium text-mid">Université visée par l'étudiant</p>
+          <p className="mt-0.5 text-sm font-semibold text-dark">{app.universityName || "—"}{app.fieldOfStudy ? ` · ${app.fieldOfStudy}` : ""} · {app.countryName}</p>
         </div>
         <div>
-          <label className="mb-1 block text-[11px] font-bold uppercase text-muted">Date de dépôt *</label>
+          <label className="mb-1 block text-xs font-medium text-mid">Date de dépôt *</label>
           <input type="date" value={appliedAt} onChange={(e) => setAppliedAt(e.target.value)} className="w-full rounded-lg border border-line bg-slate-50 px-3 py-2 text-sm" />
         </div>
         <div>
-          <label className="mb-1 block text-[11px] font-bold uppercase text-muted">Date d'étude du dossier (facultatif)</label>
+          <label className="mb-1 block text-xs font-medium text-mid">Date d'étude du dossier (facultatif)</label>
           <input type="date" value={studyDate} min={appliedAt} onChange={(e) => setStudyDate(e.target.value)} className="w-full rounded-lg border border-line bg-slate-50 px-3 py-2 text-sm" />
           <p className="mt-1 text-[11px] text-muted">Si l'université indique quand elle étudie le dossier : vous serez prévenu la veille.</p>
         </div>
         <div>
-          <label className="mb-1 block text-[11px] font-bold uppercase text-muted">Identifiant du compte *</label>
+          <label className="mb-1 block text-xs font-medium text-mid">Identifiant du compte *</label>
           <input type="text" autoComplete="off" maxLength={200} value={portalLogin} onChange={(e) => setPortalLogin(e.target.value)} placeholder="E-mail ou identifiant de la plateforme de l'université" className="w-full rounded-lg border border-line bg-slate-50 px-3 py-2 text-sm" />
         </div>
         <div>
-          <label className="mb-1 block text-[11px] font-bold uppercase text-muted">Mot de passe du compte *</label>
+          <label className="mb-1 block text-xs font-medium text-mid">Mot de passe du compte *</label>
           <div className="relative">
             <input type={showPassword ? "text" : "password"} autoComplete="new-password" maxLength={200} value={portalPassword} onChange={(e) => setPortalPassword(e.target.value)} placeholder="Mot de passe du compte créé" className="w-full rounded-lg border border-line bg-slate-50 py-2 pl-3 pr-10 text-sm" />
             <button type="button" onClick={() => setShowPassword((v) => !v)} aria-label={showPassword ? "Masquer le mot de passe" : "Afficher le mot de passe"} className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full p-1 text-muted transition hover:text-dark">
@@ -894,17 +897,17 @@ function ApplyModal({ app, onClose, onDone }: { app: UniversityApplication; onCl
           </div>
         </div>
         <div>
-          <label className="mb-1 block text-[11px] font-bold uppercase text-muted">Lien de la plateforme de l'université *</label>
+          <label className="mb-1 block text-xs font-medium text-mid">Lien de la plateforme de l'université *</label>
           <input type="url" required maxLength={500} value={portalUrl} onChange={(e) => setPortalUrl(e.target.value)} placeholder="https://" className="w-full rounded-lg border border-line bg-slate-50 px-3 py-2 text-sm" />
         </div>
         <div>
-          <label className="mb-1 block text-[11px] font-bold uppercase text-muted">Commentaire</label>
+          <label className="mb-1 block text-xs font-medium text-mid">Commentaire</label>
           <textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} className="w-full resize-none rounded-lg border border-line bg-slate-50 px-3 py-2 text-sm" />
         </div>
         {error && <p className="text-xs text-red-500">{error}</p>}
         <div className="flex justify-end gap-2 pt-2">
-          <button type="button" onClick={() => setStep("recap")} className="rounded-lg border border-line px-4 py-2 text-xs font-bold text-muted">Retour au récapitulatif</button>
-          <button type="button" disabled={busy} onClick={goConfirm} className="rounded-lg bg-brand px-4 py-2 text-xs font-bold text-white disabled:opacity-60">Vérifier avant d'envoyer</button>
+          <button type="button" onClick={() => setStep("recap")} className="rounded-lg border border-line px-4 py-2 text-xs font-semibold text-muted">Retour au récapitulatif</button>
+          <button type="button" disabled={busy} onClick={goConfirm} className="rounded-lg bg-brand px-4 py-2 text-xs font-semibold text-white disabled:opacity-60">Vérifier avant d'envoyer</button>
         </div>
       </div>
     </ModalShell>
@@ -935,22 +938,22 @@ function InterviewModal({ app, onClose, onDone }: { app: UniversityApplication; 
     <ModalShell title="Entretien avec l'université (en ligne)" onClose={onClose}>
       <div className="mt-4 space-y-3">
         <div>
-          <label className="mb-1 block text-[11px] font-bold uppercase text-muted">Date et heure *</label>
+          <label className="mb-1 block text-xs font-medium text-mid">Date et heure *</label>
           <input type="datetime-local" value={date} onChange={(e) => setDate(e.target.value)} className="w-full rounded-lg border border-line bg-slate-50 px-3 py-2 text-sm" />
         </div>
         <div>
-          <label className="mb-1 block text-[11px] font-bold uppercase text-muted">Lien (Meet/Teams/Zoom) *</label>
+          <label className="mb-1 block text-xs font-medium text-mid">Lien (Meet/Teams/Zoom) *</label>
           <input type="text" value={link} onChange={(e) => setLink(e.target.value)} className="w-full rounded-lg border border-line bg-slate-50 px-3 py-2 text-sm" />
           <MeetLinkButton applicationId={app.id} kind="interview" date={date} onCreated={setLink} />
         </div>
         <div>
-          <label className="mb-1 block text-[11px] font-bold uppercase text-muted">Instructions</label>
+          <label className="mb-1 block text-xs font-medium text-mid">Instructions</label>
           <textarea rows={2} value={instructions} onChange={(e) => setInstructions(e.target.value)} className="w-full resize-none rounded-lg border border-line bg-slate-50 px-3 py-2 text-sm" />
         </div>
         {error && <p className="text-xs text-red-500">{error}</p>}
         <div className="flex justify-end gap-2 pt-2">
-          <button type="button" onClick={onClose} className="rounded-lg border border-line px-4 py-2 text-xs font-bold text-muted">Annuler</button>
-          <button type="button" disabled={busy || !date || !link} onClick={submit} className="rounded-lg bg-brand px-4 py-2 text-xs font-bold text-white disabled:opacity-60">Confirmer</button>
+          <button type="button" onClick={onClose} className="rounded-lg border border-line px-4 py-2 text-xs font-semibold text-muted">Annuler</button>
+          <button type="button" disabled={busy || !date || !link} onClick={submit} className="rounded-lg bg-brand px-4 py-2 text-xs font-semibold text-white disabled:opacity-60">Confirmer</button>
         </div>
       </div>
     </ModalShell>
@@ -968,7 +971,7 @@ function ReasonModal({ title, onClose, onSubmit }: { title: string; onClose: () 
         <textarea rows={3} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Motif (obligatoire, visible par l'étudiant)" className="w-full resize-none rounded-lg border border-line bg-slate-50 px-3 py-2 text-sm" autoFocus />
         {error && <p className="text-xs text-red-500">{error}</p>}
         <div className="flex justify-end gap-2 pt-2">
-          <button type="button" onClick={onClose} className="rounded-lg border border-line px-4 py-2 text-xs font-bold text-muted">Annuler</button>
+          <button type="button" onClick={onClose} className="rounded-lg border border-line px-4 py-2 text-xs font-semibold text-muted">Annuler</button>
           <button
             type="button"
             disabled={busy || !reason.trim()}
@@ -982,7 +985,7 @@ function ReasonModal({ title, onClose, onSubmit }: { title: string; onClose: () 
                 setBusy(false);
               }
             }}
-            className="rounded-lg bg-red-600 px-4 py-2 text-xs font-bold text-white disabled:opacity-60"
+            className="rounded-lg bg-red-600 px-4 py-2 text-xs font-semibold text-white disabled:opacity-60"
           >
             Confirmer
           </button>
@@ -1032,7 +1035,7 @@ function ReapplyModal({ app, onClose, onDone }: { app: UniversityApplication; on
       <div className="mt-4 space-y-3">
         <p className="text-xs text-muted">L'ancienne candidature ({app.universityName} — Refusé) reste conservée dans l'historique.</p>
         <div>
-          <label className="mb-1 block text-[11px] font-bold uppercase text-muted">Nouvelle université *</label>
+          <label className="mb-1 block text-xs font-medium text-mid">Nouvelle université *</label>
           <select value={universityId} onChange={(e) => setUniversityId(e.target.value)} className="w-full rounded-lg border border-line bg-slate-50 px-3 py-2 text-sm">
             <option value="">Choisir</option>
             {universities.filter((u) => u.active).map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
@@ -1051,8 +1054,8 @@ function ReapplyModal({ app, onClose, onDone }: { app: UniversityApplication; on
         </div>
         {error && <p className="text-xs text-red-500">{error}</p>}
         <div className="flex justify-end gap-2 pt-2">
-          <button type="button" onClick={onClose} className="rounded-lg border border-line px-4 py-2 text-xs font-bold text-muted">Annuler</button>
-          <button type="button" disabled={busy || (!useCustom && !universityId) || (useCustom && customName.trim().length < 2)} onClick={submit} className="rounded-lg bg-brand px-4 py-2 text-xs font-bold text-white disabled:opacity-60">Créer la candidature</button>
+          <button type="button" onClick={onClose} className="rounded-lg border border-line px-4 py-2 text-xs font-semibold text-muted">Annuler</button>
+          <button type="button" disabled={busy || (!useCustom && !universityId) || (useCustom && customName.trim().length < 2)} onClick={submit} className="rounded-lg bg-brand px-4 py-2 text-xs font-semibold text-white disabled:opacity-60">Créer la candidature</button>
         </div>
       </div>
     </ModalShell>

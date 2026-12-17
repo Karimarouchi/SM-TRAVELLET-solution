@@ -24,7 +24,7 @@ import { cn } from "@/lib/utils";
 import { MeetLinkButton } from "@/components/MeetLinkButton";
 import { confirmDialog } from "@/components/ui/dialog-host";
 import { FancySelect } from "@/components/ui/fancy-select";
-import { AlertTriangle, ArrowDownUp, ArrowRight, Banknote, Calendar, CalendarClock, CheckCircle2, ChevronDown, ClipboardList, Clock, FileText, GraduationCap, Landmark, Plane, Search, Send, Sparkles, ThumbsDown, ThumbsUp, Video, XCircle } from "lucide-react";
+import { AlertTriangle, ArrowDownUp, ArrowRight, Banknote, Calendar, CalendarClock, CheckCircle2, ChevronDown, ClipboardList, Clock, FileText, GraduationCap, Landmark, ListChecks, Plane, Search, Send, ThumbsDown, ThumbsUp, Video, XCircle } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import ApplicationTimeline, { PostponeModal } from "@/components/admin/ApplicationTimeline";
 import MyCommissionsCard, { RDV_INSCRIPTION_STAGES, RDV_VISA_STAGES } from "@/components/MyCommissionsCard";
@@ -34,7 +34,7 @@ import RdvPriorityActions from "@/components/RdvPriorityActions";
 import RdvStudentSearch from "@/components/RdvStudentSearch";
 import RdvPipeline, { useRdvPipeline } from "@/components/RdvPipeline";
 import { studentProfilePath } from "@/lib/utils";
-import { ACTION_STYLES, rdvTaskCategory } from "@/lib/actionStyles";
+import { actionIconClass, rdvTaskCategory } from "@/lib/actionStyles";
 import StageStudentsDrawer, { type StageDrawerData, type StageDrawerItem } from "@/components/StageStudentsDrawer";
 
 function docStatusMeta(t: (fr: string, en: string) => string): Record<VisaDocumentChecklistItem["status"], { label: string; color: string; icon: typeof Clock }> {
@@ -100,7 +100,7 @@ function VisaDocumentReviewRow({
         <div className="flex items-start gap-2">
           <FileText className="mt-0.5 h-3.5 w-3.5 shrink-0 text-brand" />
           <div>
-            <p className="text-xs font-bold text-dark">
+            <p className="text-xs font-semibold text-dark">
               {doc.name}
               {doc.required && <span className="ml-1 text-red-500">*</span>}
             </p>
@@ -113,7 +113,7 @@ function VisaDocumentReviewRow({
             )}
           </div>
         </div>
-        <span className={cn("inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold", meta.color)}>
+        <span className={cn("inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold", meta.color)}>
           <StatusIcon className="h-2.5 w-2.5" /> {meta.label}
         </span>
       </div>
@@ -132,7 +132,7 @@ function VisaDocumentReviewRow({
         <StaffVisaUploadButton applicationId={applicationId} doc={doc} onUploaded={onReviewed} />
       )}
       {canValidate && (
-        <button type="button" disabled={busy} onClick={handleValidate} className="mr-2 mt-2 inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white disabled:opacity-60">
+        <button type="button" disabled={busy} onClick={handleValidate} className="mr-2 mt-2 inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white disabled:opacity-60">
           <CheckCircle2 className="h-3 w-3" /> {t("Valider", "Approve")}
         </button>
       )}
@@ -148,16 +148,16 @@ function VisaDocumentReviewRow({
                 className="w-full rounded-lg border border-line bg-white px-2.5 py-1.5 text-[11px]"
               />
               <div className="flex gap-1.5">
-                <button type="button" disabled={busy || !reason.trim()} onClick={handleReject} className="rounded-lg bg-red-500 px-2.5 py-1 text-[11px] font-bold text-white disabled:opacity-60">
+                <button type="button" disabled={busy || !reason.trim()} onClick={handleReject} className="rounded-lg bg-red-500 px-2.5 py-1 text-[11px] font-semibold text-white disabled:opacity-60">
                   {t("Confirmer le refus", "Confirm rejection")}
                 </button>
-                <button type="button" onClick={() => { setRejecting(false); setReason(""); }} className="rounded-lg border border-line px-2.5 py-1 text-[11px] font-bold text-muted">
+                <button type="button" onClick={() => { setRejecting(false); setReason(""); }} className="rounded-lg border border-line px-2.5 py-1 text-[11px] font-semibold text-muted">
                   {t("Annuler", "Cancel")}
                 </button>
               </div>
             </div>
           ) : (
-            <button type="button" disabled={busy} onClick={() => setRejecting(true)} className="inline-flex items-center gap-1 rounded-lg bg-red-500 px-2.5 py-1 text-[11px] font-bold text-white disabled:opacity-60">
+            <button type="button" disabled={busy} onClick={() => setRejecting(true)} className="inline-flex items-center gap-1 rounded-lg bg-red-500 px-2.5 py-1 text-[11px] font-semibold text-white disabled:opacity-60">
               <ThumbsDown className="h-3 w-3" /> {t("Refuser", "Reject")}
             </button>
           )}
@@ -200,7 +200,7 @@ function RejectModal({ onClose, onConfirm }: { onClose: () => void; onConfirm: (
   return (
     <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 p-3" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-2xl">
-        <h3 className="font-display text-lg font-bold text-dark">Refuser le visa</h3>
+        <h3 className="font-display text-lg font-semibold text-dark">Refuser le visa</h3>
         <p className="mt-1 text-xs text-muted">Cette décision est définitive. L'étudiant pourra ouvrir une nouvelle candidature s'il le souhaite.</p>
         <textarea
           value={reason}
@@ -211,8 +211,8 @@ function RejectModal({ onClose, onConfirm }: { onClose: () => void; onConfirm: (
         />
         {error && <p className="mt-2 text-xs text-red-500">{error}</p>}
         <div className="mt-4 flex justify-end gap-2">
-          <button type="button" onClick={onClose} className="rounded-lg border border-line px-4 py-2 text-xs font-bold text-muted">Annuler</button>
-          <button type="button" disabled={saving} onClick={submit} className="rounded-lg bg-red-500 px-4 py-2 text-xs font-bold text-white disabled:opacity-60">Confirmer le refus</button>
+          <button type="button" onClick={onClose} className="rounded-lg border border-line px-4 py-2 text-xs font-semibold text-muted">Annuler</button>
+          <button type="button" disabled={saving} onClick={submit} className="rounded-lg bg-red-500 px-4 py-2 text-xs font-semibold text-white disabled:opacity-60">Confirmer le refus</button>
         </div>
       </div>
     </div>
@@ -260,22 +260,22 @@ function PrepMeetingModal({
   return (
     <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 p-3" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-2xl">
-        <h3 className="font-display text-lg font-bold text-dark">Réunion de préparation à l'entretien visa</h3>
+        <h3 className="font-display text-lg font-semibold text-dark">Réunion de préparation à l'entretien visa</h3>
         <p className="mt-1 text-xs text-muted">L'étudiant sera notifié par email de la date choisie.</p>
 
         <div className="mt-3 flex gap-2">
-          <button type="button" onClick={() => setType("ONLINE")} className={cn("flex-1 rounded-lg border px-3 py-2 text-xs font-bold", type === "ONLINE" ? "border-brand bg-brand/10 text-brand" : "border-line text-muted")}>
+          <button type="button" onClick={() => setType("ONLINE")} className={cn("flex-1 rounded-lg border px-3 py-2 text-xs font-semibold", type === "ONLINE" ? "border-brand bg-brand/10 text-brand" : "border-line text-muted")}>
             <Video className="mx-auto mb-1 h-4 w-4" /> Meet (en ligne)
           </button>
-          <button type="button" onClick={() => setType("IN_PERSON")} className={cn("flex-1 rounded-lg border px-3 py-2 text-xs font-bold", type === "IN_PERSON" ? "border-brand bg-brand/10 text-brand" : "border-line text-muted")}>
+          <button type="button" onClick={() => setType("IN_PERSON")} className={cn("flex-1 rounded-lg border px-3 py-2 text-xs font-semibold", type === "IN_PERSON" ? "border-brand bg-brand/10 text-brand" : "border-line text-muted")}>
             <Landmark className="mx-auto mb-1 h-4 w-4" /> Présentiel
           </button>
         </div>
 
-        <label className="mt-3 block text-[11px] font-bold uppercase text-muted">Date et heure</label>
+        <label className="mt-3 block text-xs font-medium text-mid">Date et heure</label>
         <input type="datetime-local" value={date} onChange={(e) => setDate(e.target.value)} className="mt-1 w-full rounded-lg border border-line bg-slate-50 px-3 py-2 text-sm" />
 
-        <label className="mt-3 block text-[11px] font-bold uppercase text-muted">{type === "ONLINE" ? "Lien de la réunion (Meet)" : "Adresse"}</label>
+        <label className="mt-3 block text-xs font-medium text-mid">{type === "ONLINE" ? "Lien de la réunion (Meet)" : "Adresse"}</label>
         <input
           type="text"
           value={location}
@@ -285,13 +285,13 @@ function PrepMeetingModal({
         />
         {type === "ONLINE" && <MeetLinkButton applicationId={app.id} kind="visaPrep" date={date} onCreated={setLocation} />}
 
-        <label className="mt-3 block text-[11px] font-bold uppercase text-muted">Instructions (optionnel)</label>
+        <label className="mt-3 block text-xs font-medium text-mid">Instructions (optionnel)</label>
         <textarea value={instructions} onChange={(e) => setInstructions(e.target.value)} rows={2} className="mt-1 w-full rounded-lg border border-line bg-slate-50 px-3 py-2 text-sm" />
 
         {error && <p className="mt-2 text-xs text-red-500">{error}</p>}
         <div className="mt-4 flex justify-end gap-2">
-          <button type="button" onClick={onClose} className="rounded-lg border border-line px-4 py-2 text-xs font-bold text-muted">Annuler</button>
-          <button type="button" disabled={saving} onClick={submit} className="rounded-lg bg-brand px-4 py-2 text-xs font-bold text-white disabled:opacity-60">Enregistrer</button>
+          <button type="button" onClick={onClose} className="rounded-lg border border-line px-4 py-2 text-xs font-semibold text-muted">Annuler</button>
+          <button type="button" disabled={saving} onClick={submit} className="rounded-lg bg-brand px-4 py-2 text-xs font-semibold text-white disabled:opacity-60">Enregistrer</button>
         </div>
       </div>
     </div>
@@ -328,16 +328,16 @@ function EmbassyAppointmentModal({
   return (
     <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 p-3" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-2xl">
-        <h3 className="font-display text-lg font-bold text-dark">Rendez-vous à l'ambassade</h3>
+        <h3 className="font-display text-lg font-semibold text-dark">Rendez-vous à l'ambassade</h3>
         <p className="mt-1 text-xs text-muted">Date obtenue auprès de l'ambassade/du consulat pour l'entretien visa. L'étudiant sera notifié par email.</p>
 
-        <label className="mt-3 block text-[11px] font-bold uppercase text-muted">Date et heure</label>
+        <label className="mt-3 block text-xs font-medium text-mid">Date et heure</label>
         <input type="datetime-local" value={date} onChange={(e) => setDate(e.target.value)} className="mt-1 w-full rounded-lg border border-line bg-slate-50 px-3 py-2 text-sm" />
 
         {error && <p className="mt-2 text-xs text-red-500">{error}</p>}
         <div className="mt-4 flex justify-end gap-2">
-          <button type="button" onClick={onClose} className="rounded-lg border border-line px-4 py-2 text-xs font-bold text-muted">Annuler</button>
-          <button type="button" disabled={saving} onClick={submit} className="rounded-lg bg-brand px-4 py-2 text-xs font-bold text-white disabled:opacity-60">Enregistrer</button>
+          <button type="button" onClick={onClose} className="rounded-lg border border-line px-4 py-2 text-xs font-semibold text-muted">Annuler</button>
+          <button type="button" disabled={saving} onClick={submit} className="rounded-lg bg-brand px-4 py-2 text-xs font-semibold text-white disabled:opacity-60">Enregistrer</button>
         </div>
       </div>
     </div>
@@ -349,14 +349,15 @@ type TaskTone = "danger" | "warning" | "info" | "success";
 export type Task = { key: string; tone: TaskTone; icon: typeof Clock; title: string; text: string; weight: number; target: string; cta: string; href?: string; profileOf?: string };
 
 
-export function KpiTile({ icon: Icon, label, value, hint, tone, onClick }: { icon: typeof Clock; label: string; value: ReactNode; hint: string; tone: string; onClick: () => void }) {
+// Tuile calme (audit unslop) : icône violette pour toutes, libellé en casse normale.
+export function KpiTile({ icon: Icon, label, value, hint, onClick }: { icon: typeof Clock; label: string; value: ReactNode; hint: string; tone?: string; onClick: () => void }) {
   return (
-    <button type="button" onClick={onClick} className="min-w-0 rounded-2xl border border-line bg-white p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-brand/40 hover:shadow-md">
+    <button type="button" onClick={onClick} className="min-w-0 rounded-2xl border border-line bg-white p-4 text-left transition-colors hover:border-brand/40">
       <div className="flex items-center gap-2.5">
-        <span className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-xl", tone)}><Icon className="h-[18px] w-[18px]" aria-hidden /></span>
-        <p className="min-w-0 truncate text-[11px] font-bold uppercase tracking-wide text-muted">{label}</p>
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-light text-brand"><Icon className="h-[18px] w-[18px]" aria-hidden /></span>
+        <p className="min-w-0 truncate text-sm font-medium text-mid">{label}</p>
       </div>
-      <p className="mt-3 font-display text-3xl font-extrabold leading-none text-dark">{value}</p>
+      <p className="mt-3 font-display text-3xl font-semibold leading-none tabular-nums text-dark">{value}</p>
       <p className="mt-1 text-[11px] text-muted">{hint}</p>
     </button>
   );
@@ -492,7 +493,7 @@ export function StudentApplicationGroups({ applications, onChanged, readOnly = f
               type="search"
               value={query}
               onChange={(e) => { setQuery(e.target.value); setPage(0); }}
-              placeholder={t("Rechercher : nom de l'étudiant, université ou pays…", "Search: student name, university or country…")}
+              placeholder={t("Rechercher un étudiant, une université ou un pays", "Search a student, university or country")}
               className="w-full rounded-xl border border-line bg-slate-50 py-2.5 pl-9 pr-3 text-sm text-dark outline-none focus:border-brand"
             />
           </div>
@@ -507,7 +508,7 @@ export function StudentApplicationGroups({ applications, onChanged, readOnly = f
             if (key !== "all" && !count) return null;
             return (
               <button key={key} type="button" onClick={() => { setStageFilter(key); setPage(0); }} aria-pressed={stageFilter === key}
-                className={cn("inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-bold transition", stageFilter === key ? "border-brand bg-brand text-white" : "border-line bg-white text-mid hover:border-brand hover:text-brand")}>
+                className={cn("inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition", stageFilter === key ? "border-brand bg-brand text-white" : "border-line bg-white text-mid hover:border-brand hover:text-brand")}>
                 {filterLabels[key]} <span className={cn("rounded-full px-1.5 text-[10px]", stageFilter === key ? "bg-white/20" : "bg-slate-100")}>{count}</span>
               </button>
             );
@@ -517,7 +518,7 @@ export function StudentApplicationGroups({ applications, onChanged, readOnly = f
       {filtered.length === 0 && (
         <p className="rounded-2xl border border-dashed border-line bg-white p-6 text-center text-sm text-muted">
           {t("Aucun étudiant ne correspond à cette recherche.", "No student matches this search.")}{" "}
-          <button type="button" onClick={() => { setQuery(""); setStageFilter("all"); setPage(0); }} className="font-bold text-brand hover:underline">{t("Tout afficher", "Show all")}</button>
+          <button type="button" onClick={() => { setQuery(""); setStageFilter("all"); setPage(0); }} className="font-semibold text-brand hover:underline">{t("Tout afficher", "Show all")}</button>
         </p>
       )}
       {visible.map((group) => {
@@ -527,18 +528,18 @@ export function StudentApplicationGroups({ applications, onChanged, readOnly = f
           <div key={group.studentId} className="rounded-2xl border border-line bg-white">
             <div role="button" tabIndex={0} aria-expanded={open} onClick={() => toggle(group.studentId)}
               onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(group.studentId); } }}
-              className="flex cursor-pointer items-center justify-between gap-3 p-4">
+              className="flex cursor-pointer items-center justify-between gap-3 rounded-2xl p-4 outline-none focus-visible:ring-2 focus-visible:ring-brand/40">
               <div className="flex min-w-0 items-center gap-3">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand/10 text-sm font-bold text-brand">{group.name.trim().charAt(0).toUpperCase()}</span>
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand/10 text-sm font-semibold text-brand">{group.name.trim().charAt(0).toUpperCase()}</span>
                 <div className="min-w-0">
-                  <Link to={profilePath(group.studentId)} onClick={(e) => e.stopPropagation()} className="block truncate font-bold text-dark hover:text-brand hover:underline">{group.name}</Link>
+                  <Link to={profilePath(group.studentId)} onClick={(e) => e.stopPropagation()} className="block truncate font-semibold text-dark hover:text-brand hover:underline">{group.name}</Link>
                   <p className="truncate text-xs text-muted">{universities.join(" · ")}</p>
                 </div>
               </div>
               <div className="flex shrink-0 items-center gap-3">
-                {group.rank === 0 && <span className="rounded-full bg-amber-100 px-2.5 py-1 text-xs font-bold text-amber-700">{t("Action à faire", "Action needed")}</span>}
-                {group.rank === 1 && <span className="rounded-full bg-sky-100 px-2.5 py-1 text-xs font-bold text-sky-700">{t("Jour J atteint", "Day J reached")}</span>}
-                <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600">
+                {group.rank === 0 && <span className="rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-700">{t("Action à faire", "Action needed")}</span>}
+                {group.rank === 1 && <span className="rounded-full bg-brand-light px-2.5 py-1 text-xs font-semibold text-brand">{t("Jour J atteint", "Day J reached")}</span>}
+                <span className="text-xs text-muted">
                   {group.apps.length} {t(group.apps.length > 1 ? "universités" : "université", group.apps.length > 1 ? "universities" : "university")}
                 </span>
                 <ChevronDown className={cn("h-4 w-4 text-muted transition-transform", open && "rotate-180")} aria-hidden />
@@ -548,7 +549,7 @@ export function StudentApplicationGroups({ applications, onChanged, readOnly = f
               {open && (
                 <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.22 }} className="overflow-hidden">
                   <div className="border-t border-line p-4">
-                    <ApplicationTimeline applications={group.apps} canAct={!readOnly} collapsible onChanged={onChanged} />
+                    <ApplicationTimeline applications={group.apps} canAct={!readOnly} collapsible hideStudentName onChanged={onChanged} />
                   </div>
                 </motion.div>
               )}
@@ -562,11 +563,11 @@ export function StudentApplicationGroups({ applications, onChanged, readOnly = f
             {safePage * PAGE_SIZE + 1}–{Math.min(filtered.length, (safePage + 1) * PAGE_SIZE)} {t("sur", "of")} {filtered.length}
           </p>
           <div className="flex items-center gap-1.5">
-            <button type="button" disabled={safePage === 0} onClick={() => setPage(safePage - 1)} className="rounded-lg border border-line bg-white px-3 py-1.5 text-xs font-bold text-mid transition hover:border-brand hover:text-brand disabled:opacity-40">{t("Précédent", "Previous")}</button>
+            <button type="button" disabled={safePage === 0} onClick={() => setPage(safePage - 1)} className="rounded-lg border border-line bg-white px-3 py-1.5 text-xs font-semibold text-mid transition hover:border-brand hover:text-brand disabled:opacity-40">{t("Précédent", "Previous")}</button>
             {Array.from({ length: pageCount }, (_, i) => (
-              <button key={i} type="button" onClick={() => setPage(i)} aria-current={i === safePage ? "page" : undefined} className={cn("h-8 min-w-8 rounded-lg border px-2 text-xs font-bold transition", i === safePage ? "border-brand bg-brand text-white" : "border-line bg-white text-mid hover:border-brand hover:text-brand")}>{i + 1}</button>
+              <button key={i} type="button" onClick={() => setPage(i)} aria-current={i === safePage ? "page" : undefined} className={cn("h-8 min-w-8 rounded-lg border px-2 text-xs font-semibold transition", i === safePage ? "border-brand bg-brand text-white" : "border-line bg-white text-mid hover:border-brand hover:text-brand")}>{i + 1}</button>
             ))}
-            <button type="button" disabled={safePage >= pageCount - 1} onClick={() => setPage(safePage + 1)} className="rounded-lg border border-line bg-white px-3 py-1.5 text-xs font-bold text-mid transition hover:border-brand hover:text-brand disabled:opacity-40">{t("Suivant", "Next")}</button>
+            <button type="button" disabled={safePage >= pageCount - 1} onClick={() => setPage(safePage + 1)} className="rounded-lg border border-line bg-white px-3 py-1.5 text-xs font-semibold text-mid transition hover:border-brand hover:text-brand disabled:opacity-40">{t("Suivant", "Next")}</button>
           </div>
         </nav>
       )}
@@ -749,30 +750,31 @@ export function TaskList({ tasks, title, readOnly = false }: { tasks: Task[]; ti
   return (
     <section aria-labelledby="todo-title" className="min-w-0">
       <div className="mb-3 flex items-center justify-between gap-3">
-        <h2 id="todo-title" className="flex items-center gap-2 font-display text-lg font-bold text-dark">
-          <Sparkles className="h-5 w-5 text-brand" aria-hidden /> {title}
+        <h2 id="todo-title" className="flex items-center gap-2 font-display text-lg font-semibold text-dark">
+          <ListChecks className="h-5 w-5 text-brand" aria-hidden /> {title}
         </h2>
         {tasks.length > TASKS_SHOWN && <SeeAllButton total={tasks.length} expanded={showAll} onToggle={() => setShowAll((v) => !v)} />}
       </div>
       {tasks.length === 0 ? (
-        <div className="flex items-center gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/70 px-5 py-4">
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-600"><CheckCircle2 className="h-5 w-5" aria-hidden /></span>
+        <div className="flex items-center gap-3 rounded-2xl border border-line bg-white px-5 py-4">
+          <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600" aria-hidden />
           <div>
-            <p className="text-sm font-bold text-emerald-800">{t("Rien d'urgent", "Nothing urgent")}</p>
-            <p className="text-xs text-emerald-700">{t("Aucune action à mener pour l'instant.", "No action needed right now.")}</p>
+            <p className="text-sm font-semibold text-dark">{t("Rien d'urgent", "Nothing urgent")}</p>
+            <p className="text-xs text-muted">{t("Aucune action à mener pour l'instant.", "No action needed right now.")}</p>
           </div>
         </div>
       ) : (
         <div className="space-y-2.5">
+          <div className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-white">
           {shown.map((task) => {
-            const st = ACTION_STYLES[rdvTaskCategory(task.key)];
+            const iconTone = actionIconClass(rdvTaskCategory(task.key));
             const Icon = task.icon;
-            const className = "inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-brand px-3.5 py-2 text-xs font-bold text-white transition hover:bg-brand-hover";
+            const className = "inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-brand px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-brand-hover active:scale-[0.97]";
             return (
-              <div key={task.key} className={cn("flex flex-wrap items-center gap-3 rounded-2xl border p-3.5 sm:flex-nowrap", st.box)}>
-                <span className={cn("flex h-10 w-10 shrink-0 items-center justify-center rounded-xl", st.icon)}><Icon className="h-5 w-5" aria-hidden /></span>
+              <div key={task.key} className="flex flex-wrap items-center gap-3 px-4 py-3.5 sm:flex-nowrap">
+                <span className={cn("flex w-5 shrink-0 justify-center self-start pt-0.5", iconTone)}><Icon className="h-5 w-5" aria-hidden /></span>
                 <div className="min-w-0 flex-1">
-                  <p className="text-sm font-bold text-dark">{task.title}</p>
+                  <p className="text-sm font-semibold text-dark">{task.title}</p>
                   <p className="mt-0.5 text-xs leading-relaxed text-mid">{task.text}</p>
                 </div>
                 {readOnly ? null : task.href ? (
@@ -785,6 +787,7 @@ export function TaskList({ tasks, title, readOnly = false }: { tasks: Task[]; ti
               </div>
             );
           })}
+          </div>
           {tasks.length > TASKS_SHOWN && (
             <div className="flex justify-center pt-1">
               <SeeAllButton total={tasks.length} expanded={showAll} onToggle={() => setShowAll((v) => !v)} />
@@ -796,13 +799,13 @@ export function TaskList({ tasks, title, readOnly = false }: { tasks: Task[]; ti
   );
 }
 
-function PageHero({ eyebrow, name, text }: { eyebrow: string; name: string; text: string }) {
-  const { t } = useLanguage();
+// En-tête : violet uni, le nom de la page en titre (audit unslop, comme /conseiller).
+function PageHero({ eyebrow, title, text }: { eyebrow: string; title: string; text: string }) {
   return (
-    <section className="rounded-[28px] bg-gradient-to-br from-brand-dark via-brand to-violet-500 p-6 text-white shadow-[0_16px_40px_rgba(109,40,217,.22)] sm:p-8">
-      <p className="text-sm text-white/75">{eyebrow}</p>
-      <h1 className="mt-1 font-display text-3xl font-extrabold sm:text-4xl">{t("Bonjour", "Hello")}, {name}</h1>
-      <p className="mt-2 max-w-xl text-sm text-white/85">{text}</p>
+    <section className="rounded-[28px] bg-brand-dark p-6 text-white sm:p-8">
+      <p className="text-sm text-violet-200/80">{eyebrow}</p>
+      <h1 className="mt-1 font-voyage text-3xl font-medium tracking-[-0.01em] sm:text-4xl">{title}</h1>
+      <p className="mt-2 max-w-xl text-sm text-violet-100/85">{text}</p>
     </section>
   );
 }
@@ -843,8 +846,8 @@ export default function RdvDossiersPage() {
   return (
     <main className="mx-auto max-w-6xl px-4 pb-16 sm:px-6">
       <PageHero
-        eyebrow={t("Espace Gestionnaire de dossiers · Inscriptions universitaires", "Visa officer · University applications")}
-        name={session.user.prenom}
+        eyebrow={`${session.user.prenom} ${session.user.nom} · ${t("gestionnaire de dossiers", "file manager")}`}
+        title={t("Inscriptions universitaires", "University applications")}
         text={
           board.open.length === 0
             ? t("Aucune candidature universitaire en cours pour l'instant.", "No university application in progress right now.")
@@ -863,14 +866,14 @@ export default function RdvDossiersPage() {
       <RdvPriorityActions />
 
       <section className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label={t("Indicateurs", "Indicators")}>
-        <KpiTile icon={GraduationCap} label={t("À déposer", "To submit")} value={board.toApply.length} hint={t("candidatures prêtes", "applications ready")} tone="bg-amber-100 text-amber-600"
-          onClick={() => setDrawer({ title: t("À déposer", "To submit"), hint: t("candidatures prêtes", "applications ready"), tone: "bg-amber-100 text-amber-600", icon: GraduationCap, items: appDrawerItems(board.toApply), profilePath: (id) => studentProfilePath("RDV", id) })} />
+        <KpiTile icon={GraduationCap} label={t("À déposer", "To submit")} value={board.toApply.length} hint={t("candidatures prêtes", "applications ready")} tone="bg-brand-light text-brand"
+          onClick={() => setDrawer({ title: t("À déposer", "To submit"), hint: t("candidatures prêtes", "applications ready"), tone: "bg-brand-light text-brand", icon: GraduationCap, items: appDrawerItems(board.toApply), profilePath: (id) => studentProfilePath("RDV", id) })} />
         <KpiTile icon={CalendarClock} label={t("Entretiens", "Interviews")} value={board.interviews.length} hint={t("à venir", "upcoming")} tone="bg-violet-100 text-brand"
           onClick={() => setDrawer({ title: t("Entretiens", "Interviews"), hint: t("à venir", "upcoming"), tone: "bg-violet-100 text-brand", icon: CalendarClock, items: appDrawerItems(board.interviews, (a) => ({ detail: a.interviewDate ? new Date(a.interviewDate!).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : undefined })), profilePath: (id) => studentProfilePath("RDV", id) })} />
-        <KpiTile icon={Clock} label={t("Réponses", "Replies")} value={board.waiting.length} hint={t("en attente des universités", "awaiting universities")} tone="bg-sky-100 text-sky-600"
-          onClick={() => setDrawer({ title: t("Réponses", "Replies"), hint: t("en attente des universités", "awaiting universities"), tone: "bg-sky-100 text-sky-600", icon: Clock, items: appDrawerItems(board.waiting), profilePath: (id) => studentProfilePath("RDV", id) })} />
-        <KpiTile icon={Plane} label={t("Acceptées", "Accepted")} value={board.accepted.length} hint={t("passent au visa", "moving on to visa")} tone="bg-emerald-100 text-emerald-600"
-          onClick={() => setDrawer({ title: t("Acceptées", "Accepted"), hint: t("passent au visa", "moving on to visa"), tone: "bg-emerald-100 text-emerald-600", icon: Plane, items: appDrawerItems(board.accepted), profilePath: (id) => studentProfilePath("RDV", id) })} />
+        <KpiTile icon={Clock} label={t("Réponses", "Replies")} value={board.waiting.length} hint={t("en attente des universités", "awaiting universities")} tone="bg-brand-light text-brand"
+          onClick={() => setDrawer({ title: t("Réponses", "Replies"), hint: t("en attente des universités", "awaiting universities"), tone: "bg-brand-light text-brand", icon: Clock, items: appDrawerItems(board.waiting), profilePath: (id) => studentProfilePath("RDV", id) })} />
+        <KpiTile icon={Plane} label={t("Acceptées", "Accepted")} value={board.accepted.length} hint={t("passent au visa", "moving on to visa")} tone="bg-brand-light text-brand"
+          onClick={() => setDrawer({ title: t("Acceptées", "Accepted"), hint: t("passent au visa", "moving on to visa"), tone: "bg-brand-light text-brand", icon: Plane, items: appDrawerItems(board.accepted), profilePath: (id) => studentProfilePath("RDV", id) })} />
         <StageStudentsDrawer data={drawer} onClose={() => setDrawer(null)} />
       </section>
 
@@ -883,9 +886,9 @@ export default function RdvDossiersPage() {
 
       {orientations.length > 0 && (
         <section id="orientations" className="mt-8 scroll-mt-24">
-          <h2 className="mb-1 flex items-center gap-2 font-display text-lg font-bold text-dark">
+          <h2 className="mb-1 flex items-center gap-2 font-display text-lg font-semibold text-dark">
             <GraduationCap className="h-5 w-5 text-brand" aria-hidden /> {t("Réunions d'orientation", "Orientation meetings")}
-            <span className="inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-brand/10 px-2 text-xs font-extrabold text-brand">{orientations.length}</span>
+            <span className="text-sm font-normal tabular-nums text-muted">{orientations.length}</span>
           </h2>
           <p className="mb-3 text-xs text-muted">{t("Première étape avec chaque nouvel étudiant : programmez la réunion, puis saisissez avec lui les universités (l'université de sa fiche est proposée, vous la validez, la changez ou en ajoutez).", "First step with every new student: schedule the meeting, then enter the universities with them (the university from their file is suggested; you confirm, change or add).")}</p>
           <div className="space-y-3">
@@ -898,9 +901,9 @@ export default function RdvDossiersPage() {
 
       {board.open.length > 0 ? (
         <section id="candidatures" className="mt-8 scroll-mt-24">
-          <h2 className="mb-3 flex items-center gap-2 font-display text-lg font-bold text-dark">
+          <h2 className="mb-3 flex items-center gap-2 font-display text-lg font-semibold text-dark">
             <ClipboardList className="h-5 w-5 text-brand" aria-hidden /> {t("Candidatures universitaires", "University applications")}
-            <span className="inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-brand/10 px-2 text-xs font-extrabold text-brand">{new Set(board.open.map((a) => a.studentId)).size}</span>
+            <span className="text-sm font-normal tabular-nums text-muted">{new Set(board.open.map((a) => a.studentId)).size}</span>
           </h2>
           <StudentApplicationGroups applications={board.open} onChanged={load} />
         </section>
@@ -912,7 +915,7 @@ export default function RdvDossiersPage() {
 
       {board.postponed.length > 0 && (
         <section id="a-retenter" className="mt-8 scroll-mt-24">
-          <h2 className="mb-1 flex items-center gap-2 font-display text-lg font-bold text-dark">
+          <h2 className="mb-1 flex items-center gap-2 font-display text-lg font-semibold text-dark">
             <CalendarClock className="h-5 w-5 text-orange-500" aria-hidden /> {t("À retenter plus tard", "To retry later")}
           </h2>
           <p className="mb-3 text-xs text-muted">{t("Refus reportés à une prochaine session : visibles 24 h, puis archivés ; ils reviennent ici un mois avant la date.", "Refusals postponed to a later intake: visible for 24 h, then archived; they come back here one month before the date.")}</p>
@@ -921,11 +924,11 @@ export default function RdvDossiersPage() {
       )}
 
       {board.accepted.length > 0 && (
-        <Link to="/rdv/visas" className="mt-6 flex items-center justify-between gap-3 rounded-[20px] border border-emerald-200 bg-emerald-50/70 p-5 transition hover:shadow-md">
-          <span className="text-sm text-emerald-900">
+        <Link to="/rdv/visas" className="mt-6 flex items-center justify-between gap-3 rounded-[20px] border border-line bg-white p-5 transition-colors hover:border-brand/40">
+          <span className="text-sm text-mid">
             <strong>{board.accepted.length}</strong> {t(`dossier${board.accepted.length > 1 ? "s acceptés" : " accepté"} par l'université : la suite (documents, dépôt et décision du visa) se gère dans « Mes dossiers visa ».`, `file(s) accepted by the university: the next steps (documents, filing, decision) are in "My visa files".`)}
           </span>
-          <span className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white">{t("Ouvrir", "Open")} <ArrowRight className="h-3.5 w-3.5" aria-hidden /></span>
+          <span className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-brand px-3.5 py-2 text-xs font-semibold text-white">{t("Ouvrir", "Open")} <ArrowRight className="h-3.5 w-3.5" aria-hidden /></span>
         </Link>
       )}
     </main>
@@ -953,35 +956,35 @@ function VisaFileCard({ app, meta, children }: { app: RdvMyApplication; meta: { 
             toggle();
           }
         }}
-        className="flex cursor-pointer items-start justify-between gap-3"
+        className="-m-1 flex cursor-pointer items-start justify-between gap-3 rounded-lg p-1 outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
       >
         <div className="min-w-0">
-          <h3 className="truncate font-display text-base font-bold text-dark">
+          <h3 className="truncate font-display text-base font-semibold text-dark">
             <Link to={studentProfilePath("RDV", app.studentId)} className="hover:text-brand hover:underline" onClick={(event) => event.stopPropagation()}>{app.studentName}</Link>
           </h3>
           <p className="mt-1 flex items-center gap-1.5 text-xs text-mid">
-            <GraduationCap className="h-3.5 w-3.5 shrink-0 text-brand" />
+            <GraduationCap className="h-3.5 w-3.5 shrink-0 text-muted" aria-hidden />
             <span className="truncate">{app.universityName}{app.countryName ? ` · ${app.countryName}` : ""}</span>
           </p>
           {app.coverOwnerName && (
-            <span className="mt-1 inline-flex items-center rounded-full bg-orange-100 px-2 py-0.5 text-[10px] font-bold text-orange-700">Remplacement de {app.coverOwnerName}</span>
+            <span className="mt-1 inline-flex items-center rounded-full bg-orange-100 px-2 py-0.5 text-[10px] font-semibold text-orange-700">Remplacement de {app.coverOwnerName}</span>
           )}
         </div>
         <span className="flex shrink-0 items-center gap-2">
-          <span className={cn("rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase", meta.color)}>{meta.label}</span>
+          <span className={cn("rounded-full border px-2.5 py-1 text-[11px] font-semibold", meta.color)}>{meta.label}</span>
           <ChevronDown className={cn("h-4 w-4 text-muted transition-transform", open && "rotate-180")} aria-hidden />
         </span>
       </div>
       {(app.visaPrepMeetingAt || app.visaEmbassyAppointmentAt) && (
         <div className="mt-3 flex flex-wrap gap-2">
           {app.visaPrepMeetingAt && (
-            <span className="inline-flex items-center gap-1.5 rounded-lg bg-violet-50 px-2.5 py-1.5 text-[11px] font-semibold text-violet-700">
+            <span className="inline-flex items-center gap-1.5 rounded-lg bg-slate-50 px-2.5 py-1.5 text-[11px] font-medium text-mid">
               {app.visaPrepMeetingType === "ONLINE" ? <Video className="h-3 w-3" /> : <Landmark className="h-3 w-3" />}
               {t("Préparation", "Prep")} : {new Date(app.visaPrepMeetingAt).toLocaleString("fr-FR")}
             </span>
           )}
           {app.visaEmbassyAppointmentAt && (
-            <span className="inline-flex items-center gap-1.5 rounded-lg bg-amber-50 px-2.5 py-1.5 text-[11px] font-semibold text-amber-700">
+            <span className="inline-flex items-center gap-1.5 rounded-lg bg-slate-50 px-2.5 py-1.5 text-[11px] font-medium text-mid">
               <Landmark className="h-3 w-3" /> {t("Ambassade", "Embassy")} : {new Date(app.visaEmbassyAppointmentAt).toLocaleString("fr-FR")}
             </span>
           )}
@@ -1061,14 +1064,14 @@ export function RdvVisasPage() {
             }
           });
         }}
-        className="inline-flex items-center gap-1.5 rounded-lg bg-violet-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-violet-700 disabled:opacity-60"
+        className="inline-flex items-center gap-1.5 rounded-lg bg-violet-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-violet-700 disabled:opacity-60"
       >
         <Video className="h-3.5 w-3.5" /> {joinable ? t("Rejoindre le Meet", "Join the Meet") : t("Lancer un Meet", "Start a Meet")}
       </button>
-      <button type="button" disabled={busy} onClick={() => setPrepMeetingTarget(app)} className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-white px-3 py-1.5 text-xs font-bold text-dark hover:border-brand hover:text-brand disabled:opacity-60">
+      <button type="button" disabled={busy} onClick={() => setPrepMeetingTarget(app)} className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-white px-3 py-1.5 text-xs font-semibold text-dark hover:border-brand hover:text-brand disabled:opacity-60">
         <Calendar className="h-3.5 w-3.5" /> {app.visaPrepMeetingAt ? t("Modifier la réunion", "Edit meeting") : t("Planifier une réunion", "Schedule meeting")}
       </button>
-      <button type="button" disabled={busy} onClick={() => setEmbassyTarget(app)} className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-white px-3 py-1.5 text-xs font-bold text-dark hover:border-brand hover:text-brand disabled:opacity-60">
+      <button type="button" disabled={busy} onClick={() => setEmbassyTarget(app)} className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-white px-3 py-1.5 text-xs font-semibold text-dark hover:border-brand hover:text-brand disabled:opacity-60">
         <Landmark className="h-3.5 w-3.5" /> {app.visaEmbassyAppointmentAt ? t("Modifier le rendez-vous ambassade", "Edit embassy appointment") : t("Rendez-vous ambassade", "Embassy appointment")}
       </button>
     </>
@@ -1094,8 +1097,8 @@ export function RdvVisasPage() {
   return (
     <main className="mx-auto max-w-6xl px-4 pb-16 sm:px-6">
       <PageHero
-        eyebrow={t("Espace Gestionnaire de dossiers · Mes dossiers visa", "Visa officer · My visa files")}
-        name={session.user.prenom}
+        eyebrow={`${session.user.prenom} ${session.user.nom} · ${t("gestionnaire de dossiers", "file manager")}`}
+        title={t("Mes dossiers visa", "My visa files")}
         text={
           visaApplications.length === 0 && board.waitingAdvisor.length === 0
             ? t("Aucun dossier visa pour l'instant : ils arrivent ici dès qu'une université accepte un étudiant.", "No visa file yet: they arrive here as soon as a university accepts a student.")
@@ -1112,14 +1115,14 @@ export function RdvVisasPage() {
       <RdvStudentSearch applications={applications} pipeline={pipeline} />
 
       <section className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label={t("Indicateurs", "Indicators")}>
-        <KpiTile icon={FileText} label={t("En préparation", "In preparation")} value={board.visaPrep.length} hint={t("dossiers en cours", "files in progress")} tone="bg-sky-100 text-sky-600"
-          onClick={() => setDrawer({ title: t("En préparation", "In preparation"), hint: t("dossiers en cours", "files in progress"), tone: "bg-sky-100 text-sky-600", icon: FileText, items: appDrawerItems(board.visaPrep, () => ({ badge: t("Paiement dû", "Payment due"), badgeTone: "bg-red-100 text-red-600" })), profilePath: (id) => studentProfilePath("RDV", id) })} />
-        <KpiTile icon={Send} label={t("Prêts à déposer", "Ready to file")} value={board.readyToFile.length} hint={t("documents validés, paiement réglé", "documents approved, paid")} tone="bg-emerald-100 text-emerald-600"
-          onClick={() => setDrawer({ title: t("Prêts à déposer", "Ready to file"), hint: t("documents validés, paiement réglé", "documents approved, paid"), tone: "bg-emerald-100 text-emerald-600", icon: Send, items: appDrawerItems(board.readyToFile), profilePath: (id) => studentProfilePath("RDV", id) })} />
+        <KpiTile icon={FileText} label={t("En préparation", "In preparation")} value={board.visaPrep.length} hint={t("dossiers en cours", "files in progress")} tone="bg-brand-light text-brand"
+          onClick={() => setDrawer({ title: t("En préparation", "In preparation"), hint: t("dossiers en cours", "files in progress"), tone: "bg-brand-light text-brand", icon: FileText, items: appDrawerItems(board.visaPrep, () => ({ badge: t("Paiement dû", "Payment due"), badgeTone: "bg-red-100 text-red-600" })), profilePath: (id) => studentProfilePath("RDV", id) })} />
+        <KpiTile icon={Send} label={t("Prêts à déposer", "Ready to file")} value={board.readyToFile.length} hint={t("documents validés, paiement réglé", "documents approved, paid")} tone="bg-brand-light text-brand"
+          onClick={() => setDrawer({ title: t("Prêts à déposer", "Ready to file"), hint: t("documents validés, paiement réglé", "documents approved, paid"), tone: "bg-brand-light text-brand", icon: Send, items: appDrawerItems(board.readyToFile), profilePath: (id) => studentProfilePath("RDV", id) })} />
         <KpiTile icon={Plane} label={t("Déposés", "Filed")} value={board.visaSubmitted.length} hint={t("décision attendue", "decision pending")} tone="bg-violet-100 text-brand"
           onClick={() => setDrawer({ title: t("Déposés", "Filed"), hint: t("décision attendue", "decision pending"), tone: "bg-violet-100 text-brand", icon: Plane, items: appDrawerItems(board.visaSubmitted), profilePath: (id) => studentProfilePath("RDV", id) })} />
-        <KpiTile icon={Banknote} label={t("Bloqués", "Blocked")} value={board.blocked.length} hint={t("paiement visa non réglé", "visa payment due")} tone="bg-red-100 text-red-600"
-          onClick={() => setDrawer({ title: t("Bloqués", "Blocked"), hint: t("paiement visa non réglé", "visa payment due"), tone: "bg-red-100 text-red-600", icon: Banknote, items: appDrawerItems(board.blocked, () => ({ badge: t("Paiement dû", "Payment due"), badgeTone: "bg-red-100 text-red-600" })), profilePath: (id) => studentProfilePath("RDV", id) })} />
+        <KpiTile icon={Banknote} label={t("Bloqués", "Blocked")} value={board.blocked.length} hint={t("paiement visa non réglé", "visa payment due")} tone="bg-brand-light text-brand"
+          onClick={() => setDrawer({ title: t("Bloqués", "Blocked"), hint: t("paiement visa non réglé", "visa payment due"), tone: "bg-brand-light text-brand", icon: Banknote, items: appDrawerItems(board.blocked, () => ({ badge: t("Paiement dû", "Payment due"), badgeTone: "bg-red-100 text-red-600" })), profilePath: (id) => studentProfilePath("RDV", id) })} />
       </section>
       <StageStudentsDrawer data={drawer} onClose={() => setDrawer(null)} />
 
@@ -1145,10 +1148,10 @@ export function RdvVisasPage() {
             {board.waitingAdvisor.map((app) => (
               <li key={app.id} id={`app-${app.id}`} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white/80 px-3 py-2.5">
                 <span className="min-w-0">
-                  <Link to={studentProfilePath("RDV", app.studentId)} className="block truncate font-bold text-dark hover:text-brand">{app.studentName}</Link>
+                  <Link to={studentProfilePath("RDV", app.studentId)} className="block truncate font-semibold text-dark hover:text-brand">{app.studentName}</Link>
                   <span className="block truncate text-xs text-mid">{app.universityName} · {app.countryName}</span>
                 </span>
-                <span className="rounded-full bg-red-100 px-2.5 py-1 text-[11px] font-bold text-red-700">
+                <span className="rounded-full bg-red-100 px-2.5 py-1 text-[11px] font-semibold text-red-700">
                   {app.visaPaymentDue
                     ? `${t("Paiement non réglé", "Payment due")} · ${t("reste", "left")} ${formatMoney(app.visaPaymentDue.remaining, app.visaPaymentDue.currency)}`
                     : t("Ouverture en cours", "Opening")}
@@ -1166,7 +1169,7 @@ export function RdvVisasPage() {
       ) : (
         <section id="visas" className="mt-8 scroll-mt-24">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-            <h2 className="flex items-center gap-2 font-display text-lg font-bold text-dark">
+            <h2 className="flex items-center gap-2 font-display text-lg font-semibold text-dark">
               <Plane className="h-5 w-5 text-brand" aria-hidden /> {t("Dossiers visa", "Visa files")}
             </h2>
             <div className="flex flex-wrap gap-2" role="group" aria-label={t("Filtrer les dossiers visa", "Filter visa files")}>
@@ -1176,7 +1179,7 @@ export function RdvVisasPage() {
                   type="button"
                   onClick={() => setVisaFilter(f.id)}
                   aria-pressed={visaFilter === f.id}
-                  className={cn("inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-bold transition", visaFilter === f.id ? "border-brand bg-brand text-white" : "border-line bg-white text-mid hover:border-brand/40")}
+                  className={cn("inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition", visaFilter === f.id ? "border-brand bg-brand text-white" : "border-line bg-white text-mid hover:border-brand/40")}
                 >
                   {f.label}
                   <span className={cn("rounded-full px-1.5 text-[10px]", visaFilter === f.id ? "bg-white/25" : "bg-slate-100 text-muted")}>{f.count}</span>
@@ -1216,12 +1219,12 @@ export function RdvVisasPage() {
                 {app.visaStatus === "PREPARATION" && (
                   <div className="mt-4">
                       <div className="flex items-center justify-between">
-                    <p className="text-xs font-bold uppercase tracking-wide text-muted">{t("Documents visa", "Visa documents")}</p>
+                    <p className="text-sm font-medium text-mid">{t("Documents visa", "Visa documents")}</p>
                         {requiredDocs.length > 0 && <p className="text-[11px] font-semibold text-mid">{validated} / {requiredDocs.length} {t("validés", "approved")}</p>}
                       </div>
                       {requiredDocs.length > 0 && (
                         <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-line">
-                          <div className="h-full rounded-full bg-emerald-500 transition-all" style={{ width: `${(validated / requiredDocs.length) * 100}%` }} />
+                          <div className="h-full rounded-full bg-emerald-500 transition-[width]" style={{ width: `${(validated / requiredDocs.length) * 100}%` }} />
                         </div>
                       )}
                     {docs.length === 0 ? (
@@ -1262,7 +1265,7 @@ export function RdvVisasPage() {
                           disabled={busy || !allRequiredValidated || Boolean(paymentDue)}
                         onClick={() => run(app.id, () => submitVisaFile(app.id))}
                           title={paymentDue ? t("Paiement visa non réglé.", "Visa payment not settled.") : !allRequiredValidated ? t("Tous les documents visa obligatoires doivent être validés d'abord.", "All required visa documents must be approved first.") : undefined}
-                          className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3 py-1.5 text-xs font-bold text-white hover:opacity-90 disabled:opacity-50"
+                          className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50"
                       >
                         <Send className="h-3.5 w-3.5" /> {t("Marquer comme déposé", "Mark as submitted")}
                       </button>
@@ -1273,10 +1276,10 @@ export function RdvVisasPage() {
                   )}
                   {app.visaStatus === "SUBMITTED" && (
                     <>
-                        <button type="button" disabled={busy} onClick={() => run(app.id, () => acceptVisa(app.id))} className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-bold text-white hover:opacity-90 disabled:opacity-60">
+                        <button type="button" disabled={busy} onClick={() => run(app.id, () => acceptVisa(app.id))} className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-60">
                         <ThumbsUp className="h-3.5 w-3.5" /> {t("Accepter le visa", "Accept visa")}
                       </button>
-                        <button type="button" disabled={busy} onClick={() => setRejectTarget(app.id)} className="inline-flex items-center gap-1.5 rounded-lg bg-red-500 px-3 py-1.5 text-xs font-bold text-white hover:opacity-90 disabled:opacity-60">
+                        <button type="button" disabled={busy} onClick={() => setRejectTarget(app.id)} className="inline-flex items-center gap-1.5 rounded-lg bg-red-500 px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-60">
                         <ThumbsDown className="h-3.5 w-3.5" /> {t("Refuser le visa", "Reject visa")}
                       </button>
                         {appointmentButtons(app, busy)}
@@ -1288,7 +1291,7 @@ export function RdvVisasPage() {
                   {app.visaStatus === "REJECTED" && (
                       <>
                     <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-red-500"><XCircle className="h-3.5 w-3.5" /> {t("Dossier clôturé", "File closed")}</span>
-                        <button type="button" disabled={busy} onClick={() => setPostponeTarget(app)} className="inline-flex items-center gap-1.5 rounded-lg bg-orange-50 px-3 py-1.5 text-xs font-bold text-orange-700 hover:bg-orange-100 disabled:opacity-60">
+                        <button type="button" disabled={busy} onClick={() => setPostponeTarget(app)} className="inline-flex items-center gap-1.5 rounded-lg bg-orange-50 px-3 py-1.5 text-xs font-semibold text-orange-700 hover:bg-orange-100 disabled:opacity-60">
                           <CalendarClock className="h-3.5 w-3.5" /> {t("Reporter à une date", "Postpone to a date")}
                         </button>
                       </>
@@ -1304,7 +1307,7 @@ export function RdvVisasPage() {
 
       {board.visaPostponed.length > 0 && (
         <section id="visas-a-redeposer" className="mt-8 scroll-mt-24">
-          <h2 className="mb-1 flex items-center gap-2 font-display text-lg font-bold text-dark">
+          <h2 className="mb-1 flex items-center gap-2 font-display text-lg font-semibold text-dark">
             <CalendarClock className="h-5 w-5 text-orange-500" aria-hidden /> {t("Visas à redéposer", "Visas to refile")}
           </h2>
           <p className="mb-3 text-xs text-muted">{t("Visas refusés reportés à une date : visibles 24 h, puis archivés ; ils reviennent ici un mois avant la date.", "Refused visas postponed to a date: visible for 24 h, then archived; they come back here one month before the date.")}</p>

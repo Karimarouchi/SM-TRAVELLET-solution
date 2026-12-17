@@ -1,8 +1,6 @@
 import { mediaUrl } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 
-const AVATAR_COLORS = ["#8b5cf6", "#ec4899", "#06b6d4", "#f59e0b", "#10b981", "#3b82f6", "#f43f5e"];
-
 function initials(name: string) {
   return name
     .split(" ")
@@ -10,11 +8,6 @@ function initials(name: string) {
     .slice(0, 2)
     .map((part) => part[0]?.toUpperCase() || "")
     .join("");
-}
-
-function avatarColor(name: string) {
-  const sum = [...name].reduce((total, char) => total + char.charCodeAt(0), 0);
-  return AVATAR_COLORS[sum % AVATAR_COLORS.length];
 }
 
 const SIZES = {
@@ -40,11 +33,10 @@ export function UserAvatar({
   return (
     <span
       className={cn(
-        "relative block shrink-0 overflow-hidden rounded-full font-bold text-white",
+        "relative block shrink-0 overflow-hidden rounded-full bg-brand-light font-semibold text-brand",
         SIZES[size],
         className
       )}
-      style={{ background: photo ? "#ede9fe" : avatarColor(name || "?") }}
     >
       {photo ? (
         <img src={photo} alt="" className="absolute inset-0 h-full w-full object-cover" />

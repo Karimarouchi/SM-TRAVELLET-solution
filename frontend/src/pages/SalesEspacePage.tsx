@@ -9,7 +9,7 @@ import { PassportBadge } from "@/components/PassportBadge";
 import { UserAvatar } from "@/components/ui/user-avatar";
 import { assignInterviewRdv, contactSalesAction, fetchSalesOverview, formatMoney, getSession, markPaymentContacted, setPaymentFollowup, updateStudentProfileByStaff, type PipelineStageKey, type SalesAttentionItem, type SalesOverview, type SalesOverviewStudent } from "@/lib/auth";
 import { useLanguage } from "@/lib/i18n";
-import { ACTION_STYLES, salesActionCategory } from "@/lib/actionStyles";
+import { actionIconClass, salesActionCategory } from "@/lib/actionStyles";
 import { fetchWhatsAppUnread } from "@/lib/whatsapp";
 import { cn } from "@/lib/utils";
 import {
@@ -272,7 +272,7 @@ function ActionRow({ student, item, intakes, onDone }: { student: SalesOverviewS
   const [titleFr, titleEn] = ACTION_TITLES[item.key] || [item.text, item.text];
   const wa = whatsappHref(student.phone);
   const chase = item.action === "payment-contact" && item.applicationId;
-  const style = ACTION_STYLES[salesActionCategory(item.key)];
+  const iconTone = actionIconClass(salesActionCategory(item.key));
   const isPassport = item.key === "passport";
   const [error, setError] = useState("");
   const canContact = Boolean((chase || item.snoozable) && !isPassport);
@@ -283,8 +283,8 @@ function ActionRow({ student, item, intakes, onDone }: { student: SalesOverviewS
     done.then(() => onDone()).catch((err) => setError(err instanceof Error ? err.message : "Action impossible."));
   };
   return (
-    <div className={cn("flex flex-wrap items-center gap-3 rounded-2xl border p-3.5 shadow-sm sm:flex-nowrap", style.box)}>
-      <span className={cn("flex h-10 w-10 shrink-0 items-center justify-center rounded-xl", style.icon)}>
+    <div className="flex flex-wrap items-center gap-3 px-4 py-3.5 sm:flex-nowrap">
+      <span className={cn("flex w-5 shrink-0 justify-center self-start pt-0.5", iconTone)}>
         {item.key === "passport" ? <KeyRound className="h-5 w-5" aria-hidden /> : item.tone === "danger" ? <AlertTriangle className="h-5 w-5" aria-hidden /> : item.key === "docs-review" || item.key === "visa-docs" ? <FileCheck2 className="h-5 w-5" aria-hidden /> : <ClipboardCheck className="h-5 w-5" aria-hidden />}
       </span>
       <div className="min-w-0 flex-1">
@@ -301,9 +301,9 @@ function ActionRow({ student, item, intakes, onDone }: { student: SalesOverviewS
             type="button"
             onClick={() => { window.open(wa, "_blank", "noopener"); markContacted(); }}
             title={t("Ouvre WhatsApp et retire l'action ; elle revient si rien n'est réglé", "Opens WhatsApp and hides the action; it returns if nothing is settled")}
-            className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-emerald-700"
+            className="inline-flex items-center gap-1 rounded-lg border border-line bg-white px-2.5 py-2 text-xs font-semibold text-mid transition-colors hover:border-emerald-600 hover:text-emerald-700"
           >
-            <MessageCircle className="h-3.5 w-3.5" aria-hidden /> WhatsApp
+            <MessageCircle className="h-3.5 w-3.5 text-emerald-600" aria-hidden /> WhatsApp
           </button>
         )}
         {canContact && <FollowUpPicker onPick={(date) => markContacted(date)} />}
@@ -329,12 +329,12 @@ function ActionRow({ student, item, intakes, onDone }: { student: SalesOverviewS
             type="button"
             onClick={() => markContacted()}
             title={t("L'étudiant refait son passeport : l'action disparaît et revient dans 15 jours si ce n'est pas fait", "The student renews the passport: the action disappears and returns in 15 days if not done")}
-            className="inline-flex items-center gap-1 rounded-lg bg-orange-500 px-3 py-2 text-xs font-semibold text-white transition hover:bg-orange-600"
+            className="inline-flex items-center gap-1 rounded-lg bg-brand px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-brand-hover active:scale-[0.97]"
           >
             <KeyRound className="h-3.5 w-3.5" aria-hidden /> {t("L'étudiant le refait", "Student is renewing it")}
           </button>
         )}
-        <Link to={`/conseiller/etudiants/${student.id}`} className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3 py-2 text-xs font-semibold text-white transition hover:bg-brand-hover">
+        <Link to={`/conseiller/etudiants/${student.id}`} className="inline-flex items-center gap-1 px-1.5 py-2 text-xs font-semibold text-brand hover:underline">
           {t("Ouvrir", "Open")} <ArrowRight className="h-3.5 w-3.5" aria-hidden />
         </Link>
       </div>
@@ -486,15 +486,15 @@ export default function SalesEspacePage() {
     const list = kind === "visa" ? allStudents.filter((s) => s.stage === "completed") : students.filter((s) => matchesFilter(s, kind));
     const base = (s: SalesOverviewStudent): StageDrawerItem => ({ key: s.id, studentId: s.id, name: fullName(s), line: s.preferredCountries.join(", ") || s.email, country: s.application?.countryName });
     const config: Record<typeof kind, { title: string; hint: string; tone: string; icon: StageDrawerData["icon"]; item: (s: SalesOverviewStudent) => StageDrawerItem }> = {
-      attention: { title: t("À traiter", "To handle"), hint: t("dossiers demandant une action", "files needing action"), tone: "bg-amber-100 text-amber-600", icon: ClipboardCheck,
+      attention: { title: t("À traiter", "To handle"), hint: t("dossiers demandant une action", "files needing action"), tone: "bg-brand-light text-brand", icon: ClipboardCheck,
         item: (s) => ({ ...base(s), detail: s.attention[0]?.text, badge: `${s.attention.length} ${t(s.attention.length > 1 ? "actions" : "action", s.attention.length > 1 ? "actions" : "action")}`, badgeTone: "bg-amber-100 text-amber-800" }) },
-      docs: { title: t("Documents", "Documents"), hint: t("à valider", "to review"), tone: "bg-sky-100 text-sky-600", icon: FileCheck2,
+      docs: { title: t("Documents", "Documents"), hint: t("à valider", "to review"), tone: "bg-brand-light text-brand", icon: FileCheck2,
         item: (s) => ({ ...base(s), detail: `${s.docs.toReview} ${t("à valider", "to review")}${s.docs.rejected ? ` · ${s.docs.rejected} ${t("refusé(s)", "rejected")}` : ""}`, badge: `${s.docs.toReview}`, badgeTone: "bg-sky-100 text-sky-700" }) },
-      payment: { title: t("Paiements", "Payments"), hint: t("en retard", "overdue"), tone: "bg-red-100 text-red-600", icon: Banknote,
+      payment: { title: t("Paiements", "Payments"), hint: t("en retard", "overdue"), tone: "bg-brand-light text-brand", icon: Banknote,
         item: (s) => ({ ...base(s), detail: money(s.payment), badge: t("En retard", "Overdue"), badgeTone: "bg-red-100 text-red-600" }) },
-      in_progress: { title: t("En cours", "In progress"), hint: t("candidatures et visas", "applications and visas"), tone: "bg-violet-100 text-brand", icon: GraduationCap,
+      in_progress: { title: t("En cours", "In progress"), hint: t("candidatures et visas", "applications and visas"), tone: "bg-brand-light text-brand", icon: GraduationCap,
         item: (s) => ({ ...base(s), detail: s.application ? `${s.application.universityName}${s.application.fieldOfStudy ? ` · ${s.application.fieldOfStudy}` : ""}` : "", badge: STAGE_META[s.stage].label, badgeTone: "bg-slate-100 text-slate-600" }) },
-      visa: { title: t("Visas obtenus", "Visas granted"), hint: t("dossiers terminés", "completed files"), tone: "bg-emerald-100 text-emerald-600", icon: Trophy,
+      visa: { title: t("Visas obtenus", "Visas granted"), hint: t("dossiers terminés", "completed files"), tone: "bg-brand-light text-brand", icon: Trophy,
         item: (s) => ({ ...base(s), detail: s.application ? `${s.application.universityName}` : "", badge: t("Visa obtenu", "Visa granted"), badgeTone: "bg-emerald-100 text-emerald-700" }) }
     };
     const c = config[kind];
@@ -600,7 +600,7 @@ export default function SalesEspacePage() {
       <section className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-5" aria-label={t("Indicateurs", "Indicators")}>
         <KpiTile icon={ClipboardCheck} label={t("À traiter", "To handle")} value={k?.needAttention ?? "–"} hint={t("dossiers demandant une action", "files needing action")} tone="bg-brand-light text-brand" active={false} onClick={() => openDrawer("attention")} />
         <KpiTile icon={FileCheck2} label={t("Documents", "Documents")} value={k?.docsToReview ?? "–"} hint={t("à valider", "to review")} tone="bg-brand-light text-brand" active={false} onClick={() => openDrawer("docs")} />
-        <KpiTile icon={Banknote} label={t("Paiements", "Payments")} value={k?.paymentsLate ?? "–"} hint={t("en retard", "overdue")} tone="bg-red-100 text-red-600" active={false} onClick={() => openDrawer("payment")} />
+        <KpiTile icon={Banknote} label={t("Paiements", "Payments")} value={k?.paymentsLate ?? "–"} hint={t("en retard", "overdue")} tone="bg-brand-light text-brand" active={false} onClick={() => openDrawer("payment")} />
         <KpiTile icon={GraduationCap} label={t("En cours", "In progress")} value={k?.inProgress ?? "–"} hint={t("candidatures et visas", "applications and visas")} tone="bg-brand-light text-brand" active={false} onClick={() => openDrawer("in_progress")} />
         <KpiTile icon={Trophy} label={t("Visas obtenus", "Visas granted")} value={k?.visasObtained ?? "–"} hint={t("dossiers terminés", "completed files")} tone="bg-brand-light text-brand" active={false} onClick={() => openDrawer("visa")} />
         <StageStudentsDrawer data={drawer} onClose={() => setDrawer(null)} />
@@ -620,15 +620,15 @@ export default function SalesEspacePage() {
           {!data ? (
             !error && <SkeletonRows rows={3} />
           ) : actions.length === 0 ? (
-            <div className="flex items-center gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/70 px-5 py-4">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-600"><CheckCircle2 className="h-5 w-5" aria-hidden /></span>
+            <div className="flex items-center gap-3 rounded-2xl border border-line bg-white px-5 py-4">
+              <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600" aria-hidden />
               <div>
-                <p className="text-sm font-semibold text-emerald-800">{t("Rien d'urgent", "Nothing urgent")}</p>
-                <p className="text-xs text-emerald-700">{t("Aucun dossier ne demande d'action pour l'instant.", "No file needs action right now.")}</p>
+                <p className="text-sm font-semibold text-dark">{t("Rien d'urgent", "Nothing urgent")}</p>
+                <p className="text-xs text-muted">{t("Aucun dossier ne demande d'action pour l'instant.", "No file needs action right now.")}</p>
               </div>
             </div>
           ) : (
-            <div className="space-y-2.5">
+            <div className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-white">
               {shownActions.map(({ student, item }) => (
                 <ActionRow key={`${student.id}-${item.key}`} student={student} item={item} intakes={data?.intakes || []} onDone={reload} />
               ))}

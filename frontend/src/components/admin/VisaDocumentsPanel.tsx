@@ -1,5 +1,6 @@
 import { alertDialog, confirmDialog } from "@/components/ui/dialog-host";
 import { SkeletonCards } from "@/components/ui/skeleton";
+import { FancySelect } from "@/components/ui/fancy-select";
 import {
   deleteCountryDocument,
   createCountryDocument,
@@ -192,7 +193,7 @@ export default function VisaDocumentsPanel() {
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted" />
           <input
             type="text"
-            placeholder="Rechercher un pays..."
+            placeholder="Rechercher un pays"
             value={countrySearch}
             onChange={(e) => setCountrySearch(e.target.value)}
             className="w-full rounded-xl border border-line bg-white pl-9 pr-4 py-2 text-sm outline-none transition focus:border-brand focus:ring-2 focus:ring-brand/20 shadow-sm"
@@ -204,10 +205,10 @@ export default function VisaDocumentsPanel() {
       ) : countries.length === 0 ? (
         <div className="mt-16 text-center">
           <Globe2 className="mx-auto h-12 w-12 text-line" />
-          <p className="mt-4 font-display text-lg font-bold text-dark">Aucun pays configuré</p>
+          <p className="mt-4 font-display text-lg font-semibold text-dark">Aucun pays configuré</p>
         </div>
       ) : (
-        <div className="mt-5 space-y-3">
+        <div className="mt-5 divide-y divide-line overflow-hidden rounded-2xl border border-line bg-white">
           {countries
             .filter(c => c.name.toLowerCase().includes(countrySearch.toLowerCase()) || c.code.toLowerCase().includes(countrySearch.toLowerCase()))
             .map((c) => {
@@ -217,18 +218,18 @@ export default function VisaDocumentsPanel() {
             const filteredDocs = docs.filter(d => d.name.toLowerCase().includes(searchD.toLowerCase()));
             
             return (
-              <div key={c.id} className="overflow-hidden rounded-2xl border border-line bg-white shadow-sm">
+              <div key={c.id}>
                 <button
                   type="button"
                   onClick={() => toggleExpand(c.id)}
-                  className="flex w-full items-center gap-3 px-4 py-3 text-left"
+                  className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-slate-50"
                 >
-                  <span className="inline-flex h-8 w-12 shrink-0 items-center justify-center rounded-lg bg-brand/10 text-[11px] font-bold text-brand">
+                  <span className="w-7 shrink-0 font-display text-xs font-medium leading-5 tabular-nums text-muted">
                     {c.code}
                   </span>
-                  <span className="flex-1 font-display text-sm font-bold text-dark">{c.name}</span>
+                  <span className="flex-1 font-display text-sm font-semibold leading-5 text-dark">{c.name}</span>
                   {!c.active && (
-                    <span className="inline-flex items-center rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-500">
+                    <span className="text-xs text-muted">
                       Pays désactivé
                     </span>
                   )}
@@ -238,14 +239,14 @@ export default function VisaDocumentsPanel() {
                 {isOpen && (
                   <div className="border-t border-line bg-slate-50 px-4 py-4">
                     {documentsLoading === c.id ? (
-                      <p className="text-xs text-muted">Chargement des documents...</p>
+                      <p className="text-xs text-muted">Chargement des documents…</p>
                     ) : (
                       <div className="space-y-4">
                         <div className="relative">
                           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted" />
                           <input
                             type="text"
-                            placeholder="Rechercher un document..."
+                            placeholder="Rechercher un document"
                             value={docSearch[c.id] || ""}
                             onChange={(e) => setDocSearch(prev => ({ ...prev, [c.id]: e.target.value }))}
                             className="w-full rounded-lg border border-line bg-white pl-9 pr-4 py-2 text-xs outline-none transition focus:border-brand shadow-sm"
@@ -254,12 +255,13 @@ export default function VisaDocumentsPanel() {
 
                         <div className="space-y-2">
                         {docs.length === 0 ? (
-                          <p className="text-xs italic text-muted">Aucun document visa configuré pour ce pays.</p>
+                          <p className="text-xs text-muted">Aucun document visa configuré pour ce pays.</p>
                         ) : filteredDocs.length === 0 ? (
-                          <p className="text-xs italic text-muted">Aucun document ne correspond à votre recherche.</p>
+                          <p className="text-xs text-muted">Aucun document ne correspond à votre recherche.</p>
                         ) : (
-                          filteredDocs.map((doc) => (
-                            <div key={doc.id} className="rounded-xl border border-line bg-white p-3 shadow-sm hover:shadow-md transition">
+                          <div className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-white">
+                          {filteredDocs.map((doc) => (
+                            <div key={doc.id} className="px-3 py-2.5">
                               {editingDocumentId === doc.id ? (
                                 <div className="space-y-2">
                                   <input
@@ -277,18 +279,14 @@ export default function VisaDocumentsPanel() {
                                     className="w-full resize-none rounded-lg border border-line bg-slate-50 px-3 py-1.5 text-xs outline-none focus:border-brand"
                                   />
                                   <div>
-                                    <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-muted">
+                                    <label className="mb-1 block text-xs font-medium text-mid">
                                       Type de fichier accepté
                                     </label>
-                                    <select
+                                    <FancySelect
                                       value={getDocForm(c.id).acceptedFileTypes}
-                                      onChange={(e) => setDocForm(c.id, { acceptedFileTypes: e.target.value as AcceptedFileType })}
-                                      className="w-full rounded-lg border border-line bg-slate-50 px-3 py-1.5 text-xs outline-none focus:border-brand"
-                                    >
-                                      {FILE_TYPE_OPTIONS.map((opt) => (
-                                        <option key={opt.value} value={opt.value}>{opt.label}</option>
-                                      ))}
-                                    </select>
+                                      onChange={(value) => setDocForm(c.id, { acceptedFileTypes: value as AcceptedFileType })}
+                                      options={FILE_TYPE_OPTIONS}
+                                    />
                                   </div>
                                   <div className="flex items-center justify-between">
                                     <label className="flex items-center gap-2 text-[11px] font-semibold text-muted">
@@ -303,7 +301,7 @@ export default function VisaDocumentsPanel() {
                                       <button
                                         type="button"
                                         onClick={() => setEditingDocumentId(null)}
-                                        className="rounded-lg border border-line px-3 py-1.5 text-[11px] font-bold text-muted hover:bg-slate-50"
+                                        className="rounded-lg border border-line px-3 py-1.5 text-[11px] font-semibold text-muted hover:bg-slate-50"
                                       >
                                         Annuler
                                       </button>
@@ -311,7 +309,7 @@ export default function VisaDocumentsPanel() {
                                         type="button"
                                         disabled={savingDocumentCountryId === c.id}
                                         onClick={() => handleSubmitDocument(c.id, doc.id)}
-                                        className="rounded-lg bg-brand px-3 py-1.5 text-[11px] font-bold text-white hover:opacity-90 disabled:opacity-60"
+                                        className="rounded-lg bg-brand px-3 py-1.5 text-[11px] font-semibold text-white transition-colors hover:bg-brand-hover disabled:opacity-60"
                                       >
                                         Enregistrer
                                       </button>
@@ -321,26 +319,26 @@ export default function VisaDocumentsPanel() {
                               ) : (
                                 <div className="flex items-start justify-between gap-3">
                                   <div className="flex items-start gap-2">
-                                    <FileText className="mt-0.5 h-3.5 w-3.5 shrink-0 text-brand" />
+                                    <FileText className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted" aria-hidden />
                                     <div>
-                                      <p className="text-xs font-bold text-dark">
+                                      <p className="text-xs font-semibold text-dark">
                                         {doc.name}
                                         {doc.required && (
-                                          <span className="ml-1.5 inline-flex items-center rounded-full bg-red-50 px-1.5 py-0.5 text-[9px] font-bold text-red-500">
-                                            Obligatoire
+                                          <span className="ml-1.5 text-[11px] font-normal text-muted">
+                                            · obligatoire
                                           </span>
                                         )}
                                         {!doc.active && (
-                                          <span className="ml-1.5 inline-flex items-center rounded-full bg-slate-100 px-1.5 py-0.5 text-[9px] font-bold text-slate-500">
-                                            Désactivé
+                                          <span className="ml-1.5 text-[11px] font-normal text-muted">
+                                            · désactivé
                                           </span>
                                         )}
                                       </p>
                                       {doc.description && (
                                         <p className="mt-0.5 text-[11px] text-muted">{doc.description}</p>
                                       )}
-                                      <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-slate-100 px-1.5 py-0.5 text-[9px] font-semibold text-slate-600">
-                                        <ImageIcon className="h-2.5 w-2.5" /> {FILE_TYPE_LABEL[doc.acceptedFileTypes]}
+                                      <span className="mt-1 inline-flex items-center gap-1 text-[11px] text-muted">
+                                        <ImageIcon className="h-3 w-3" aria-hidden /> {FILE_TYPE_LABEL[doc.acceptedFileTypes]}
                                       </span>
                                     </div>
                                   </div>
@@ -348,33 +346,36 @@ export default function VisaDocumentsPanel() {
                                     <button
                                       type="button"
                                       onClick={() => handleToggleDocumentActive(c.id, doc)}
-                                      className="rounded-lg border border-line px-2 py-1 text-[10px] font-bold text-muted hover:bg-slate-50"
+                                      className="rounded-lg border border-line px-2 py-1 text-[10px] font-semibold text-muted hover:bg-slate-50"
                                     >
                                       {doc.active ? "Désactiver" : "Réactiver"}
                                     </button>
                                     <button
                                       type="button"
                                       onClick={() => handleStartEditDocument(c.id, doc)}
-                                      className="inline-flex items-center justify-center rounded-lg bg-brand/10 p-1.5 text-brand transition hover:bg-brand hover:text-white"
+                                      aria-label={`Modifier ${doc.name}`}
+                                      className="inline-flex items-center justify-center rounded-lg p-1.5 text-muted transition-colors hover:bg-slate-100 hover:text-dark"
                                     >
-                                      <Pencil className="h-3 w-3" />
+                                      <Pencil className="h-3.5 w-3.5" aria-hidden />
                                     </button>
                                     <button
                                       type="button"
                                       onClick={() => handleDeleteDocument(c.id, doc)}
-                                      className="inline-flex items-center justify-center rounded-lg bg-red-50 p-1.5 text-red-500 transition hover:bg-red-500 hover:text-white"
+                                      aria-label={`Supprimer ${doc.name}`}
+                                      className="inline-flex items-center justify-center rounded-lg p-1.5 text-muted transition-colors hover:bg-red-50 hover:text-red-600"
                                     >
-                                      <Trash2 className="h-3 w-3" />
+                                      <Trash2 className="h-3.5 w-3.5" aria-hidden />
                                     </button>
                                   </div>
                                 </div>
                               )}
                             </div>
-                          ))
+                          ))}
+                          </div>
                         )}
 
                         {editingDocumentId === null && documentForms[c.id] !== undefined ? (
-                          <div className="space-y-2 rounded-xl border-2 border-dashed border-brand/30 bg-brand/5 p-3">
+                          <div className="space-y-2 rounded-xl border border-line bg-white p-3">
                             <input
                               type="text"
                               placeholder="Nom du document visa (ex: Justificatif de fonds)"
@@ -391,18 +392,14 @@ export default function VisaDocumentsPanel() {
                               className="w-full resize-none rounded-lg border border-line bg-white px-3 py-1.5 text-xs outline-none focus:border-brand"
                             />
                             <div>
-                              <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-muted">
+                              <label className="mb-1 block text-xs font-medium text-mid">
                                 Type de fichier accepté
                               </label>
-                              <select
-                                value={getDocForm(c.id).acceptedFileTypes}
-                                onChange={(e) => setDocForm(c.id, { acceptedFileTypes: e.target.value as AcceptedFileType })}
-                                className="w-full rounded-lg border border-line bg-white px-3 py-1.5 text-xs outline-none focus:border-brand"
-                              >
-                                {FILE_TYPE_OPTIONS.map((opt) => (
-                                  <option key={opt.value} value={opt.value}>{opt.label}</option>
-                                ))}
-                              </select>
+                              <FancySelect
+                                      value={getDocForm(c.id).acceptedFileTypes}
+                                      onChange={(value) => setDocForm(c.id, { acceptedFileTypes: value as AcceptedFileType })}
+                                      options={FILE_TYPE_OPTIONS}
+                                    />
                             </div>
                             <div className="flex items-center justify-between">
                               <label className="flex items-center gap-2 text-[11px] font-semibold text-muted">
@@ -421,7 +418,7 @@ export default function VisaDocumentsPanel() {
                                     delete next[c.id];
                                     return next;
                                   })}
-                                  className="rounded-lg border border-line px-3 py-1.5 text-[11px] font-bold text-muted hover:bg-white"
+                                  className="rounded-lg border border-line px-3 py-1.5 text-[11px] font-semibold text-muted hover:bg-white"
                                 >
                                   Annuler
                                 </button>
@@ -429,7 +426,7 @@ export default function VisaDocumentsPanel() {
                                   type="button"
                                   disabled={savingDocumentCountryId === c.id}
                                   onClick={() => handleSubmitDocument(c.id, null)}
-                                  className="rounded-lg bg-brand px-3 py-1.5 text-[11px] font-bold text-white hover:opacity-90 disabled:opacity-60"
+                                  className="rounded-lg bg-brand px-3 py-1.5 text-[11px] font-semibold text-white transition-colors hover:bg-brand-hover disabled:opacity-60"
                                 >
                                   Ajouter
                                 </button>
@@ -440,9 +437,9 @@ export default function VisaDocumentsPanel() {
                           <button
                             type="button"
                             onClick={() => handleStartCreateDocument(c.id)}
-                            className="flex w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed border-brand/30 bg-white py-2 text-xs font-bold text-brand transition hover:border-brand hover:bg-brand/5"
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-white px-3 py-2 text-xs font-semibold text-mid transition-colors hover:border-brand hover:text-brand"
                           >
-                            <Plus className="h-3.5 w-3.5" /> Ajouter un document visa
+                            <Plus className="h-3.5 w-3.5" aria-hidden /> Ajouter un document visa
                           </button>
                         )}
                         </div>

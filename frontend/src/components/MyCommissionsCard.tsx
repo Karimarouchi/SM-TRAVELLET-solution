@@ -78,7 +78,7 @@ export default function MyCommissionsCard({ title, stages }: { title?: string; s
   const nextCycle = shiftCycle(cycle, 1);
   const periodLabel = `${t("du 26", "from 26")} ${t(MONTHS_FR[(cm + 10) % 12], MONTHS_EN[(cm + 10) % 12])} ${t("au 25", "to 25")} ${t(MONTHS_FR[cm - 1], MONTHS_EN[cm - 1])}`;
 
-  const blur = revealed ? "" : "select-none blur-[8px]";
+  const blur = revealed ? "" : "select-none blur-[8px] group-hover/amount:select-auto group-hover/amount:blur-0";
   const label = revealed ? t("Masquer les montants", "Hide amounts") : t("Afficher les montants", "Show amounts");
 
   return (
@@ -130,6 +130,7 @@ export default function MyCommissionsCard({ title, stages }: { title?: string; s
       </div>
 
       {/* Le montant a sa propre ligne : il ne peut plus passer sous le titre. */}
+      <div className="group/amount">
       <p aria-hidden={!revealed} className={cn("mt-3 whitespace-nowrap font-display text-3xl font-semibold leading-none tabular-nums text-dark transition-[filter]", blur)}>
         {total.toFixed(2)} <span className="text-lg">DT</span>
       </p>
@@ -137,6 +138,7 @@ export default function MyCommissionsCard({ title, stages }: { title?: string; s
         <span className="text-amber-700">{t("À recevoir", "To receive")} : {toReceive.toFixed(2)} DT</span>
         <span className="text-emerald-700">{t("Déjà reçu", "Received")} : {received.toFixed(2)} DT</span>
       </p>
+      </div>
 
       <button type="button" onClick={goToPage} className="mt-4 text-left text-xs font-semibold text-brand hover:underline">
         {t("Voir toutes mes commissions et signaler un problème →", "See all my commissions and report an issue →")}

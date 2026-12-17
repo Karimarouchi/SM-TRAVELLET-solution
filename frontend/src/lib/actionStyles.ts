@@ -53,3 +53,7 @@ export function salesActionCategory(key: string): ActionCategory {
 export function rdvTaskCategory(key: string): ActionCategory {
   return RDV_PREFIXES.find(([prefix]) => key.startsWith(prefix))?.[1] || "answer";
 }
+
+// Listes « À traiter » (audit unslop) : icône simple sans fond, en gris ;
+// seul le paiement, vraiment urgent, reste en rouge.
+export const actionIconClass = (category: ActionCategory) => (category === "payment" ? "text-red-600" : "text-muted");

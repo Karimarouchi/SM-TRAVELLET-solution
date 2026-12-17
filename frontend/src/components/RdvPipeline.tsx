@@ -43,7 +43,7 @@ export default function RdvPipeline({ students, mode, profilePath = (id: string)
   return (
     <section className="mt-6 rounded-[24px] border border-line bg-white p-5 shadow-sm sm:p-6" aria-label={t("Pipeline des étudiants", "Student pipeline")}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="font-display text-lg font-bold text-dark">
+        <h2 className="font-display text-lg font-semibold text-dark">
           {mode === "visa" ? t("Pipeline des étudiants · Visas", "Student pipeline · Visas") : t("Pipeline des étudiants · Inscriptions universitaires", "Student pipeline · University applications")}
         </h2>
         <span className="text-xs text-muted">{t(`${visible.length} étudiant${visible.length > 1 ? "s" : ""}`, `${visible.length} student(s)`)}</span>
