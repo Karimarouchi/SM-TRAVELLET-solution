@@ -309,7 +309,9 @@ function drawInvoice(doc, { invoice, lines, brand }) {
   }
   doc.font("Helvetica-Bold").fontSize(26).fillColor(PURPLE).text("FACTURE", left, 44, { width, align: "right" });
   doc.font("Helvetica").fontSize(10).fillColor(GREY).text(`N° ${invoice.invoice_number}`, left, 76, { width, align: "right" });
-  doc.text(`Date : ${frDate(invoice.issued_at)}`, left, 90, { width, align: "right" });
+  // Date de la facture = date de la transaction (le dernier paiement facturé), pas le jour où la facture est générée.
+  const transactionDate = lines.map((line) => dateOnly(line.paid_at)).filter(Boolean).sort().pop() || invoice.issued_at;
+  doc.text(`Date : ${frDate(transactionDate)}`, left, 90, { width, align: "right" });
   doc.moveTo(left, 122).lineTo(right, 122).lineWidth(1.5).strokeColor(PURPLE).stroke();
 
   // Émetteur / client
