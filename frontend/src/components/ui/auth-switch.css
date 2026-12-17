@@ -277,6 +277,19 @@
   font-family: inherit;
 }
 
+/* Remplissage automatique du navigateur (Chrome, Edge…) : il peint son propre fond bleu rectangulaire
+   qui dépasse du champ arrondi. On garde le fond du champ (transition infinie) et la couleur du texte. */
+.auth-switch-root .as-input-field input:-webkit-autofill,
+.auth-switch-root .as-input-field input:-webkit-autofill:hover,
+.auth-switch-root .as-input-field input:-webkit-autofill:focus,
+.auth-switch-root .as-input-field input:autofill {
+  -webkit-text-fill-color: var(--as-ink);
+  caret-color: var(--as-ink);
+  -webkit-background-clip: text;
+  background-clip: text;
+  transition: background-color 600000s 0s, color 600000s 0s;
+}
+
 .auth-switch-root .as-input-field input::placeholder {
   color: #94a3b8;
   font-weight: 400;
@@ -296,8 +309,10 @@
   border-color: #22c55e;
 }
 
-.auth-switch-root .as-input-field input.as-pw-masked {
+.auth-switch-root .as-input-field input.as-pw-masked,
+.auth-switch-root .as-input-field input.as-pw-masked:-webkit-autofill {
   color: transparent;
+  -webkit-text-fill-color: transparent;
   caret-color: var(--as-ink);
 }
 
