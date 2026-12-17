@@ -34,7 +34,7 @@ const ADMIN_STAGES = (Object.keys(STAGE_META) as PipelineStageKey[]).filter((key
 export function StageBadge({ stage, label }: { stage: PipelineStageKey; label?: string }) {
   const meta = STAGE_META[stage];
   return (
-    <span className={cn("inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-bold", meta.color)}>
+    <span className={cn("inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold", meta.color)}>
       <span className={cn("h-1.5 w-1.5 rounded-full", meta.dot)} />
       {label || meta.label}
     </span>

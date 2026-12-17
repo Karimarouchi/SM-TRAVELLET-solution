@@ -102,7 +102,7 @@ function fullName(student: SalesOverviewStudent) {
 // Étudiant d'un collègue en congé, confié en remplacement.
 function CoverTag({ student }: { student: SalesOverviewStudent }) {
   if (!student.coverOwnerName) return null;
-  return <span className="inline-flex shrink-0 items-center rounded-full bg-orange-100 px-2 py-0.5 text-[10px] font-bold text-orange-700">Remplacement de {student.coverOwnerName}</span>;
+  return <span className="inline-flex shrink-0 items-center rounded-full bg-orange-100 px-2 py-0.5 text-[10px] font-semibold text-orange-700">Remplacement de {student.coverOwnerName}</span>;
 }
 
 const ACTION_TITLES: Record<string, [string, string]> = {
@@ -138,7 +138,7 @@ function RdvPicker({ item, onPick }: { item: SalesAttentionItem; onPick: (rdvId:
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
         disabled={Boolean(busy)}
-        className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg bg-indigo-600 px-3 py-2 text-xs font-bold text-white transition hover:bg-indigo-700 disabled:opacity-60"
+        className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg bg-brand px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-brand-hover disabled:opacity-60"
       >
         <UserCheck className="h-3.5 w-3.5" aria-hidden /> {busy ? "…" : t("Choisir", "Choose")}
       </button>
@@ -152,11 +152,11 @@ function RdvPicker({ item, onPick }: { item: SalesAttentionItem; onPick: (rdvId:
               type="button"
               disabled={Boolean(busy)}
               onClick={() => pick(o.id)}
-              className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs hover:bg-indigo-50 disabled:opacity-50"
+              className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs hover:bg-brand-light disabled:opacity-50"
             >
-              <span className="min-w-0 truncate font-bold text-dark">
+              <span className="min-w-0 truncate font-semibold text-dark">
                 {o.name}
-                {o.id === item.proposedRdvId && <span className="ml-1.5 rounded-full bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700">{t("proposé", "suggested")}</span>}
+                {o.id === item.proposedRdvId && <span className="ml-1.5 rounded-full bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700">{t("proposé", "suggested")}</span>}
               </span>
               <span className="shrink-0 text-[10px] text-muted">
                 {o.specialist ? t("spécialiste", "specialist") : t("autre", "other")} · {o.activeLoad} {t("en cours", "active")}
@@ -178,14 +178,14 @@ function GenderButtons({ onPick }: { onPick: (gender: "MALE" | "FEMALE") => Prom
     onPick(gender).finally(() => setBusy(""));
   };
   return (
-    <span className="inline-flex overflow-hidden rounded-lg border border-indigo-200 bg-white" role="group" aria-label={t("Genre de l'étudiant", "Student's gender")}>
+    <span className="inline-flex overflow-hidden rounded-lg border border-brand/30 bg-white" role="group" aria-label={t("Genre de l'étudiant", "Student's gender")}>
       {([["MALE", t("Homme", "Male")], ["FEMALE", t("Femme", "Female")]] as const).map(([value, label], i) => (
         <button
           key={value}
           type="button"
           disabled={Boolean(busy)}
           onClick={() => pick(value)}
-          className={cn("px-3 py-2 text-xs font-bold text-indigo-700 transition hover:bg-indigo-600 hover:text-white disabled:opacity-50", i > 0 && "border-l border-indigo-200")}
+          className={cn("px-3 py-2 text-xs font-semibold text-brand transition-colors hover:bg-brand hover:text-white disabled:opacity-50", i > 0 && "border-l border-brand/20")}
         >
           {busy === value ? "…" : label}
         </button>
@@ -204,7 +204,7 @@ function IntakePicker({ intakes, onPick }: { intakes: string[]; onPick: (intake:
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
-        className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg bg-indigo-600 px-3 py-2 text-xs font-bold text-white transition hover:bg-indigo-700"
+        className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg bg-brand px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-brand-hover"
       >
         <CalendarDays className="h-3.5 w-3.5" aria-hidden /> {t("Choisir la session", "Choose intake")}
       </button>
@@ -212,7 +212,7 @@ function IntakePicker({ intakes, onPick }: { intakes: string[]; onPick: (intake:
         <div className="absolute right-0 z-30 mt-2 w-56 rounded-xl border border-line bg-white p-2 shadow-lg">
           <p className="mb-1.5 px-1 text-[11px] font-semibold text-mid">{t("Session de départ de l'étudiant :", "Student's departure intake:")}</p>
           {intakes.map((label) => (
-            <button key={label} type="button" onClick={() => { setOpen(false); onPick(label); }} className="block w-full rounded-lg px-2.5 py-1.5 text-left text-xs font-bold text-dark hover:bg-indigo-50 hover:text-indigo-700">
+            <button key={label} type="button" onClick={() => { setOpen(false); onPick(label); }} className="block w-full rounded-lg px-2.5 py-1.5 text-left text-xs font-semibold text-dark hover:bg-brand-light hover:text-brand">
               {label}
             </button>
           ))}
@@ -241,7 +241,7 @@ function FollowUpPicker({ onPick }: { onPick: (date: string) => void }) {
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
-        className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-line bg-white px-2.5 py-2 text-xs font-bold text-mid transition hover:border-brand hover:text-brand"
+        className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-line bg-white px-2.5 py-2 text-xs font-semibold text-mid transition hover:border-brand hover:text-brand"
       >
         <CalendarClock className="h-3.5 w-3.5" aria-hidden /> {t("Rappel à une date", "Remind on a date")}
       </button>
@@ -250,14 +250,14 @@ function FollowUpPicker({ onPick }: { onPick: (date: string) => void }) {
           <p className="mb-2 text-[11px] font-semibold text-mid">{t("L'action revient à cette date si rien n'est réglé.", "The action comes back on that date if nothing is settled.")}</p>
           <div className="mb-2 flex flex-wrap gap-1.5">
             {[1, 3, 7].map((n) => (
-              <button key={n} type="button" onClick={() => pick(ymd(n))} className="rounded-lg bg-brand/10 px-2.5 py-1 text-[11px] font-bold text-brand hover:bg-brand/20">
+              <button key={n} type="button" onClick={() => pick(ymd(n))} className="rounded-lg bg-brand/10 px-2.5 py-1 text-[11px] font-semibold text-brand hover:bg-brand/20">
                 {n === 1 ? t("Demain", "Tomorrow") : t(`Dans ${n} j`, `In ${n} d`)}
               </button>
             ))}
           </div>
           <div className="flex items-center gap-1.5">
             <input type="date" value={date} min={ymd(0)} onChange={(e) => setDate(e.target.value)} className="min-w-0 flex-1 rounded-lg border border-line px-2 py-1.5 text-xs" />
-            <button type="button" disabled={!date} onClick={() => pick(date)} className="rounded-lg bg-brand px-2.5 py-1.5 text-xs font-bold text-white disabled:opacity-40">OK</button>
+            <button type="button" disabled={!date} onClick={() => pick(date)} className="rounded-lg bg-brand px-2.5 py-1.5 text-xs font-semibold text-white disabled:opacity-40">OK</button>
           </div>
         </div>
       )}
@@ -301,7 +301,7 @@ function ActionRow({ student, item, intakes, onDone }: { student: SalesOverviewS
             type="button"
             onClick={() => { window.open(wa, "_blank", "noopener"); markContacted(); }}
             title={t("Ouvre WhatsApp et retire l'action ; elle revient si rien n'est réglé", "Opens WhatsApp and hides the action; it returns if nothing is settled")}
-            className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-bold text-white transition hover:bg-emerald-700"
+            className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-emerald-700"
           >
             <MessageCircle className="h-3.5 w-3.5" aria-hidden /> WhatsApp
           </button>
@@ -329,12 +329,12 @@ function ActionRow({ student, item, intakes, onDone }: { student: SalesOverviewS
             type="button"
             onClick={() => markContacted()}
             title={t("L'étudiant refait son passeport : l'action disparaît et revient dans 15 jours si ce n'est pas fait", "The student renews the passport: the action disappears and returns in 15 days if not done")}
-            className="inline-flex items-center gap-1 rounded-lg bg-orange-500 px-3 py-2 text-xs font-bold text-white transition hover:bg-orange-600"
+            className="inline-flex items-center gap-1 rounded-lg bg-orange-500 px-3 py-2 text-xs font-semibold text-white transition hover:bg-orange-600"
           >
             <KeyRound className="h-3.5 w-3.5" aria-hidden /> {t("L'étudiant le refait", "Student is renewing it")}
           </button>
         )}
-        <Link to={`/conseiller/etudiants/${student.id}`} className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3 py-2 text-xs font-bold text-white transition hover:bg-brand-hover">
+        <Link to={`/conseiller/etudiants/${student.id}`} className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3 py-2 text-xs font-semibold text-white transition hover:bg-brand-hover">
           {t("Ouvrir", "Open")} <ArrowRight className="h-3.5 w-3.5" aria-hidden />
         </Link>
       </div>
@@ -346,18 +346,18 @@ function PaymentBadge({ payment }: { payment: SalesOverviewStudent["payment"] })
   if (!payment) return <span className="text-[11px] text-muted">—</span>;
   if (payment.late) {
     return (
-      <span className="inline-flex items-center gap-1 rounded-full bg-red-50 px-2 py-0.5 text-[10px] font-bold text-red-600">
+      <span className="inline-flex items-center gap-1 rounded-full bg-red-50 px-2 py-0.5 text-[10px] font-semibold text-red-600">
         <AlertTriangle className="h-2.5 w-2.5" aria-hidden /> En retard
       </span>
     );
   }
   if (payment.status === "PAID") {
-    return <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700"><CheckCircle2 className="h-2.5 w-2.5" aria-hidden /> Payé</span>;
+    return <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700"><CheckCircle2 className="h-2.5 w-2.5" aria-hidden /> Payé</span>;
   }
   const rest = payment.remaining[0];
   return (
     <span className="inline-flex flex-col">
-      <span className="inline-flex w-fit items-center rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800">{payment.status === "PARTIAL" ? "Partiel" : "À payer"}</span>
+      <span className="inline-flex w-fit items-center rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-800">{payment.status === "PARTIAL" ? "Partiel" : "À payer"}</span>
       {rest && <span className="mt-0.5 text-[10px] text-muted">reste {formatMoney(rest.amount, rest.currency)}</span>}
     </span>
   );
@@ -367,7 +367,7 @@ function DocsCell({ docs }: { docs: SalesOverviewStudent["docs"] }) {
   if (!docs.toReview && !docs.rejected && !docs.validated) return <span className="text-[11px] text-muted">—</span>;
   return (
     <span className="flex flex-col gap-0.5">
-      {docs.toReview > 0 && <span className="inline-flex w-fit items-center rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">{docs.toReview} à valider</span>}
+      {docs.toReview > 0 && <span className="inline-flex w-fit items-center rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800">{docs.toReview} à valider</span>}
       {docs.rejected > 0 && <span className="text-[10px] font-semibold text-red-600">{docs.rejected} refusé{docs.rejected > 1 ? "s" : ""}</span>}
       {docs.validated > 0 && <span className="text-[10px] text-muted">{docs.validated} validé{docs.validated > 1 ? "s" : ""}</span>}
     </span>
@@ -384,7 +384,7 @@ function RowActions({ student, compact = false }: { student: SalesOverviewStuden
           <MessageCircle className="h-4 w-4" aria-hidden />
         </a>
       )}
-      <Link to={`/conseiller/etudiants/${student.id}`} className={cn("inline-flex items-center gap-1.5 rounded-lg bg-brand px-3 py-1.5 text-xs font-bold text-white transition hover:bg-brand-hover", compact && "px-2.5")}>
+      <Link to={`/conseiller/etudiants/${student.id}`} className={cn("inline-flex items-center gap-1.5 rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-brand-hover", compact && "px-2.5")}>
         {t("Ouvrir", "Open")} <ArrowRight className="h-3.5 w-3.5" aria-hidden />
       </Link>
     </span>
@@ -584,7 +584,7 @@ export default function SalesEspacePage() {
       {/* ── Indicateurs (cliquables : ils filtrent la liste) ─────────── */}
       <section className="mt-6 rounded-[24px] border border-line bg-white p-5 shadow-sm sm:p-6" aria-label={t("Pipeline des étudiants", "Student pipeline")}>
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="font-display text-lg font-bold text-dark">{t("Pipeline de mes étudiants", "My students' pipeline")}</h2>
+          <h2 className="font-display text-lg font-semibold text-dark">{t("Pipeline de mes étudiants", "My students' pipeline")}</h2>
           <span className="text-xs text-muted">{allStudents.length} {t(allStudents.length > 1 ? "étudiants" : "étudiant", allStudents.length > 1 ? "students" : "student")}</span>
         </div>
         {(blockedT1 > 0 || blockedT2 > 0) && (
@@ -610,7 +610,7 @@ export default function SalesEspacePage() {
       <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
         <section aria-labelledby="urgent-title" className="min-w-0">
           <div className="mb-3 flex items-center justify-between gap-3">
-            <h2 id="urgent-title" className="flex items-center gap-2 font-display text-lg font-bold text-dark">
+            <h2 id="urgent-title" className="flex items-center gap-2 font-display text-lg font-semibold text-dark">
               <ListChecks className="h-5 w-5 text-brand" aria-hidden /> {t("À traiter maintenant", "To handle now")}
             </h2>
             {actions.length > 6 && (
@@ -623,7 +623,7 @@ export default function SalesEspacePage() {
             <div className="flex items-center gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/70 px-5 py-4">
               <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-600"><CheckCircle2 className="h-5 w-5" aria-hidden /></span>
               <div>
-                <p className="text-sm font-bold text-emerald-800">{t("Rien d'urgent", "Nothing urgent")}</p>
+                <p className="text-sm font-semibold text-emerald-800">{t("Rien d'urgent", "Nothing urgent")}</p>
                 <p className="text-xs text-emerald-700">{t("Aucun dossier ne demande d'action pour l'instant.", "No file needs action right now.")}</p>
               </div>
             </div>
@@ -639,7 +639,7 @@ export default function SalesEspacePage() {
         <aside className="min-w-0 space-y-4">
           <MyCommissionsCard />
           <section className="rounded-[20px] border border-line bg-white p-5 shadow-sm">
-            <h2 className="font-display text-base font-bold text-dark">{t("Où en sont mes étudiants", "Where my students stand")}</h2>
+            <h2 className="font-display text-base font-semibold text-dark">{t("Où en sont mes étudiants", "Where my students stand")}</h2>
             <div className="mt-3 space-y-2.5">
               {STAGE_FILTERS.filter((f) => f.count > 0).map((f) => (
                 <button key={f.id} type="button" onClick={() => toggle(f.id)} className="block w-full text-left">
@@ -659,7 +659,7 @@ export default function SalesEspacePage() {
 
       {/* ── Mes étudiants ───────────────────────────────────────────── */}
       <section id="mes-etudiants" className="mt-8 scroll-mt-24">
-        <h2 className="mb-3 flex items-center gap-2 font-display text-lg font-bold text-dark">
+        <h2 className="mb-3 flex items-center gap-2 font-display text-lg font-semibold text-dark">
           <Users className="h-5 w-5 text-brand" aria-hidden /> {t("Mes étudiants", "My students")}
         </h2>
         <div className="flex flex-wrap items-center gap-2">
@@ -670,7 +670,7 @@ export default function SalesEspacePage() {
               onClick={() => setFilter(f.id)}
               aria-pressed={filter === f.id}
               className={cn(
-                "inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-bold transition",
+                "inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition",
                 filter === f.id ? "border-brand bg-brand text-white" : "border-line bg-white text-mid hover:border-brand/40"
               )}
             >
@@ -695,13 +695,13 @@ export default function SalesEspacePage() {
                       aria-pressed={active}
                       className={cn(
                         "flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs transition",
-                        active ? "bg-brand/10 font-bold text-brand ring-1 ring-brand/30" : "hover:bg-slate-50",
+                        active ? "bg-brand/10 font-semibold text-brand ring-1 ring-brand/30" : "hover:bg-slate-50",
                         !active && (count ? "font-semibold text-dark" : "text-muted/70")
                       )}
                     >
                       <span className={cn("h-2 w-2 shrink-0 rounded-full", STAGE_META[stage].dot, !count && !active && "opacity-40")} aria-hidden />
                       <span className="min-w-0 flex-1 leading-snug">{STAGE_META[stage].label}</span>
-                      <span className={cn("shrink-0 rounded-full px-1.5 text-[10px] font-bold", active ? "bg-brand text-white" : count ? "bg-slate-100 text-dark" : "text-muted/60")}>{count}</span>
+                      <span className={cn("shrink-0 rounded-full px-1.5 text-[10px] font-semibold", active ? "bg-brand text-white" : count ? "bg-slate-100 text-dark" : "text-muted/60")}>{count}</span>
                     </button>
                   );
                 })}
@@ -763,7 +763,7 @@ export default function SalesEspacePage() {
                       <CoverTag student={student} />
                     </div>
                     {student.targetIntake && (
-                      <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-700" title={t("Session de départ", "Departure intake")}>
+                      <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-brand-light px-2 py-0.5 text-[10px] font-semibold text-brand" title={t("Session de départ", "Departure intake")}>
                         <CalendarDays className="h-3 w-3" aria-hidden /> {student.targetIntake}
                       </span>
                     )}
@@ -785,7 +785,7 @@ export default function SalesEspacePage() {
                   </div>
                   <div className="mt-auto flex items-center justify-between gap-2 pt-3">
                     {student.attention.length > 0 ? (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-bold text-amber-800">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-semibold text-amber-800">
                         <AlertTriangle className="h-3 w-3" aria-hidden /> {student.attention.length} {t(student.attention.length > 1 ? "actions" : "action", student.attention.length > 1 ? "actions" : "action")}
                       </span>
                     ) : <span className="text-[11px] font-semibold text-emerald-700">{t("À jour", "Up to date")}</span>}
@@ -806,7 +806,7 @@ export default function SalesEspacePage() {
                     type="button"
                     disabled={currentPage === 1}
                     onClick={() => setPage(currentPage - 1)}
-                    className="inline-flex items-center gap-1 rounded-lg border border-line bg-white px-3 py-1.5 text-xs font-bold text-mid transition hover:border-brand hover:text-brand disabled:opacity-40"
+                    className="inline-flex items-center gap-1 rounded-lg border border-line bg-white px-3 py-1.5 text-xs font-semibold text-mid transition hover:border-brand hover:text-brand disabled:opacity-40"
                   >
                     <ChevronLeft className="h-3.5 w-3.5" aria-hidden /> {t("Précédent", "Previous")}
                   </button>
@@ -816,7 +816,7 @@ export default function SalesEspacePage() {
                       type="button"
                       onClick={() => setPage(n)}
                       aria-current={n === currentPage ? "page" : undefined}
-                      className={cn("h-8 min-w-8 rounded-lg px-2 text-xs font-bold transition", n === currentPage ? "bg-brand text-white shadow" : "border border-line bg-white text-mid hover:border-brand hover:text-brand")}
+                      className={cn("h-8 min-w-8 rounded-lg px-2 text-xs font-semibold transition", n === currentPage ? "bg-brand text-white shadow" : "border border-line bg-white text-mid hover:border-brand hover:text-brand")}
                     >
                       {n}
                     </button>
@@ -825,7 +825,7 @@ export default function SalesEspacePage() {
                     type="button"
                     disabled={currentPage === pageCount}
                     onClick={() => setPage(currentPage + 1)}
-                    className="inline-flex items-center gap-1 rounded-lg border border-line bg-white px-3 py-1.5 text-xs font-bold text-mid transition hover:border-brand hover:text-brand disabled:opacity-40"
+                    className="inline-flex items-center gap-1 rounded-lg border border-line bg-white px-3 py-1.5 text-xs font-semibold text-mid transition hover:border-brand hover:text-brand disabled:opacity-40"
                   >
                     {t("Suivant", "Next")} <ChevronRight className="h-3.5 w-3.5" aria-hidden />
                   </button>
@@ -836,7 +836,7 @@ export default function SalesEspacePage() {
         )}
 
         {archivedCount > 0 && (
-          <Link to="/archive" className="mt-4 inline-flex items-center gap-2 rounded-xl border border-line bg-white px-4 py-2.5 text-xs font-bold text-mid shadow-sm transition hover:border-brand hover:text-brand">
+          <Link to="/archive" className="mt-4 inline-flex items-center gap-2 rounded-xl border border-line bg-white px-4 py-2.5 text-xs font-semibold text-mid shadow-sm transition hover:border-brand hover:text-brand">
             <Archive className="h-4 w-4 text-brand" aria-hidden />
             {t(`${archivedCount} dossier${archivedCount > 1 ? "s" : ""} terminé${archivedCount > 1 ? "s" : ""} dans l'archive`, `${archivedCount} completed file${archivedCount > 1 ? "s" : ""} in the archive`)}
             <ArrowRight className="h-3.5 w-3.5" aria-hidden />

@@ -89,7 +89,7 @@ export default function MyCommissionsCard({ title, stages }: { title?: string; s
             <Coins className="h-5 w-5" aria-hidden />
           </span>
           <span className="min-w-0">
-            <span className="block font-display text-base font-bold leading-tight text-dark">{title || t("Mes commissions", "My commissions")}</span>
+            <span className="block font-display text-base font-semibold leading-tight text-dark">{title || t("Mes commissions", "My commissions")}</span>
             <span className="mt-0.5 block text-xs text-muted">
               {earnings.length} {t(`gain${earnings.length !== 1 ? "s" : ""} enregistré${earnings.length !== 1 ? "s" : ""}`, `earning${earnings.length !== 1 ? "s" : ""} recorded`)}
             </span>
@@ -121,7 +121,7 @@ export default function MyCommissionsCard({ title, stages }: { title?: string; s
           <ChevronLeft className="h-4 w-4" aria-hidden />
         </button>
         <span className="text-center">
-          <span className="block text-sm font-bold capitalize text-dark">{t(monthName, monthNameEn)}{cycle === currentCycle ? ` · ${t("en cours", "current")}` : ""}</span>
+          <span className="block text-sm font-semibold text-dark">{t(monthName, monthNameEn).replace(/^./, (c) => c.toUpperCase())}{cycle === currentCycle ? ` · ${t("en cours", "current")}` : ""}</span>
           <span className="block text-[10px] text-muted">{periodLabel} · {t("payé le 26", "paid on the 26th")}</span>
         </span>
         <button type="button" disabled={cycle >= currentCycle} onClick={() => setCycle(nextCycle)} aria-label={t("Mois suivant", "Next month")} className="inline-flex h-7 w-7 items-center justify-center rounded-full text-mid hover:bg-white hover:text-brand disabled:opacity-30">
@@ -130,15 +130,15 @@ export default function MyCommissionsCard({ title, stages }: { title?: string; s
       </div>
 
       {/* Le montant a sa propre ligne : il ne peut plus passer sous le titre. */}
-      <p aria-hidden={!revealed} className={cn("mt-3 whitespace-nowrap font-display text-3xl font-extrabold leading-none text-brand transition", blur)}>
+      <p aria-hidden={!revealed} className={cn("mt-3 whitespace-nowrap font-display text-3xl font-semibold leading-none tabular-nums text-dark transition-[filter]", blur)}>
         {total.toFixed(2)} <span className="text-lg">DT</span>
       </p>
-      <p className={cn("mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] font-semibold transition", blur)}>
+      <p className={cn("mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] font-medium tabular-nums transition-[filter]", blur)}>
         <span className="text-amber-700">{t("À recevoir", "To receive")} : {toReceive.toFixed(2)} DT</span>
         <span className="text-emerald-700">{t("Déjà reçu", "Received")} : {received.toFixed(2)} DT</span>
       </p>
 
-      <button type="button" onClick={goToPage} className="mt-4 text-xs font-bold text-brand hover:underline">
+      <button type="button" onClick={goToPage} className="mt-4 text-left text-xs font-semibold text-brand hover:underline">
         {t("Voir toutes mes commissions et signaler un problème →", "See all my commissions and report an issue →")}
       </button>
     </section>

@@ -41,7 +41,7 @@ export function PassportBadge({
 
   return (
     <span className={cn("inline-flex flex-col items-start gap-0.5", className)} title={detail}>
-      <span className={cn("inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold", style.className)}>
+      <span className={cn("inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold", style.className)}>
         <Icon className="h-3 w-3 shrink-0" aria-hidden />
         {status === "EXPIRING" && typeof monthsLeft === "number" ? `Expire dans ${monthsLabel(monthsLeft)}` : style.label}
       </span>
