@@ -52,7 +52,7 @@ export function buildSteps({
     { key: "documents", label: t("Dépôt des documents", "Document submission"), state: documentsDone ? "done" : "current" },
     {
       key: "orientation",
-      label: t("Entretien d'orientation · choix de l'université", "Orientation interview · university choice"),
+      label: t("Entretien d'orientation et choix de l'université", "Orientation interview and university choice"),
       state: readyDone ? "done" : documentsDone ? "current" : "upcoming",
       detail:
         !readyDone && documentsDone ? (
@@ -85,7 +85,7 @@ export function buildSteps({
         <>
           <p className="mt-0.5 text-xs font-semibold text-mid">
             {application.universityName}
-            {application.fieldOfStudy ? ` · ${application.fieldOfStudy}` : ""} · {application.countryName}
+            {application.fieldOfStudy ? `, ${application.fieldOfStudy}` : ""}, {application.countryName}
           </p>
           {unpaidPlan && (
             <div className="mt-1.5 flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
@@ -144,7 +144,7 @@ export function buildSteps({
       });
       steps.push({
         key: "visa-decision",
-        label: visaStatus === "ACCEPTED" ? t("Visa accepté 🎉", "Visa accepted 🎉") : visaStatus === "REJECTED" ? t("Visa refusé", "Visa rejected") : t("Décision du visa", "Visa decision"),
+        label: visaStatus === "ACCEPTED" ? t("Visa accepté", "Visa accepted") : visaStatus === "REJECTED" ? t("Visa refusé", "Visa rejected") : t("Décision du visa", "Visa decision"),
         state: visaStatus === "ACCEPTED" ? "done" : visaStatus === "REJECTED" ? "rejected" : visaStatus === "SUBMITTED" ? "current" : "upcoming",
         detail:
           visaStatus === "REJECTED" && application.visaDecisionReason ? (
@@ -178,7 +178,7 @@ export function buildSteps({
   return {
     steps,
     headline: finished
-      ? t("Parcours terminé — visa obtenu", "Journey complete — visa obtained")
+      ? t("Parcours terminé : visa obtenu", "Journey complete: visa obtained")
       : rejected
         ? rejected.label
         : blocked

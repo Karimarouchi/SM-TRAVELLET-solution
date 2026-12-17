@@ -138,15 +138,23 @@ export default function UniversityChoicesPanel({ studentId, onChanged, readOnly 
     <section className="mt-6 rounded-[24px] border border-line bg-white p-5 shadow-sm sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="flex items-center gap-2 font-display text-lg font-bold text-dark">
-            <GraduationCap className="h-5 w-5 text-brand" aria-hidden />
-            {staff ? t("Universités visées", "Target universities") : t("Mes candidatures", "My applications")}
-            {summary && (
-              <span className="rounded-full bg-brand/10 px-2.5 py-0.5 text-xs font-bold text-brand">
-                {summary.used} / {summary.limit}
-              </span>
-            )}
-          </h2>
+          {staff ? (
+            <h2 className="flex items-center gap-2 font-display text-lg font-bold text-dark">
+              <GraduationCap className="h-5 w-5 text-brand" aria-hidden />
+              {t("Universités visées", "Target universities")}
+              {summary && (
+                <span className="rounded-full bg-brand/10 px-2.5 py-0.5 text-xs font-bold text-brand">
+                  {summary.used} / {summary.limit}
+                </span>
+              )}
+            </h2>
+          ) : (
+            // Espace étudiant : même voix que le reste de l'espace (titres Fraunces, pas de pastille).
+            <h2 className="flex items-baseline gap-2 font-voyage text-2xl font-semibold tracking-[-0.01em] text-dark">
+              {t("Vos candidatures", "Your applications")}
+              {summary && <span className="font-body text-sm font-semibold tabular-nums text-muted">{t(`${summary.used} sur ${summary.limit}`, `${summary.used} of ${summary.limit}`)}</span>}
+            </h2>
+          )}
           <p className="mt-1 text-xs text-muted">
             {t(
               "Jusqu'à 3 candidatures en même temps : 3 universités différentes, ou une même université dans plusieurs filières. Un refus libère une place.",

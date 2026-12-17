@@ -1,8 +1,10 @@
 import { FancySelect } from "@/components/ui/fancy-select";
 import {
   chooseInterviewUniversities,
+  fetchPublicCountries,
   fetchUniversityPicker,
   scheduleStudentInterview,
+  type Country,
   type InterviewPick,
   type StudentInterview,
   type UniversityPickerItem
@@ -16,25 +18,50 @@ import { Link } from "react-router-dom";
 const OTHER = "__other__";
 const MAX = 3;
 
-type Row = { universityId: string; customName: string; field: string };
-const emptyRow = (): Row => ({ universityId: "", customName: "", field: "" });
+type Row = { countryId: string; universityId: string; customName: string; field: string };
+const emptyRow = (countryId: string): Row => ({ countryId, universityId: "", customName: "", field: "" });
+const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 export function InterviewCard({ interview, onChanged }: { interview: StudentInterview; onChanged: () => void }) {
   const { t } = useLanguage();
   const [open, setOpen] = useState<"" | "schedule" | "choose">("");
   const [date, setDate] = useState("");
   const [link, setLink] = useState("");
-  const [rows, setRows] = useState<Row[]>([emptyRow()]);
-  const [picker, setPicker] = useState<UniversityPickerItem[]>([]);
+  const [rows, setRows] = useState<Row[]>([emptyRow(interview.countryId)]);
+  // Universités de chaque pays, chargées à la demande (une ligne peut viser un autre pays).
+  const [pickers, setPickers] = useState<Record<string, UniversityPickerItem[]>>({});
+  const [countries, setCountries] = useState<Country[]>([]);
+  const [prefilled, setPrefilled] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const done = interview.status === "COMPLETED";
 
   useEffect(() => {
-    if (open === "choose" && !picker.length) fetchUniversityPicker(interview.countryId).then(setPicker).catch(() => undefined);
-  }, [open, interview.countryId, picker.length]);
+    if (open !== "choose") return;
+    if (!countries.length) fetchPublicCountries().then((list) => setCountries(list.filter((c) => c.active))).catch(() => undefined);
+    for (const countryId of new Set(rows.map((r) => r.countryId))) {
+      if (pickers[countryId]) continue;
+      fetchUniversityPicker(countryId)
+        .then((list) => setPickers((current) => ({ ...current, [countryId]: list })))
+        .catch(() => setPickers((current) => ({ ...current, [countryId]: [] })));
+    }
+  }, [open, rows, pickers, countries.length]);
 
-  const options = [...picker.map((u) => ({ value: u.id, label: u.partner ? `${u.name} ★` : u.name })), { value: OTHER, label: t("Autre université (saisir le nom)…", "Other university (type the name)…") }];
+  // L'université proposée par l'étudiant pré-remplit la 1re ligne : le Gestionnaire la valide, la change ou en ajoute.
+  const home = pickers[interview.countryId];
+  useEffect(() => {
+    if (open !== "choose" || prefilled || !home || !interview.proposal) return;
+    const { universityName, fieldOfStudy } = interview.proposal;
+    const match = home.find((u) => sameName(u.name, universityName));
+    setRows([{ countryId: interview.countryId, universityId: match ? match.id : OTHER, customName: match ? "" : universityName, field: fieldOfStudy }]);
+    setPrefilled(true);
+  }, [open, prefilled, home, interview.proposal, interview.countryId]);
+
+  const optionsFor = (countryId: string) => [
+    ...(pickers[countryId] || []).map((u) => ({ value: u.id, label: u.partner ? `${u.name} ★` : u.name })),
+    { value: OTHER, label: t("Autre université (saisir le nom)…", "Other university (type the name)…") }
+  ];
+  const countryOptions = (countries.length ? countries : [{ id: interview.countryId, name: interview.countryName } as Country]).map((c) => ({ value: c.id, label: c.name }));
   const setRow = (index: number, patch: Partial<Row>) => setRows((current) => current.map((row, i) => (i === index ? { ...row, ...patch } : row)));
 
   const run = async (action: () => Promise<unknown>) => {
@@ -59,11 +86,13 @@ export function InterviewCard({ interview, onChanged }: { interview: StudentInte
   const submitChoose = () => {
     const picks: InterviewPick[] = [];
     for (const row of rows) {
-      const other = row.universityId === OTHER || (picker.length === 0 && row.customName.trim());
+      const other = row.universityId === OTHER || (!(pickers[row.countryId] || []).length && row.customName.trim());
       if (!other && !row.universityId) return setError(t("Choisissez une université pour chaque ligne.", "Choose a university on every line."));
       if (other && !row.customName.trim()) return setError(t("Saisissez le nom de l'université.", "Enter the university name."));
       if (!row.field.trim()) return setError(t("Précisez la filière pour chaque université.", "Enter the field for every university."));
-      picks.push(other ? { universityName: row.customName.trim(), fieldOfStudy: row.field.trim() } : { universityId: row.universityId, fieldOfStudy: row.field.trim() });
+      picks.push(other
+        ? { countryId: row.countryId, universityName: row.customName.trim(), fieldOfStudy: row.field.trim() }
+        : { countryId: row.countryId, universityId: row.universityId, fieldOfStudy: row.field.trim() });
     }
     return run(() => chooseInterviewUniversities(interview.id, picks));
   };
@@ -119,9 +148,17 @@ export function InterviewCard({ interview, onChanged }: { interview: StudentInte
 
       {open === "choose" && (
         <div className="mt-3 space-y-3 rounded-xl bg-slate-50 p-3">
-          <p className="text-xs text-muted">{t(`Choisissez de 1 à ${MAX} universités (et la filière) pour ${interview.studentName}.`, `Choose 1 to ${MAX} universities (and the field) for ${interview.studentName}.`)}</p>
+          <p className="text-xs text-muted">{t(`Choisissez de 1 à ${MAX} universités (et la filière) pour ${interview.studentName}, dans le pays de votre choix.`, `Choose 1 to ${MAX} universities (and the field) for ${interview.studentName}, in any country.`)}</p>
+          {interview.proposal && (
+            <p className="rounded-lg border border-brand/20 bg-brand-light/60 px-3 py-2 text-xs text-dark">
+              {t("Proposition de l'étudiant", "Student's proposal")} : <span className="font-semibold">{interview.proposal.universityName}</span>
+              {interview.proposal.fieldOfStudy ? ` · ${interview.proposal.fieldOfStudy}` : ""}
+              <span className="text-muted"> · {t("validez-la, changez-la ou ajoutez-en d'autres", "confirm it, change it or add others")}</span>
+            </p>
+          )}
           {rows.map((row, index) => {
-            const showCustom = row.universityId === OTHER || picker.length === 0;
+            const list = pickers[row.countryId] || [];
+            const showCustom = row.universityId === OTHER || list.length === 0;
             return (
               <div key={index} className="space-y-2 rounded-xl border border-line bg-white p-3">
                 <div className="flex items-center justify-between">
@@ -132,7 +169,8 @@ export function InterviewCard({ interview, onChanged }: { interview: StudentInte
                     </button>
                   )}
                 </div>
-                {picker.length > 0 && <FancySelect value={row.universityId} onChange={(value) => setRow(index, { universityId: value })} options={options} placeholder={t("Choisir une université", "Choose a university")} />}
+                <FancySelect value={row.countryId} onChange={(value) => setRow(index, { countryId: value, universityId: "", customName: "" })} options={countryOptions} placeholder={t("Pays", "Country")} />
+                {list.length > 0 && <FancySelect value={row.universityId} onChange={(value) => setRow(index, { universityId: value })} options={optionsFor(row.countryId)} placeholder={t("Choisir une université", "Choose a university")} />}
                 {showCustom && (
                   <input value={row.customName} onChange={(e) => setRow(index, { customName: e.target.value })} maxLength={200} placeholder={t("Nom de l'université", "University name")} className="w-full rounded-xl border border-line bg-white px-3 py-2 text-sm outline-none focus:border-brand" />
                 )}
@@ -141,7 +179,7 @@ export function InterviewCard({ interview, onChanged }: { interview: StudentInte
             );
           })}
           {rows.length < MAX && (
-            <button type="button" onClick={() => setRows((current) => [...current, emptyRow()])} className="inline-flex items-center gap-1.5 text-xs font-bold text-brand hover:underline">
+            <button type="button" onClick={() => setRows((current) => [...current, emptyRow(interview.countryId)])} className="inline-flex items-center gap-1.5 text-xs font-bold text-brand hover:underline">
               <Plus className="h-3.5 w-3.5" /> {t("Ajouter une autre université", "Add another university")}
             </button>
           )}

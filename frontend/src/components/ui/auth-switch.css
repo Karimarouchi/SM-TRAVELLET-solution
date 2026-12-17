@@ -282,6 +282,71 @@
   font-weight: 400;
 }
 
+/* Connexion : animation du champ mot de passe (login-password-field.tsx). Le champ lui-même ne change pas,
+   seuls la couleur de bordure du résultat et une couche d'animation s'ajoutent. */
+.auth-switch-root .as-input-field.as-pw-fail {
+  border-color: #ef4444;
+}
+
+.auth-switch-root .as-input-field.as-pw-fail:focus-within {
+  box-shadow: 0 0 0 4px rgba(239, 68, 68, 0.14);
+}
+
+.auth-switch-root .as-input-field.as-pw-ok {
+  border-color: #22c55e;
+}
+
+.auth-switch-root .as-input-field input.as-pw-masked {
+  color: transparent;
+  caret-color: var(--as-ink);
+}
+
+/* Pendant l'animation le champ est vide : pas de texte d'aide sous les points qui tombent. */
+.auth-switch-root .as-input-field input.as-pw-masked::placeholder {
+  color: transparent;
+}
+
+.auth-switch-root .as-pw-scene {
+  position: absolute;
+  left: -1px;
+  top: -1px;
+  width: 0;
+  height: 0;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 5;
+}
+
+.auth-switch-root .as-pw-svg {
+  position: absolute;
+  left: 0;
+  top: 0;
+  overflow: visible;
+}
+
+.auth-switch-root .as-pw-dot {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--as-ink);
+  will-change: transform, opacity;
+}
+
+.auth-switch-root .as-pw-ok-badge {
+  position: absolute;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #22c55e;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4px 12px rgba(34, 197, 94, 0.35);
+}
+
 /* « Mot de passe oublié ? » : simple lien aligné sous le champ mot de passe. */
 .auth-switch-root .as-forgot-row {
   width: 100%;
@@ -375,6 +440,110 @@
   opacity: 0.7;
   cursor: wait;
   transform: none;
+}
+
+/* ── Inscription : le bouton se rétracte en cercle, l'enveloppe part, coche verte (signup-submit.tsx) ── */
+.auth-switch-root .as-submit-wrap {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.auth-switch-root .as-btn .as-btn-text {
+  position: relative;
+  z-index: 1;
+  transition: opacity 0.15s ease;
+}
+
+.auth-switch-root .as-btn.as-btn-morph {
+  width: 49px;
+  padding: 0;
+  cursor: default;
+  opacity: 1;
+  transform: none;
+  transition: width 0.42s cubic-bezier(0.65, 0, 0.35, 1), box-shadow 0.3s ease;
+}
+
+.auth-switch-root .as-btn.as-btn-morph::after {
+  display: none;
+}
+
+.auth-switch-root .as-btn.as-btn-morph .as-btn-text {
+  opacity: 0;
+}
+
+.auth-switch-root .as-btn-spinner {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 20px;
+  height: 20px;
+  margin: -10px 0 0 -10px;
+  border-radius: 50%;
+  border: 2.5px solid rgba(255, 255, 255, 0.28);
+  border-top-color: #fff;
+  animation: as-spin 0.7s linear infinite;
+}
+
+@keyframes as-spin {
+  to { transform: rotate(360deg); }
+}
+
+.auth-switch-root .as-btn.as-btn-sent {
+  box-shadow: none;
+}
+
+.auth-switch-root .as-submit-done {
+  position: absolute;
+  left: 50%;
+  top: 12px;
+  width: 49px;
+  height: 49px;
+  margin-left: -24.5px;
+  border-radius: 50%;
+  background: #16a34a;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.auth-switch-root .as-submit-letter {
+  position: absolute;
+  left: 50%;
+  top: 18px;
+  width: 38px;
+  height: 38px;
+  margin-left: -19px;
+  border-radius: 11px;
+  background: #7c3aed;
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.18);
+  pointer-events: none;
+  z-index: 6;
+}
+
+.auth-switch-root .as-submit-spark {
+  position: absolute;
+  left: 50%;
+  top: 36px;
+  border-radius: 50%;
+  background: #a78bfa;
+  pointer-events: none;
+  z-index: 5;
+}
+
+.auth-switch-root .as-submit-note {
+  min-height: 1.1rem;
+  margin: -4px 0 0;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: #15803d;
+  text-align: center;
 }
 
 /* ── Animation "entrée par la porte" du bouton Se connecter ───────────── */

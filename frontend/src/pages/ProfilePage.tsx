@@ -2,7 +2,6 @@ import { FancySelect } from "@/components/ui/fancy-select";
 import UniversityPicker from "@/components/UniversityPicker";
 import { UserAvatar } from "@/components/ui/user-avatar";
 import { PhoneField, isValidInternational, parsePhone, toInternational, type PhoneValue } from "@/components/ui/phone-field";
-import UniversityChoicesPanel from "@/components/UniversityChoicesPanel";
 import { fetchMe, fetchPublicCountries, fetchPublicUniversities, getSession, mediaUrl, saveOnboarding, updateIdentity, uploadAvatar, type AuthUser, type Country, type PublicUniversity } from "@/lib/auth";
 import {
   COUNTRIES,
@@ -28,7 +27,7 @@ import {
 } from "@/lib/student-profile-form";
 import { cn } from "@/lib/utils";
 import { AnimatePresence, motion } from "motion/react";
-import { Camera, Check, ChevronDown, Globe2, GraduationCap, MapPinned, Sparkles, UserRound, Wallet } from "lucide-react";
+import { Camera, Check, ChevronDown, Globe2, GraduationCap, MapPinned, UserRound, Wallet } from "lucide-react";
 import { ReactNode, useEffect, useState } from "react";
 import "./profile.css";
 import PassportFields from "@/components/PassportFields";
@@ -41,14 +40,12 @@ const SECTIONS: Array<{
   title: string;
   text: string;
   icon: typeof UserRound;
-  tint: string;
-  glow: string;
 }> = [
-  { id: "account", title: "C’est toi", text: "Prénom, nom et date de naissance", icon: UserRound, tint: "from-violet-500 to-fuchsia-500", glow: "shadow-violet-200" },
-  { id: "identity", title: "Où tu vis", text: "Téléphone, pays et ville", icon: MapPinned, tint: "from-sky-500 to-cyan-400", glow: "shadow-sky-200" },
-  { id: "school", title: "Ton parcours", text: "Diplômes et études actuelles", icon: GraduationCap, tint: "from-amber-500 to-orange-400", glow: "shadow-amber-200" },
-  { id: "project", title: "Le projet", text: "Pays, formation, rentrée", icon: Globe2, tint: "from-emerald-500 to-teal-400", glow: "shadow-emerald-200" },
-  { id: "budget", title: "Budget & papiers", text: "Argent, langues, documents", icon: Wallet, tint: "from-rose-500 to-pink-400", glow: "shadow-rose-200" }
+  { id: "account", title: "Votre identité", text: "Prénom, nom et date de naissance", icon: UserRound },
+  { id: "identity", title: "Vos coordonnées", text: "Téléphone, pays et ville", icon: MapPinned },
+  { id: "school", title: "Votre parcours", text: "Diplômes et études actuelles", icon: GraduationCap },
+  { id: "project", title: "Votre projet", text: "Pays, formation, rentrée", icon: Globe2 },
+  { id: "budget", title: "Budget & papiers", text: "Argent, langues, documents", icon: Wallet }
 ];
 
 function Field({
@@ -64,12 +61,12 @@ function Field({
 }) {
   return (
     <label className="block text-left">
-      <span className="mb-1.5 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-mid">
+      <span className="mb-1.5 flex items-baseline gap-2 text-sm font-medium text-dark">
         {label}
         {required ? (
-          <span className="rounded-full bg-brand-light px-2 py-0.5 text-[10px] font-bold text-brand">Obligatoire</span>
+          <span className="text-brand" aria-label="obligatoire">*</span>
         ) : (
-          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-muted">Facultatif</span>
+          <span className="text-xs font-normal text-muted">facultatif</span>
         )}
       </span>
       {children}
@@ -79,7 +76,7 @@ function Field({
 }
 
 const inputClass =
-  "w-full rounded-xl border bg-white px-3 py-2.5 text-sm outline-none transition-all placeholder:text-slate-400";
+  "w-full rounded-xl border bg-white px-3 py-2.5 text-sm outline-none transition-[border-color,box-shadow] duration-150 placeholder:text-slate-400";
 
 function fieldInputClass(hasError?: boolean) {
   return cn(
@@ -93,7 +90,7 @@ function fieldInputClass(hasError?: boolean) {
 function compressPhoto(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     if (!file.type.startsWith("image/")) {
-      reject(new Error("Choisis une image JPG, PNG ou WEBP."));
+      reject(new Error("Choisissez une image JPG, PNG ou WEBP."));
       return;
     }
     const image = new Image();
@@ -208,7 +205,7 @@ export default function ProfilePage() {
       const image = await compressPhoto(file);
       const data = await uploadAvatar(image);
       setUser(data.user);
-      setMessage("Photo ajoutée ✨ Elle apparaît dans tes discussions.");
+      setMessage("Photo ajoutée, elle apparaît dans vos discussions");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Impossible d’enregistrer la photo.");
     } finally {
@@ -230,7 +227,7 @@ export default function ProfilePage() {
       try {
         const data = await updateIdentity({ prenom: prenom.trim(), nom: nom.trim(), dateNaissance });
         setUser(data.user);
-        setMessage("Profil mis à jour ✨");
+        setMessage("Profil mis à jour");
       } catch (err) {
         setError(err instanceof Error ? err.message : "Impossible d’enregistrer.");
       } finally {
@@ -256,7 +253,7 @@ export default function ProfilePage() {
       const data = await saveOnboarding(formToPayload(toSave));
       setForm(profileToForm(data.profile));
       setPhone(parsePhone(data.profile?.phone));
-      setMessage("C’est enregistré ✨");
+      setMessage("C’est enregistré");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Impossible d’enregistrer.");
     } finally {
@@ -280,12 +277,12 @@ export default function ProfilePage() {
               initial={{ scale: 0.7 }}
               animate={{ scale: 1 }}
               transition={{ type: "spring", stiffness: 260, damping: 16 }}
-              className="relative block h-28 w-28 overflow-hidden rounded-full border-4 border-white bg-violet-100 shadow-[0_16px_36px_rgba(109,40,217,.28)]"
+              className="relative block h-28 w-28 overflow-hidden rounded-full border-4 border-white bg-violet-100 ring-1 ring-line"
             >
               {mediaUrl(user.avatarUrl) ? (
                 <img src={mediaUrl(user.avatarUrl)} alt="" className="h-full w-full object-cover" />
               ) : (
-                <span className="flex h-full w-full items-center justify-center font-display text-3xl font-extrabold text-brand">
+                <span className="flex h-full w-full items-center justify-center font-display text-3xl font-semibold text-brand">
                   {`${user.prenom?.[0] || ""}${user.nom?.[0] || ""}`.toUpperCase()}
                 </span>
               )}
@@ -301,15 +298,12 @@ export default function ProfilePage() {
               onChange={(event) => onPickPhoto(event.target.files?.[0])}
             />
           </label>
-          <p className="mt-3 text-xs font-semibold text-brand">{photoBusy ? "Photo en cours…" : "Ajoute ta photo"}</p>
-          <p className="mt-4 inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-[0.18em] text-brand">
-            <Sparkles className="h-3.5 w-3.5" /> Ton dossier
-          </p>
-          <h1 className="mt-1 font-display text-3xl font-extrabold text-dark md:text-4xl">
-            Salut, {user.prenom}
+          <p className="mt-3 text-xs font-semibold text-brand">{photoBusy ? "Photo en cours…" : "Ajoutez votre photo"}</p>
+          <h1 className="mt-4 font-voyage text-4xl font-semibold tracking-[-0.02em] text-dark md:text-5xl">
+            Votre profil
           </h1>
           <p className="mx-auto mt-2 max-w-md text-sm text-muted">
-            Ouvre une carte, ferme les autres, édite, enregistre. Simple.
+            {user.prenom} {user.nom} · ouvrez une rubrique pour la modifier
           </p>
         </motion.header>
 
@@ -325,8 +319,8 @@ export default function ProfilePage() {
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: index * 0.06, type: "spring", stiffness: 240, damping: 22 }}
                 className={cn(
-                  "overflow-hidden rounded-[26px] border border-white/80 bg-white/90 shadow-lg backdrop-blur-xl",
-                  isOpen && section.glow
+                  "overflow-hidden rounded-[22px] border bg-white transition-[border-color,box-shadow] duration-200",
+                  isOpen ? "border-brand/30 shadow-[0_10px_30px_-18px_rgba(30,20,60,.35)]" : "border-line shadow-sm"
                 )}
               >
                 <button
@@ -334,11 +328,11 @@ export default function ProfilePage() {
                   onClick={() => setOpen(isOpen ? null : section.id)}
                   className="flex w-full items-center gap-3 px-5 py-4 text-left"
                 >
-                  <span className={cn("flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br text-white shadow-md", section.tint)}>
+                  <span className={cn("flex h-11 w-11 shrink-0 items-center justify-center rounded-xl transition-colors duration-200", isOpen ? "bg-brand text-white" : "bg-brand-light text-brand")}>
                     <Icon className="h-5 w-5" />
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block font-display text-lg font-extrabold text-dark">{section.title}</span>
+                    <span className="block font-display text-base font-semibold text-dark sm:text-lg">{section.title}</span>
                     <span className="block truncate text-xs text-muted">{isOpen ? section.text : summaryFor(section.id, user, form)}</span>
                   </span>
                   <motion.span animate={{ rotate: isOpen ? 180 : 0 }} className="text-brand">
@@ -367,7 +361,7 @@ export default function ProfilePage() {
                                     <span className="block text-sm font-semibold text-dark">
                                       {user.avatarUrl ? "Changer ma photo" : "Ajouter ma photo"}
                                     </span>
-                                    <span className="block text-xs text-muted">Elle s’affiche dans tes discussions avec le conseiller(ère) commercial(e).</span>
+                                    <span className="block text-xs text-muted">Elle s’affiche dans vos discussions avec votre conseiller(ère) commercial(e).</span>
                                   </span>
                                   <input
                                     type="file"
@@ -600,14 +594,13 @@ export default function ProfilePage() {
                         <div className="mt-5 flex justify-end">
                           <motion.button
                             type="button"
-                            whileHover={{ scale: 1.03 }}
                             whileTap={{ scale: 0.97 }}
                             disabled={saving}
                             onClick={() => save(section.id)}
-                            className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-brand to-fuchsia-600 px-5 py-2.5 text-sm font-bold text-white shadow-lg shadow-brand/25 disabled:opacity-60"
+                            className="inline-flex items-center gap-2 rounded-full bg-brand px-5 py-2.5 text-sm font-semibold text-white transition-colors duration-150 hover:bg-brand-dark disabled:opacity-60"
                           >
                             <Check className="h-4 w-4" />
-                            {saving ? "Enregistrement..." : "Enregistrer"}
+                            {saving ? "Enregistrement…" : "Enregistrer"}
                           </motion.button>
                         </div>
                       </div>
@@ -619,7 +612,7 @@ export default function ProfilePage() {
           })}
         </div>
 
-        {user.role === "STUDENT" && <UniversityChoicesPanel />}
+        {/* Les candidatures sont sur l'Espace (une seule place, pas de doublon). */}
 
         <AnimatePresence>
           {message && (

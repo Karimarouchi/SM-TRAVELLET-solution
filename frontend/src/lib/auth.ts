@@ -86,6 +86,8 @@ export type StudentProfile = {
   coverOwnerName?: string | null;
   lockedFields: string[];
   dossierStage: string;
+  /** Écran de bienvenue de l'espace déjà vu (null = première visite). */
+  welcomeSeenAt?: string | null;
 };
 
 export type RegisterPayload = {
@@ -454,6 +456,25 @@ export async function fetchStudentImports() {
 
 export async function deleteStudentImport(id: string) {
   return request<{ removed: number }>(`/api/admin/student-imports/${id}`, { method: "DELETE" });
+}
+
+// « Préparer mon départ » (après le visa) : tâches cochées et date de départ.
+export type DepartureState = { departureOn: string | null; items: { key: string; done: boolean; doneAt: string | null }[] };
+export async function fetchMyDeparture() {
+  return request<DepartureState>("/api/students/me/departure");
+}
+export async function setMyDepartureItem(key: string, done: boolean) {
+  return request<DepartureState>(`/api/students/me/departure/items/${encodeURIComponent(key)}`, { method: "PUT", body: JSON.stringify({ done }) });
+}
+export async function setMyDepartureDate(date: string | null) {
+  return request<DepartureState>("/api/students/me/departure/date", { method: "PUT", body: JSON.stringify({ date }) });
+}
+// Reçu PDF d'un paiement de l'étudiant (ouvert avec sa session, jamais par un lien public).
+export const myReceiptPath = (paymentId: string) => `/api/students/me/payments/${paymentId}/receipt`;
+
+// L'étudiant a vu l'écran de bienvenue (une seule fois, tous appareils confondus).
+export async function markWelcomeSeen() {
+  return request<{ ok: boolean }>("/api/students/me/welcome-seen", { method: "POST" });
 }
 
 export async function fetchStudentsOverview() {
@@ -2151,6 +2172,8 @@ export type StudentInterview = {
   meetLink: string | null;
   completedAt: string | null;
   createdAt: string;
+  // Université écrite par l'étudiant dans sa fiche : proposition à valider pendant la réunion.
+  proposal?: { universityName: string; fieldOfStudy: string } | null;
 };
 
 export type RdvOption = { id: string; name: string; specialist: boolean; activeLoad: number };
@@ -2164,7 +2187,7 @@ export async function assignInterviewRdv(id: string, rdvId: string): Promise<Stu
   return request<StudentInterview>(`/api/interviews/${id}/assign`, { method: "PATCH", body: JSON.stringify({ rdvId }) });
 }
 
-export type InterviewPick = { universityId?: string; universityName?: string; fieldOfStudy: string };
+export type InterviewPick = { countryId?: string; universityId?: string; universityName?: string; fieldOfStudy: string };
 
 export async function fetchMyInterviews(): Promise<StudentInterview[]> {
   return request<StudentInterview[]>("/api/students/me/interviews");

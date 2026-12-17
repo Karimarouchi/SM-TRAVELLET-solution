@@ -37,7 +37,7 @@ import StudentProfileHistory from "@/components/admin/StudentProfileHistory";
 import UniversityChoicesPanel from "@/components/UniversityChoicesPanel";
 import InterviewConfirmCard from "@/components/InterviewConfirmCard";
 import { InterviewCard } from "@/components/RdvInterviewsSection";
-import { fetchStudentInterviews, fetchStudentHold, type StaffInterview, type StudentHoldState } from "@/lib/auth";
+import { fetchMyRdvApplications, fetchStudentInterviews, fetchStudentHold, type RdvMyApplication, type StaffInterview, type StudentHoldState } from "@/lib/auth";
 import StudentHoldCard from "@/components/StudentHoldCard";
 import ApplicationBlockers from "@/components/ApplicationBlockers";
 import StudentNotes from "@/components/StudentNotes";
@@ -212,6 +212,22 @@ export default function StudentDetailPage() {
   const passportExpiry = profile?.passportExpiresOn ? parseExpiry(profile.passportExpiresOn) : null;
   const passportMonthsLeft = passportExpiry ? monthsLeft(passportExpiry) : null;
   const [activeTab, setActiveTab] = useState<"overview" | "history">("overview");
+  // Gestionnaire de dossiers : mêmes boutons que sur /rdv (déposer, Meet, réponse…) pour les candidatures
+  // qu'il suit, y compris en remplacement d'un collègue en congé. Sa liste apporte aussi le paiement et les
+  // traductions en attente, qui désactivent « Marquer comme candidature déposée » comme sur /rdv.
+  const [rdvApps, setRdvApps] = useState<Record<string, RdvMyApplication>>({});
+  useEffect(() => {
+    if (role !== "RDV" || !id || !applications.length) return;
+    fetchMyRdvApplications()
+      .then((list) => setRdvApps(Object.fromEntries(list.filter((a) => a.studentId === id).map((a) => [a.id, a]))))
+      .catch(() => setRdvApps({}));
+  }, [role, id, applications]);
+  const shownApplications = role === "RDV"
+    ? applications.map((app) => {
+        const mine = rdvApps[app.id];
+        return mine ? { ...app, registrationPaymentDue: mine.registrationPaymentDue, translationsPending: mine.translationsPending, visaPaymentDue: mine.visaPaymentDue } : app;
+      })
+    : applications;
   const [visaBundles, setVisaBundles] = useState<{ application: UniversityApplication; docs: VisaDocumentChecklistItem[] }[]>([]);
   const [studyDocs, setStudyDocs] = useState<ReusableStudyDocument[]>([]);
   const [plans, setPlans] = useState<PaymentPlan[]>([]);
@@ -647,7 +663,7 @@ export default function StudentDetailPage() {
                   <GraduationCap className="h-5 w-5 text-brand" /> {t("Candidatures universitaires", "University applications")} ({applications.length})
                 </h2>
                 <div className="mt-3">
-                  <ApplicationTimeline applications={applications} canAct={canActUniversity} canDelete={role === "SALES" || role === "RDV" || role === "ADMIN"} canMarkTranslation={isReviewer} onChanged={reloadAfterChoice} />
+                  <ApplicationTimeline applications={shownApplications} canAct={canActUniversity} canActOn={role === "RDV" ? (app) => Boolean(rdvApps[app.id]) : undefined} canDelete={role === "SALES" || role === "RDV" || role === "ADMIN"} canMarkTranslation={isReviewer} onChanged={reloadAfterChoice} />
                 </div>
               </section>
 

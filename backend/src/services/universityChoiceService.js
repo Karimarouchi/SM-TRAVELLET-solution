@@ -228,53 +228,11 @@ async function removeChoice(auth, choiceId) {
   return summary(choice.student_id);
 }
 
-// Étudiants créés avant cette fonction (ou dont l'onboarding vient d'être
-// rempli) : l'université de la fiche devient le premier vœu. Ne recrée jamais
-// un vœu que l'étudiant a retiré.
-async function ensureInitialChoice(studentId) {
-  const profile = await studentRepo.findByUserId(studentId);
-  if (!profile || !profile.target_university || !(profile.preferred_countries || []).length) return null;
-  if (await choiceRepo.hasAnyForStudent(studentId)) return null;
-
-  let university = null;
-  let country = null;
-  for (const countryName of profile.preferred_countries) {
-    const candidate = await countryRepo.findByNameCaseInsensitive(countryName);
-    if (!candidate || !candidate.active) continue;
-    const found = await universityRepo.findByCountryAndName(candidate.id, profile.target_university);
-    // Université d'un import d'anciens étudiants : reprise via findOrCreate ci-dessous (elle devient normale).
-    if (found && found.source !== "IMPORT") {
-      university = found;
-      country = candidate;
-      break;
-    }
-    if (!country) country = candidate;
-  }
-  if (!country) return null;
-  if (!university) {
-    university = await universityRepo.findOrCreate({ countryId: country.id, name: profile.target_university, active: false, source: "STUDENT" });
-  }
-  try {
-    return await choiceRepo.create({
-      studentId,
-      countryId: country.id,
-      universityId: university.id,
-      fieldOfStudy: String(profile.target_field || "").trim(),
-      addedBy: studentId,
-      addedByRole: "SYSTEM"
-    });
-  } catch (error) {
-    if (error.code === "23505") return null;
-    throw error;
-  }
-}
-
 module.exports = {
   MAX_ACTIVE_CHOICES,
   listMine,
   listForStudent,
   pickerForCountry,
   addChoice,
-  removeChoice,
-  ensureInitialChoice
+  removeChoice
 };

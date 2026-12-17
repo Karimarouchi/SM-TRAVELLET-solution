@@ -36,7 +36,11 @@ function dto(row) {
     scheduledAt: row.scheduled_at,
     meetLink: row.meet_link,
     completedAt: row.completed_at,
-    createdAt: row.created_at
+    createdAt: row.created_at,
+    // Université écrite par l'étudiant dans sa fiche : simple proposition, à valider pendant la réunion.
+    proposal: row.proposed_university
+      ? { universityName: row.proposed_university, fieldOfStudy: row.proposed_field || "" }
+      : null
   };
 }
 
@@ -241,7 +245,8 @@ async function schedule(auth, id, payload) {
   return dto(await interviewRepo.findById(id));
 }
 
-// picks : [{ universityId | universityName, fieldOfStudy }], 1 à 3.
+// picks : [{ countryId?, universityId | universityName, fieldOfStudy }], 1 à 3.
+// Chaque ligne peut être dans un autre pays que celui de l'entretien (même Gestionnaire, même paiement).
 async function chooseUniversities(auth, id, payload) {
   const interview = await interviewRepo.findById(id);
   if (!interview) throw fail("Entretien introuvable.", 404);
@@ -249,6 +254,16 @@ async function chooseUniversities(auth, id, payload) {
   if (interview.status === "COMPLETED") throw fail("Les universités ont déjà été choisies pour cet entretien.", 400);
   const picks = Array.isArray(payload.picks) ? payload.picks : [];
   if (picks.length < 1 || picks.length > MAX_PICKS) throw fail(`Choisissez entre 1 et ${MAX_PICKS} universités.`, 400);
+
+  const countryRepo = require("../repositories/countryRepository");
+  const countries = new Map();
+  for (const pick of picks) {
+    const countryId = pick.countryId || interview.country_id;
+    if (countries.has(countryId)) continue;
+    const country = await countryRepo.findById(countryId);
+    if (!country || !country.active) throw fail("Pays introuvable ou inactif.", 400);
+    countries.set(countryId, country);
+  }
 
   const choiceService = require("./universityChoiceService");
   const current = await choiceService.listForStudent(auth, interview.student_id);
@@ -258,7 +273,7 @@ async function chooseUniversities(auth, id, payload) {
   for (const pick of picks) {
     try {
       await choiceService.addChoice(auth, interview.student_id, {
-        countryId: interview.country_id,
+        countryId: pick.countryId || interview.country_id,
         universityId: pick.universityId,
         universityName: pick.universityName,
         fieldOfStudy: pick.fieldOfStudy
@@ -272,7 +287,8 @@ async function chooseUniversities(auth, id, payload) {
   await interviewRepo.update(id, { status: "COMPLETED", completed_at: new Date() });
 
   const profile = await studentRepo.ensureProfile(interview.student_id);
-  const body = `Entretien terminé : ${picks.length} université${picks.length > 1 ? "s" : ""} choisie${picks.length > 1 ? "s" : ""} en ${interview.country_name}. Vous pouvez maintenant déposer les documents propres à chaque université.`;
+  const where = [...countries.values()].map((c) => c.name).join(", ");
+  const body = `Entretien terminé : ${picks.length} université${picks.length > 1 ? "s" : ""} choisie${picks.length > 1 ? "s" : ""} (${where}). Vous pouvez maintenant déposer les documents propres à chaque université.`;
   await notificationService.notify(interview.student_id, { type: "INTERVIEW_COMPLETED", title: "Universités choisies", body, link: notificationService.focusLink("/espace", "section:progression") }).catch(() => {});
   if (profile.assigned_sales_id) {
     await notificationService.notify(profile.assigned_sales_id, {

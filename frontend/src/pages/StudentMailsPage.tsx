@@ -36,10 +36,10 @@ export default function StudentMailsPage() {
 
   return (
     <main className="mx-auto max-w-3xl px-4 pb-16 sm:px-6">
-      <section className="rounded-[28px] bg-gradient-to-br from-brand-dark via-brand to-violet-500 p-6 text-white shadow-[0_16px_40px_rgba(109,40,217,.22)] sm:p-8">
-        <h1 className="flex items-center gap-2 font-display text-2xl font-extrabold sm:text-3xl"><Mail className="h-7 w-7" aria-hidden /> {t("Mes e-mails", "My emails")}</h1>
-        <p className="mt-2 text-sm text-white/85">{t("Tous les e-mails que l'équipe SM Edu Travel vous a envoyés, avec leur date. Retrouvez ici chaque message, même si vous ne l'avez pas vu dans votre boîte mail.", "All the emails the SM Edu Travel team sent you, with their date. Find every message here, even if you did not see it in your inbox.")}</p>
-      </section>
+      <header className="border-b border-line pb-5 pt-2">
+        <h1 className="flex items-center gap-2.5 font-voyage text-2xl font-medium text-dark sm:text-3xl"><Mail className="h-6 w-6 text-brand" aria-hidden /> {t("Mes e-mails", "My emails")}</h1>
+        <p className="mt-2 max-w-2xl text-sm text-muted">{t("Tous les e-mails que l'équipe SM Edu Travel vous a envoyés, avec leur date. Retrouvez ici chaque message, même si vous ne l'avez pas vu dans votre boîte mail.", "All the emails the SM Edu Travel team sent you, with their date. Find every message here, even if you did not see it in your inbox.")}</p>
+      </header>
 
       {error && <p className="mt-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-600">{error}</p>}
       {!mails && !error && <SkeletonRows rows={4} className="mt-6" />}
@@ -56,7 +56,7 @@ export default function StudentMailsPage() {
                 <span className="min-w-0">
                   <span className="flex flex-wrap items-center gap-2">
                     {!mail.read && <span className="rounded-full bg-brand px-2 py-0.5 text-[10px] font-bold text-white">{t("Nouveau", "New")}</span>}
-                    <span className={cn("text-sm", mail.read ? "font-semibold text-dark" : "font-extrabold text-dark")}>{mail.subject}</span>
+                    <span className={cn("text-sm", mail.read ? "font-medium text-dark" : "font-semibold text-dark")}>{mail.subject}</span>
                   </span>
                   <span className="mt-1 block text-xs text-muted">
                     {when(mail.sentAt)} · SM Edu Travel{mail.senderName ? ` (${mail.senderName})` : ""}

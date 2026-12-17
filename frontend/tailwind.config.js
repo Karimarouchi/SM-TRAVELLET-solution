@@ -16,7 +16,9 @@ export default {
       fontFamily: {
         display: ["Plus Jakarta Sans", "sans-serif"],
         body: ["Be Vietnam Pro", "sans-serif"],
-        caps: ["Space Grotesk", "sans-serif"]
+        caps: ["Space Grotesk", "sans-serif"],
+        // Espace étudiant : titres « carnet de voyage ».
+        voyage: ["Fraunces", "Georgia", "serif"]
       },
       borderRadius: {
         lg: "12px",

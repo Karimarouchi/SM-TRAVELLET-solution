@@ -106,3 +106,9 @@ html[data-area="clients"]::view-transition-new(admin-area) {
   100% { box-shadow: 0 0 0 0 rgb(124 58 237 / 0); background-color: transparent; }
 }
 .focus-flash { animation: focus-flash 3.2s ease-out; border-radius: 16px; }
+
+/* Curseur clignotant des cases de code (otp-code-input.tsx). */
+@keyframes otp-caret {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0; }
+}

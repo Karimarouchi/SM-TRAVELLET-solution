@@ -15,7 +15,8 @@ import {
   type VisaDocumentChecklistItem
 } from "@/lib/auth";
 import SeeAllButton from "@/components/ui/see-all-button";
-import type { RdvPipelineStudent } from "@/lib/auth";
+import { fetchRdvInterviews, type RdvPipelineStudent, type StudentInterview } from "@/lib/auth";
+import { InterviewCard } from "@/components/RdvInterviewsSection";
 import { SkeletonPage } from "@/components/ui/skeleton";
 import StaffVisaUploadButton from "@/components/StaffVisaUploadButton";
 import { useLanguage } from "@/lib/i18n";
@@ -816,6 +817,10 @@ export default function RdvDossiersPage() {
   const { applications, loaded, error, load } = useRdvData();
   const pipeline = useRdvPipeline();
   const [drawer, setDrawer] = useState<StageDrawerData | null>(null);
+  // Réunions d'orientation encore ouvertes : affichées en tête de la liste, avec « Programmer » sur place.
+  const [orientations, setOrientations] = useState<StudentInterview[]>([]);
+  const loadOrientations = () => fetchRdvInterviews().then((list) => setOrientations(list.filter((i) => i.status !== "COMPLETED"))).catch(() => undefined);
+  useEffect(() => { loadOrientations(); }, []);
 
   const board = useMemo(() => {
     const toApply = applications.filter((a) => a.status === "READY_TO_APPLY");
@@ -876,6 +881,21 @@ export default function RdvDossiersPage() {
         </aside>
       </div>
 
+      {orientations.length > 0 && (
+        <section id="orientations" className="mt-8 scroll-mt-24">
+          <h2 className="mb-1 flex items-center gap-2 font-display text-lg font-bold text-dark">
+            <GraduationCap className="h-5 w-5 text-brand" aria-hidden /> {t("Réunions d'orientation", "Orientation meetings")}
+            <span className="inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-brand/10 px-2 text-xs font-extrabold text-brand">{orientations.length}</span>
+          </h2>
+          <p className="mb-3 text-xs text-muted">{t("Première étape avec chaque nouvel étudiant : programmez la réunion, puis saisissez avec lui les universités (l'université de sa fiche est proposée, vous la validez, la changez ou en ajoutez).", "First step with every new student: schedule the meeting, then enter the universities with them (the university from their file is suggested; you confirm, change or add).")}</p>
+          <div className="space-y-3">
+            {orientations.map((interview) => (
+              <InterviewCard key={interview.id} interview={interview} onChanged={() => { loadOrientations(); load(); }} />
+            ))}
+          </div>
+        </section>
+      )}
+
       {board.open.length > 0 ? (
         <section id="candidatures" className="mt-8 scroll-mt-24">
           <h2 className="mb-3 flex items-center gap-2 font-display text-lg font-bold text-dark">
@@ -884,7 +904,7 @@ export default function RdvDossiersPage() {
           </h2>
           <StudentApplicationGroups applications={board.open} onChanged={load} />
         </section>
-      ) : (
+      ) : orientations.length > 0 ? null : (
         <p className="mt-8 rounded-[20px] border border-dashed border-line bg-white p-8 text-sm text-muted">
           {t("Aucune candidature universitaire à traiter pour l'instant.", "No university application to handle right now.")}
         </p>

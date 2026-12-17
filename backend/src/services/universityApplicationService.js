@@ -3,7 +3,6 @@ const countryRepo = require("../repositories/countryRepository");
 const universityRepo = require("../repositories/countryUniversityRepository");
 const countryUniversityService = require("./countryUniversityService");
 const choiceRepo = require("../repositories/universityChoiceRepository");
-const choiceService = require("./universityChoiceService");
 const interviewService = require("./studentInterviewService");
 const interviewRepo = require("../repositories/studentInterviewRepository");
 const paymentService = require("./paymentService");
@@ -154,7 +153,6 @@ async function checkAndAdvanceReadyToApply(studentId) {
   if (!preferredCountries.length) return;
   await shareValidatedDossierDocuments(studentId);
 
-  await choiceService.ensureInitialChoice(studentId);
   const choices = await choiceRepo.listActiveForStudent(studentId);
 
   let anyReady = false;
@@ -180,10 +178,11 @@ async function checkAndAdvanceReadyToApply(studentId) {
       });
     }
 
-    // Nouveau parcours : aucun vœu pour ce pays → entretien d'orientation avec un RDV, qui choisira l'université.
-    // (aussi quand toutes ses candidatures ont été refusées ou retirées, tant que le dossier n'est pas terminé)
+    // Nouveau parcours : aucun vœu en cours (dans aucun pays) → entretien d'orientation avec un RDV, qui choisira
+    // l'université (aussi quand toutes ses candidatures ont été refusées ou retirées, tant que le dossier n'est pas
+    // terminé). Des vœux dans un autre pays suffisent : le Gestionnaire a pu changer de pays pendant la réunion.
     if (
-      !choices.some((c) => c.country_id === country.id) &&
+      !choices.length &&
       !(await choiceRepo.hasLegacyChoice(studentId)) &&
       ["DOCUMENTS", "UNIVERSITY_APPLICATION"].includes(profile.dossier_stage || "DOCUMENTS") &&
       !(await appRepo.listForStudent(studentId)).some((a) => ["POSTPONED", "ACCEPTED"].includes(a.status))

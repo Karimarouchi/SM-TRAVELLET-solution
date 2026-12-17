@@ -145,8 +145,7 @@ function linksForRole(role: string | undefined, permissions: string[], t: (fr: s
   return [
     { label: t("Espace", "Dashboard"), href: "/espace" },
     { label: t("Profil", "Profile"), href: "/profil" },
-    { label: t("Documents", "Documents"), href: "/documents" },
-    { label: t("Accélérateur", "Accelerator"), href: "/accelerateur" }
+    { label: t("Documents", "Documents"), href: "/documents" }
   ];
 }
 

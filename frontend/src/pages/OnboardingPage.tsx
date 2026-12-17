@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 import { AnimatePresence, motion } from "motion/react";
 import { ReactNode, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowLeft, ArrowRight, Check, Globe2, GraduationCap, Lock, MapPinned, Sparkles, Wallet } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, Globe2, GraduationCap, Lock, MapPinned, Wallet } from "lucide-react";
 import "./onboarding.css";
 import PassportFields from "@/components/PassportFields";
 import { normalizePassportNumber, validatePassportExpiry, validatePassportNumber } from "@/lib/passport";
@@ -282,12 +282,12 @@ function Field({
     // min-w-0 : un champ ne doit jamais élargir la colonne de la grille (sinon
     // tous les champs débordent de la carte sur téléphone).
     <div className="block min-w-0 text-left">
-      <span className="mb-1.5 flex flex-wrap items-center gap-2 text-xs font-semibold uppercase tracking-wide text-mid">
+      <span className="mb-1.5 flex flex-wrap items-baseline gap-2 text-sm font-medium text-dark">
         {label}
         {required ? (
-          <span className="rounded-full bg-brand-light px-2 py-0.5 text-[10px] font-bold text-brand">Obligatoire</span>
+          <span className="text-brand" aria-label="obligatoire">*</span>
         ) : (
-          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-muted">Facultatif</span>
+          <span className="text-xs font-normal text-muted">facultatif</span>
         )}
       </span>
       {children}
@@ -310,7 +310,7 @@ function LockedValue({ value }: { value: string }) {
 }
 
 const inputClass =
-  "w-full rounded-xl border bg-white/90 px-3 py-2.5 text-sm outline-none transition-all placeholder:text-slate-400";
+  "w-full rounded-xl border bg-white/90 px-3 py-2.5 text-sm outline-none transition-[border-color,box-shadow] duration-150 placeholder:text-slate-400";
 
 function fieldInputClass(hasError?: boolean) {
   return cn(
@@ -508,9 +508,6 @@ export default function OnboardingPage() {
 
   return (
     <div className="onboarding-root">
-      <span className="ob-orb ob-orb-1" />
-      <span className="ob-orb ob-orb-2" />
-      <span className="ob-orb ob-orb-3" />
 
       <div className="relative z-10 my-auto w-full max-w-2xl px-4 py-10">
         <motion.div
@@ -519,12 +516,9 @@ export default function OnboardingPage() {
           transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
           className="text-center"
         >
-          <p className="inline-flex items-center justify-center gap-2 font-caps text-xs font-semibold uppercase tracking-[0.16em] text-violet-200">
-            <Sparkles className="h-3.5 w-3.5" />
-            Premier accès
-          </p>
-          <h1 className="mt-2 font-display text-3xl font-extrabold text-white md:text-4xl">
-            Complétez votre dossier, {session.user.prenom}
+          <p className="text-sm text-violet-200">Premier accès</p>
+          <h1 className="mt-2 font-voyage text-3xl font-medium text-white md:text-4xl">
+            Complétez votre dossier
           </h1>
           <p className="mx-auto mt-2 max-w-lg text-sm text-violet-100/80">
             Une carte à la fois. Suivant pour continuer, Terminer pour enregistrer tout le dossier.
@@ -568,19 +562,20 @@ export default function OnboardingPage() {
           initial={{ opacity: 0, y: 28 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.5, delay: 0.08, ease: [0.22, 1, 0.36, 1] }}
-          className="mt-5 overflow-visible rounded-[28px] border border-white/70 bg-white/95 p-6 shadow-[0_24px_60px_rgba(15,23,42,0.28)] backdrop-blur-xl md:p-8"
+          className="mt-5 overflow-visible rounded-[24px] bg-white p-6 shadow-[0_24px_60px_-20px_rgba(10,5,30,0.5)] md:p-8"
         >
           <div className="mb-5 flex items-center justify-center gap-3 text-left sm:justify-start">
             <motion.span
               key={current.title}
-              initial={{ scale: 0.7, rotate: -8 }}
-              animate={{ scale: 1, rotate: 0 }}
-              className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-violet-100 to-brand-light text-brand shadow-inner"
+              initial={{ scale: 0.9, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              transition={{ duration: 0.25, ease: [0.23, 1, 0.32, 1] }}
+              className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-light text-brand"
             >
               <Icon className="h-5 w-5" />
             </motion.span>
             <div>
-              <h2 className="font-display text-xl font-bold">{current.title}</h2>
+              <h2 className="font-display text-xl font-semibold text-dark">{current.title}</h2>
               <p className="text-xs text-muted">{current.text}</p>
             </div>
           </div>
@@ -699,12 +694,12 @@ export default function OnboardingPage() {
                   </div>
                   {countryName && (
                     <div className="rounded-2xl border border-violet-100 bg-violet-50/70 p-4">
-                      <p className="text-[11px] font-bold uppercase tracking-wide text-brand">Votre tarif</p>
+                      <p className="text-sm font-medium text-brand">Votre tarif</p>
                       {tariff && tariff.tranche1 !== null && tariff.tranche2 !== null ? (
                         <div className="mt-2 grid gap-2 sm:grid-cols-3">
-                          <p className="text-sm text-mid">Inscription <span className="block font-display text-lg font-extrabold text-dark">{formatMoney(tariff.tranche1, tariff.currency)}</span></p>
-                          <p className="text-sm text-mid">Visa <span className="block font-display text-lg font-extrabold text-dark">{formatMoney(tariff.tranche2, tariff.currency)}</span></p>
-                          <p className="text-sm text-mid">Total <span className="block font-display text-lg font-extrabold text-dark">{formatMoney(tariff.tranche1 + tariff.tranche2, tariff.currency)}</span></p>
+                          <p className="text-sm text-mid">Inscription <span className="block font-display text-lg font-semibold text-dark">{formatMoney(tariff.tranche1, tariff.currency)}</span></p>
+                          <p className="text-sm text-mid">Visa <span className="block font-display text-lg font-semibold text-dark">{formatMoney(tariff.tranche2, tariff.currency)}</span></p>
+                          <p className="text-sm text-mid">Total <span className="block font-display text-lg font-semibold text-dark">{formatMoney(tariff.tranche1 + tariff.tranche2, tariff.currency)}</span></p>
                         </div>
                       ) : (
                         <p className="mt-1 text-xs text-muted">{programmeLevels.length && !levelId ? "Choisissez un niveau pour voir le tarif." : "Aucun tarif n'est encore défini pour ce choix."}</p>
@@ -787,7 +782,7 @@ export default function OnboardingPage() {
                                       onClick={() => toggleTestLang(item.id)}
                                       className={`rounded-full border px-4 py-1.5 text-xs font-semibold transition-colors ${
                                         active
-                                          ? "border-brand bg-brand text-white shadow-md shadow-brand/25"
+                                          ? "border-brand bg-brand text-white"
                                           : "border-line bg-white text-mid hover:border-brand/40 hover:bg-brand-light"
                                       }`}
                                     >
@@ -927,7 +922,6 @@ export default function OnboardingPage() {
           <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
             <motion.button
               type="button"
-              whileHover={step === 0 ? undefined : { scale: 1.02 }}
               whileTap={step === 0 ? undefined : { scale: 0.98 }}
               onClick={goBack}
               disabled={step === 0}
@@ -940,21 +934,19 @@ export default function OnboardingPage() {
             {isLast ? (
               <motion.button
                 type="button"
-                whileHover={{ scale: 1.03 }}
                 whileTap={{ scale: 0.98 }}
                 onClick={finish}
                 disabled={loading}
-                className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-brand to-brand-dark px-6 py-2.5 text-sm font-bold text-white shadow-lg shadow-brand/30 disabled:opacity-70"
+                className="inline-flex items-center gap-2 rounded-full bg-brand px-6 py-2.5 text-sm font-semibold text-white transition-colors duration-150 hover:bg-brand-dark disabled:opacity-70"
               >
-                {loading ? "Enregistrement..." : "Terminer"}
+                {loading ? "Enregistrement…" : "Terminer"}
               </motion.button>
             ) : (
               <motion.button
                 type="button"
-                whileHover={{ scale: 1.03 }}
                 whileTap={{ scale: 0.98 }}
                 onClick={goNext}
-                className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-brand to-brand-dark px-6 py-2.5 text-sm font-bold text-white shadow-lg shadow-brand/30"
+                className="inline-flex items-center gap-2 rounded-full bg-brand px-6 py-2.5 text-sm font-semibold text-white transition-colors duration-150 hover:bg-brand-dark"
               >
                 Suivant
                 <ArrowRight className="h-4 w-4" />

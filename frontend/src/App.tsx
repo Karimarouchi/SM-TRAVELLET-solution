@@ -6,7 +6,6 @@ import { AuthSwitch } from "@/components/ui/auth-switch";
 import AppLayout from "@/pages/AppLayout";
 import EspacePage from "@/pages/EspacePage";
 import ProfilePage from "@/pages/ProfilePage";
-import AcceleratorPage from "@/pages/AcceleratorPage";
 import DocumentsPage from "@/pages/DocumentsPage";
 import OnboardingPage from "@/pages/OnboardingPage";
 import VerifyEmailPage from "@/pages/VerifyEmailPage";
@@ -59,7 +58,8 @@ export default function App() {
           <Route path="/espace" element={<EspacePage />} />
           <Route path="/profil" element={<ProfilePage />} />
           <Route path="/documents" element={<DocumentsPage />} />
-          <Route path="/accelerateur" element={<AcceleratorPage />} />
+          {/* Ancien « Accélérateur » (supprimé) : les anciens liens ramènent à l'Espace. */}
+          <Route path="/accelerateur" element={<Navigate to="/espace" replace />} />
           <Route path="/admin" element={<AdminPage />} />
           <Route path="/admin/sales" element={<AdminSalesPage />} />
           <Route path="/admin/finance" element={<AdminFinancePage />} />

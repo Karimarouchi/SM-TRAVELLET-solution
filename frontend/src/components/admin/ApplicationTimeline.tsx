@@ -76,6 +76,7 @@ function fmtDateTime(value: string | null) {
 export default function ApplicationTimeline({
   applications,
   canAct,
+  canActOn,
   canDelete = false,
   canMarkTranslation = false,
   collapsible = false,
@@ -83,6 +84,8 @@ export default function ApplicationTimeline({
 }: {
   applications: UniversityApplication[];
   canAct: boolean;
+  /** Décision carte par carte (prioritaire sur canAct) : ex. le Gestionnaire n'agit que sur ses candidatures. */
+  canActOn?: (app: UniversityApplication) => boolean;
   /** Conseiller(ère) commercial(e) / admin : retire une candidature déposée, tant qu'elle n'est pas acceptée. */
   canDelete?: boolean;
   /** Conseiller(ère) commercial(e) / admin : confirme la fin de la traduction des documents. */
@@ -102,7 +105,7 @@ export default function ApplicationTimeline({
   return (
     <div className="space-y-3">
       {applications.map((app) => (
-        <ApplicationCard key={app.id} app={app} canAct={canAct} canDelete={canDelete} canMarkTranslation={canMarkTranslation} collapsible={collapsible} onChanged={onChanged} />
+        <ApplicationCard key={app.id} app={app} canAct={canActOn ? canActOn(app) : canAct} canDelete={canDelete} canMarkTranslation={canMarkTranslation} collapsible={collapsible} onChanged={onChanged} />
       ))}
     </div>
   );

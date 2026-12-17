@@ -77,6 +77,41 @@ async function destination(req, res) {
   }
 }
 
+// Espace étudiant : « Préparer mon départ » et reçus de paiement (PDF).
+const extras = require("../services/studentExtrasService");
+async function departure(req, res) {
+  try { res.json(await extras.getDeparture(req.auth)); } catch (error) { handle(res, error); }
+}
+async function departureItem(req, res) {
+  try { res.json(await extras.setDepartureItem(req.auth, String(req.params.key || ""), Boolean(req.body?.done))); } catch (error) { handle(res, error); }
+}
+async function departureDate(req, res) {
+  try { res.json(await extras.setDepartureDate(req.auth, req.body?.date || null)); } catch (error) { handle(res, error); }
+}
+async function receipt(req, res) {
+  try {
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader("Content-Disposition", `inline; filename="recu-${String(req.params.id).slice(0, 8)}.pdf"`);
+    await extras.renderReceipt(req.auth, req.params.id, res);
+  } catch (error) {
+    // PDF déjà commencé : on ne peut plus répondre en JSON, on ferme proprement.
+    if (res.headersSent) return res.end();
+    res.removeHeader("Content-Disposition");
+    res.setHeader("Content-Type", "application/json");
+    handle(res, error);
+  }
+}
+
+// L'étudiant a vu l'écran de bienvenue de son espace (il ne s'affiche plus).
+async function welcomeSeen(req, res) {
+  try {
+    await require("../../db").query("UPDATE student_profiles SET welcome_seen_at = COALESCE(welcome_seen_at, NOW()) WHERE user_id = $1", [req.auth.sub]);
+    res.json({ ok: true });
+  } catch (error) {
+    handle(res, error);
+  }
+}
+
 async function staffProfile(req, res) {
   try {
     res.json(await studentService.staffUpdateProfile(req.auth, req.params.id, req.body || {}));
@@ -93,4 +128,4 @@ async function profileHistory(req, res) {
   }
 }
 
-module.exports = { staffProfile, profileHistory, me, detail, onboarding, identity, avatar, list, assign, blockers, destination };
+module.exports = { departure, departureItem, departureDate, receipt, welcomeSeen, staffProfile, profileHistory, me, detail, onboarding, identity, avatar, list, assign, blockers, destination };

@@ -153,6 +153,21 @@ async function createCode(auth, payload) {
 
 // Vérifie qu'un code est utilisable AVANT de créer le compte étudiant, pour
 // ne jamais rejeter l'inscription après coup (compte déjà créé).
+// Vérification en direct du code pendant l'inscription (page publique). Ne dit que l'essentiel :
+// code valide (avec le prénom du conseiller, pour accueillir l'étudiant) ou la raison du refus.
+// Les essais faux sont limités par adresse (voir la route).
+async function checkCode(rawCode) {
+  const code = String(rawCode || "").trim().toUpperCase();
+  const pattern = new RegExp(`^SM-[${ALPHABET}]{6}$`);
+  if (!pattern.test(code)) return { valid: false, reason: "unknown", message: "Ce code n'existe pas." };
+  const existing = await salesCodeRepo.findByCode(code);
+  if (!existing) return { valid: false, reason: "unknown", message: "Ce code n'existe pas." };
+  if (existing.used) return { valid: false, reason: "used", message: "Ce code a déjà été utilisé." };
+  if (existing.expires_at && new Date(existing.expires_at) <= new Date()) return { valid: false, reason: "expired", message: "Ce code a expiré : demandez-en un nouveau à votre conseiller(ère)." };
+  const advisor = existing.sales_id ? await require("../repositories/userRepository").findById(existing.sales_id) : null;
+  return { valid: true, advisorFirstName: advisor?.prenom ? String(advisor.prenom).trim() : null };
+}
+
 async function assertCodeUsable(rawCode) {
   if (!rawCode) return;
   const code = String(rawCode).trim().toUpperCase();
@@ -205,7 +220,7 @@ async function applyCodeToNewStudent(userId, rawCode) {
   return claimed;
 }
 
-module.exports = {
+module.exports = { checkCode,
   listForSales,
   createCode,
   assertCodeUsable,

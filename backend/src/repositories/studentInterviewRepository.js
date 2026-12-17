@@ -1,10 +1,12 @@
 const { query } = require("../../db");
 
 const SELECT = `
-  SELECT si.*, c.name AS country_name, u.prenom, u.nom, u.email, r.prenom AS rdv_prenom, r.nom AS rdv_nom, r.email AS rdv_email, rp.phone AS rdv_phone
+  SELECT si.*, c.name AS country_name, u.prenom, u.nom, u.email, r.prenom AS rdv_prenom, r.nom AS rdv_nom, r.email AS rdv_email, rp.phone AS rdv_phone,
+         sp.target_university AS proposed_university, sp.target_field AS proposed_field
   FROM student_interviews si
   JOIN countries c ON c.id = si.country_id
   JOIN users u ON u.id = si.student_id
+  LEFT JOIN student_profiles sp ON sp.user_id = si.student_id
   LEFT JOIN users r ON r.id = si.rdv_id
   LEFT JOIN sales_profiles rp ON rp.user_id = si.rdv_id`;
 

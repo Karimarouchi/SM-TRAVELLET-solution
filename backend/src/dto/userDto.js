@@ -80,7 +80,9 @@ function studentProfileDto(row) {
     assignedSalesId: row.assigned_sales_id || null,
     assignedSalesName: "",
     lockedFields: lockedFieldsFromRow(row),
-    dossierStage: row.dossier_stage || "DOCUMENTS"
+    dossierStage: row.dossier_stage || "DOCUMENTS",
+    // Écran de bienvenue de l'espace étudiant déjà vu (null = première visite).
+    welcomeSeenAt: row.welcome_seen_at || null
   };
 }
 

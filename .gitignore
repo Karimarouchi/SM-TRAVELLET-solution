@@ -27,3 +27,6 @@ frontend/vite.log
 backend/uploads/whatsapp/*
 # Documents RH (fiches de paie, CIN, contrats, signature) : données personnelles, jamais dans git
 backend/uploads/hr/
+
+# Skills de design (code tiers, installées en local pour Claude Code ; non versionnées)
+.claude/skills/

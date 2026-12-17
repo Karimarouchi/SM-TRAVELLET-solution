@@ -3,10 +3,13 @@ import { DEMO_ACCOUNT, login, postLoginPath, register } from "@/lib/auth";
 import { useLanguage } from "@/lib/i18n";
 import { DatePickerField } from "@/components/ui/date-picker";
 import { EMPTY_PHONE, PhoneField, toInternational, type PhoneValue } from "@/components/ui/phone-field";
-import { ArrowLeft, CalendarDays as CalendarIcon, DoorClosed, DoorOpen, KeyRound, Lock, Mail, PersonStanding, User, UserX } from "lucide-react";
+import { ArrowLeft, CalendarDays as CalendarIcon, DoorClosed, DoorOpen, Mail, PersonStanding, User, UserX } from "lucide-react";
 import { FormEvent, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { VITRINE_URL } from "@/lib/site";
+import AdvisorCodeField from "@/components/ui/advisor-code-field";
+import PasswordFloorField, { type FloorPlay } from "@/components/ui/password-floor-field";
+import SignupSubmit, { type SignupPhase } from "@/components/ui/signup-submit";
 import "./auth-switch.css";
 
 type Mode = "login" | "register";
@@ -26,6 +29,12 @@ export function AuthSwitch({ defaultMode = "login" }: AuthSwitchProps) {
   const presetCode = (searchParams.get("code") || "").trim().toUpperCase();
   const [phone, setPhone] = useState<PhoneValue>(EMPTY_PHONE);
   const [loginAnim, setLoginAnim] = useState<"idle" | "success" | "fail">("idle");
+  // Animation des champs mot de passe (sol qui casse / coche verte), voir password-floor-field.tsx.
+  const [loginPw, setLoginPw] = useState<FloorPlay>(null);
+  const [signupPw, setSignupPw] = useState<FloorPlay>(null);
+  const [signupPw2, setSignupPw2] = useState<FloorPlay>(null);
+  const [signupPhase, setSignupPhase] = useState<SignupPhase>("idle");
+  const [signupEmail, setSignupEmail] = useState("");
 
   async function onSignIn(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -35,9 +44,11 @@ export function AuthSwitch({ defaultMode = "login" }: AuthSwitchProps) {
     try {
       const session = await login(String(form.get("email") || ""), String(form.get("password") || ""));
       setLoginAnim("success");
+      setLoginPw({ kind: "success", id: Date.now() });
       window.setTimeout(() => navigate(postLoginPath(session)), 950);
     } catch (err) {
       setLoginAnim("fail");
+      setLoginPw({ kind: "fail", id: Date.now() });
       window.setTimeout(() => {
         setLoginAnim("idle");
         setLoading(false);
@@ -50,12 +61,31 @@ export function AuthSwitch({ defaultMode = "login" }: AuthSwitchProps) {
     event.preventDefault();
     setError("");
     const internationalPhone = toInternational(phone);
+    const form = new FormData(event.currentTarget);
+    // Mot de passe : mêmes règles que le serveur (8 caractères minimum, confirmation identique).
+    // Refusé : le champ concerné casse et ses points tombent, comme à la connexion. L'animation se joue
+    // même si un autre champ est aussi en erreur ; le message affiché reste celui du premier champ fautif.
+    const password = String(form.get("password") || "");
+    const passwordConfirm = String(form.get("passwordConfirm") || "");
+    let passwordError = "";
+    if (password.length < 8) {
+      const id = Date.now();
+      setSignupPw({ kind: "fail", id });
+      if (passwordConfirm) setSignupPw2({ kind: "fail", id, focus: false });
+      passwordError = t("Le mot de passe doit contenir au moins 8 caractères.", "The password must be at least 8 characters long.");
+    } else if (password !== passwordConfirm) {
+      setSignupPw2({ kind: "fail", id: Date.now() });
+      passwordError = t("Les mots de passe ne correspondent pas.", "The passwords do not match.");
+    }
     if (!/^\+\d{8,15}$/.test(internationalPhone)) {
       setError(t("Numéro de téléphone invalide.", "Invalid phone number."));
       return;
     }
+    if (passwordError) {
+      setError(passwordError);
+      return;
+    }
     setLoading(true);
-    const form = new FormData(event.currentTarget);
     try {
       const salesCode = String(form.get("salesCode") || "").trim();
       if (!salesCode) {
@@ -63,20 +93,31 @@ export function AuthSwitch({ defaultMode = "login" }: AuthSwitchProps) {
         setLoading(false);
         return;
       }
+      setSignupEmail(String(form.get("email") || "").trim());
+      setSignupPhase("loading");
+      const started = Date.now();
       const session = await register({
         prenom: String(form.get("prenom") || ""),
         nom: String(form.get("nom") || ""),
         email: String(form.get("email") || ""),
         dateNaissance: String(form.get("dateNaissance") || ""),
         phone: internationalPhone,
-        password: String(form.get("password") || ""),
-        passwordConfirm: String(form.get("passwordConfirm") || ""),
+        password,
+        passwordConfirm,
         salesCode
       });
-      navigate(postLoginPath(session));
+      // Le cercle tourne au moins un instant, comme dans la vidéo, même si le serveur répond très vite.
+      await new Promise((resolve) => window.setTimeout(resolve, Math.max(0, 700 - (Date.now() - started))));
+      // Compte créé : coche verte dans les deux champs mot de passe, l'enveloppe part, le cercle devient vert,
+      // puis la page de vérification de l'email s'ouvre.
+      const id = Date.now();
+      setSignupPw({ kind: "success", id });
+      setSignupPw2({ kind: "success", id });
+      setSignupPhase("sent");
+      window.setTimeout(() => navigate(postLoginPath(session)), 2100);
     } catch (err) {
+      setSignupPhase("idle");
       setError(err instanceof Error ? err.message : t("Une erreur est survenue.", "Something went wrong."));
-    } finally {
       setLoading(false);
     }
   }
@@ -110,10 +151,7 @@ export function AuthSwitch({ defaultMode = "login" }: AuthSwitchProps) {
                 <span className="as-icon"><Mail size={18} /></span>
                 <input name="email" type="email" placeholder="Email" required autoComplete="email" />
               </div>
-              <div className="as-input-field">
-                <span className="as-icon"><Lock size={18} /></span>
-                <input name="password" type="password" placeholder={t("Mot de passe", "Password")} required autoComplete="current-password" />
-              </div>
+              <PasswordFloorField play={loginPw} name="password" placeholder={t("Mot de passe", "Password")} autoComplete="current-password" />
               <div className="as-forgot-row">
                 <button
                   type="button"
@@ -174,36 +212,14 @@ export function AuthSwitch({ defaultMode = "login" }: AuthSwitchProps) {
                 <span className="as-icon"><CalendarIcon size={18} /></span>
                 <DatePickerField name="dateNaissance" required bare />
               </div>
-              <div className="as-input-field">
-                <span className="as-icon"><Lock size={18} /></span>
-                <input name="password" type="password" placeholder={t("Mot de passe", "Password")} required minLength={8} autoComplete="new-password" />
-              </div>
-              <div className="as-input-field">
-                <span className="as-icon"><Lock size={18} /></span>
-                <input name="passwordConfirm" type="password" placeholder={t("Confirmer le mot de passe", "Confirm password")} required minLength={8} autoComplete="new-password" />
-              </div>
+              <PasswordFloorField play={signupPw} name="password" placeholder={t("Mot de passe", "Password")} autoComplete="new-password" minLength={8} />
+              <PasswordFloorField play={signupPw2} name="passwordConfirm" placeholder={t("Confirmer le mot de passe", "Confirm password")} autoComplete="new-password" minLength={8} />
 
               {/* Le code envoyé par le conseiller(ère) commercial(e) est obligatoire : sans lui, pas d'inscription. */}
-              <div className="as-input-field">
-                <span className="as-icon"><KeyRound size={18} /></span>
-                <input
-                  name="salesCode"
-                  type="text"
-                  required
-                  defaultValue={presetCode}
-                  placeholder={t("Code du conseiller(ère) commercial(e)", "Advisor code")}
-                  aria-label={t("Code d'inscription reçu de votre conseiller(ère) commercial(e)", "Registration code from your advisor")}
-                  autoComplete="off"
-                  autoCapitalize="characters"
-                  spellCheck={false}
-                  style={{ textTransform: "uppercase" }}
-                />
-              </div>
+              <AdvisorCodeField initialCode={presetCode} />
 
               {error && isSignUp && <p className="as-error">{error}</p>}
-              <button type="submit" className="as-btn" disabled={loading}>
-                {loading && isSignUp ? "..." : t("S'inscrire", "Sign up")}
-              </button>
+              <SignupSubmit phase={signupPhase} email={signupEmail} />
             </form>
           </div>
         </div>

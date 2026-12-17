@@ -480,10 +480,8 @@ async function saveOnboarding(userId, body) {
   }
   if (phoneChanged) await whatsappService.linkStudentByPhone(userId, fields.phone);
 
-  // L'université visée dans la fiche devient le premier vœu de candidature.
-  await require("./universityChoiceService").ensureInitialChoice(userId).catch(() => undefined);
-
-  // Sans université : le conseiller choisit tout de suite le Gestionnaire de dossiers (réunion d'orientation).
+  // Réunion d'orientation dans tous les cas : l'université écrite dans la fiche n'est qu'une proposition,
+  // que le Gestionnaire de dossiers valide, change ou complète pendant la réunion.
   if (firstOnboarding) {
     await require("./studentInterviewService").startOrientation(userId).catch((err) => {
       require("../logger").error("Entretien d'orientation non créé à l'onboarding", { userId, message: err.message });

@@ -184,6 +184,27 @@ const authBruteForceLimiter = process.env.NODE_ENV === "production"
     })
   : (_req, _res, next) => next();
 
+// Vérification en direct du code conseiller sur la page d'inscription : 5 codes faux par adresse
+// toutes les 15 minutes (un code valide ne compte pas). Deviner un code au hasard devient impossible.
+const salesCodeCheckLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 5,
+  skipSuccessfulRequests: true,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { valid: false, reason: "limit", message: "Trop d'essais. Réessayez dans 15 minutes, ou demandez votre code à votre conseiller(ère)." }
+});
+app.get("/api/public/sales-codes/:code/check", salesCodeCheckLimiter, async (req, res) => {
+  try {
+    const result = await require("./services/salesCodeService").checkCode(req.params.code);
+    // Code faux : combien d'essais il reste avant le blocage de 15 minutes (affiché comme dans la vidéo de référence).
+    if (!result.valid && req.rateLimit) result.attemptsLeft = Math.max(0, req.rateLimit.remaining);
+    res.status(result.valid ? 200 : 404).json(result);
+  } catch (error) {
+    res.status(500).json({ valid: false, reason: "error", message: "Vérification impossible pour le moment." });
+  }
+});
+
 app.post("/api/auth/register", authController.register);
 app.post("/api/auth/login", authBruteForceLimiter, authController.login);
 app.post("/api/auth/logout", requireAuth, authController.logout);
@@ -200,6 +221,11 @@ app.get("/api/students/me", requireAuth, requireRoles("STUDENT"), studentControl
 app.put("/api/students/me/onboarding", requireAuth, requireRoles("STUDENT"), studentController.onboarding);
 app.patch("/api/students/me/identity", requireAuth, requireRoles("STUDENT"), studentController.identity);
 app.post("/api/students/me/avatar", requireAuth, requireRoles("STUDENT"), studentController.avatar);
+app.post("/api/students/me/welcome-seen", requireAuth, requireRoles("STUDENT"), studentController.welcomeSeen);
+app.get("/api/students/me/departure", requireAuth, requireRoles("STUDENT"), studentController.departure);
+app.put("/api/students/me/departure/items/:key", requireAuth, requireRoles("STUDENT"), studentController.departureItem);
+app.put("/api/students/me/departure/date", requireAuth, requireRoles("STUDENT"), studentController.departureDate);
+app.get("/api/students/me/payments/:id/receipt", requireAuth, requireRoles("STUDENT"), studentController.receipt);
 app.get("/api/students", requireAuth, requireRoles("SALES", "ADMIN"), studentController.list);
 app.get("/api/students/:id/application-blockers", requireAuth, requireRoles("SALES", "ADMIN"), studentController.blockers);
 app.get("/api/students/:id", requireAuth, requireRoles("SALES", "ADMIN", "RDV"), studentController.detail);
