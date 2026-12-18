@@ -168,13 +168,32 @@ async function getInsights() {
   return { postponed: post, acceptance, visa, delays, finances: fin, commissions: comm, newStudents: students, withoutRdv: noRdv };
 }
 
-// Étudiants arrivés au bout, par université : université ET visa acceptés.
-// L'année est celle de l'acceptation du visa. Sans année : depuis le début.
+// Statistiques par université :
+//  - universities : étudiants arrivés au bout (université ET visa acceptés), année = acceptation du visa ;
+//  - acceptations / refus : candidatures décidées par l'université (année = décision de la candidature).
+// Le comptage est en candidatures (COUNT) pour acceptations/refus, en étudiants distincts pour « partis ».
 async function universitySuccess(yearValue) {
   const parsed = Number(yearValue);
   const year = Number.isInteger(parsed) && parsed >= 2000 && parsed <= 2100 ? parsed : null;
-  const decidedOn = "COALESCE(ua.visa_decision_at, ua.updated_at)";
-  const [universities, years] = await Promise.all([
+  const visaDecidedOn = "COALESCE(ua.visa_decision_at, ua.updated_at)";
+  const appDecidedOn = "COALESCE(ua.decision_at, ua.updated_at)";
+  const mapRow = (row) => ({ id: row.id, name: row.name, countryId: row.country_id, countryName: row.country_name, conventionnee: row.conventionnee, gender: row.gender, total: row.total });
+  // Candidatures décidées par l'université, pour un statut donné (ACCEPTED ou REJECTED).
+  const decidedBy = (status) =>
+    query(
+      `SELECT cu.id, cu.name, c.id AS country_id, c.name AS country_name, (cu.source = 'ADMIN') AS conventionnee,
+              COALESCE(sp.gender, '') AS gender, COUNT(*)::int AS total
+       FROM university_applications ua
+       JOIN country_universities cu ON cu.id = ua.university_id
+       JOIN countries c ON c.id = ua.country_id
+       LEFT JOIN student_profiles sp ON sp.user_id = ua.student_id
+       WHERE ua.status = $2
+         AND ($1::int IS NULL OR EXTRACT(YEAR FROM ${appDecidedOn})::int = $1)
+       GROUP BY cu.id, cu.name, c.id, c.name, cu.source, sp.gender
+       ORDER BY total DESC, cu.name`,
+      [year, status]
+    );
+  const [universities, acceptations, refus, years] = await Promise.all([
     query(
       `SELECT cu.id, cu.name, c.id AS country_id, c.name AS country_name, (cu.source = 'ADMIN') AS conventionnee,
               COALESCE(sp.gender, '') AS gender, COUNT(DISTINCT ua.student_id)::int AS total
@@ -183,22 +202,28 @@ async function universitySuccess(yearValue) {
        JOIN countries c ON c.id = ua.country_id
        LEFT JOIN student_profiles sp ON sp.user_id = ua.student_id
        WHERE ua.status = 'ACCEPTED' AND ua.visa_status = 'ACCEPTED'
-         AND ($1::int IS NULL OR EXTRACT(YEAR FROM ${decidedOn})::int = $1)
+         AND ($1::int IS NULL OR EXTRACT(YEAR FROM ${visaDecidedOn})::int = $1)
        GROUP BY cu.id, cu.name, c.id, c.name, cu.source, sp.gender
        ORDER BY total DESC, cu.name`,
       [year]
     ),
+    decidedBy("ACCEPTED"),
+    decidedBy("REJECTED"),
+    // Années disponibles : décision de candidature (acceptée/refusée) ou acceptation du visa.
     query(
-      `SELECT DISTINCT EXTRACT(YEAR FROM ${decidedOn})::int AS year
-       FROM university_applications ua
-       WHERE ua.status = 'ACCEPTED' AND ua.visa_status = 'ACCEPTED'
-       ORDER BY year DESC`
+      `SELECT DISTINCT y FROM (
+         SELECT EXTRACT(YEAR FROM ${appDecidedOn})::int AS y FROM university_applications ua WHERE ua.status IN ('ACCEPTED','REJECTED')
+         UNION
+         SELECT EXTRACT(YEAR FROM ${visaDecidedOn})::int AS y FROM university_applications ua WHERE ua.status = 'ACCEPTED' AND ua.visa_status = 'ACCEPTED'
+       ) t WHERE y IS NOT NULL ORDER BY y DESC`
     )
   ]);
   return {
     year,
-    years: years.rows.map((row) => row.year),
-    universities: universities.rows.map((row) => ({ id: row.id, name: row.name, countryId: row.country_id, countryName: row.country_name, conventionnee: row.conventionnee, gender: row.gender, total: row.total }))
+    years: years.rows.map((row) => row.y),
+    universities: universities.rows.map(mapRow),
+    acceptations: acceptations.rows.map(mapRow),
+    refus: refus.rows.map(mapRow)
   };
 }
 

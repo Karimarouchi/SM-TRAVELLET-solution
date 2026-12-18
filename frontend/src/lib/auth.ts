@@ -659,10 +659,13 @@ export async function fetchAdminInsights(): Promise<AdminInsights> {
   return request<AdminInsights>("/api/admin/insights");
 }
 
+export type UniversityStat = { id: string; name: string; countryId: string; countryName: string; conventionnee: boolean; gender: "MALE" | "FEMALE" | ""; total: number };
 export type UniversitySuccess = {
   year: number | null;
   years: number[];
-  universities: Array<{ id: string; name: string; countryId: string; countryName: string; conventionnee: boolean; gender: "MALE" | "FEMALE" | ""; total: number }>;
+  universities: UniversityStat[];
+  acceptations: UniversityStat[];
+  refus: UniversityStat[];
 };
 
 export type UniversityStudent = { id: string; name: string; gender: "MALE" | "FEMALE" | ""; fieldOfStudy: string; countryName: string; visaDecisionAt: string | null };

@@ -143,7 +143,72 @@ function Card({ icon: Icon, title, tone, children, delay = 0, className, onOpen,
 const money = (value: number, currency: string) =>
   `${value.toLocaleString("fr-FR", { maximumFractionDigits: 0 })} ${currency === "EUR" ? "€" : currency === "TND" ? "DT" : currency}`;
 
-// Étudiants arrivés au bout par université (université et visa acceptés), filtrés par année.
+// Classements par université : acceptations / refus (candidatures), et étudiants partis (univ + visa).
+type UniRow = { id: string; name: string; countryId: string; countryName: string; conventionnee: boolean; total: number };
+const uniInitials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || "?";
+const uniRankTone = (i: number) => i === 0 ? "bg-amber-100 text-amber-700 ring-1 ring-amber-200" : i === 1 ? "bg-slate-200 text-slate-700" : i === 2 ? "bg-orange-100 text-orange-700" : "bg-slate-100 text-slate-500";
+
+// Un classement d'universités (bloc acceptations, refus ou partis).
+function UniRanking({ rows, limit, accent, unit, onRowClick }: {
+  rows: UniRow[];
+  limit: number;
+  accent: "emerald" | "rose";
+  unit: string;
+  onRowClick?: (row: UniRow) => void;
+}) {
+  const shown = rows.slice(0, limit);
+  const top = shown[0]?.total || 0;
+  const total = rows.reduce((s, r) => s + r.total, 0);
+  const palette = accent === "emerald"
+    ? { avatar: "from-emerald-50 to-teal-100 text-emerald-700", bar: "from-emerald-400 to-teal-500", share: "text-emerald-700", hover: "hover:border-emerald-300 focus-visible:outline-emerald-500", chevron: "group-hover:text-emerald-500" }
+    : { avatar: "from-rose-50 to-red-100 text-rose-700", bar: "from-rose-400 to-red-500", share: "text-rose-600", hover: "hover:border-rose-300 focus-visible:outline-rose-500", chevron: "group-hover:text-rose-500" };
+  if (shown.length === 0) {
+    return <p className="rounded-2xl border border-dashed border-line py-6 text-center text-xs text-muted">Aucune université ne correspond.</p>;
+  }
+  return (
+    <ol className="space-y-2.5">
+      {shown.map((row, i) => {
+        const share = total > 0 ? Math.round((row.total / total) * 100) : 0;
+        const Tag = onRowClick ? "button" : "div";
+        return (
+          <li key={row.id} className="min-w-0">
+            <Tag
+              {...(onRowClick ? { type: "button" as const, onClick: () => onRowClick(row), title: "Voir la liste des étudiants" } : {})}
+              className={cn(
+                "group flex w-full min-w-0 items-center gap-3 rounded-2xl border border-line bg-white p-3 text-left transition",
+                onRowClick && cn("hover:-translate-y-0.5 hover:shadow-md focus-visible:outline focus-visible:outline-2", palette.hover)
+              )}
+            >
+              <span className={cn("flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[11px] font-extrabold", uniRankTone(i))}>{i + 1}</span>
+              <span className={cn("flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br font-display text-xs font-extrabold", palette.avatar)}>{uniInitials(row.name)}</span>
+              <div className="min-w-0 flex-1">
+                <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                  <span className="min-w-0 max-w-full truncate text-sm font-bold text-dark" title={row.name}>{row.name}</span>
+                  {row.conventionnee && (
+                    <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700 ring-1 ring-emerald-200">
+                      <BadgeCheck className="h-3 w-3" /> Conventionnée
+                    </span>
+                  )}
+                </div>
+                <p className="mt-0.5 flex items-center gap-1 text-[11px] text-muted"><MapPin className="h-3 w-3" aria-hidden />{row.countryName}</p>
+                <div className="mt-2 flex items-center gap-2">
+                  <div className="min-w-0 flex-1"><Bar percent={top > 0 ? (row.total / top) * 100 : 0} className={cn("bg-gradient-to-r", palette.bar)} /></div>
+                  <span className={cn("shrink-0 text-[10px] font-bold", palette.share)}>{share}%</span>
+                </div>
+              </div>
+              <div className="shrink-0 text-right">
+                <p className="font-display text-xl font-extrabold leading-none text-dark">{row.total}</p>
+                <p className="mt-1 text-[10px] font-semibold text-muted">{unit}{unit !== "refus" && row.total > 1 ? "s" : ""}</p>
+              </div>
+              {onRowClick && <ChevronRight className={cn("h-4 w-4 shrink-0 text-slate-300 transition group-hover:translate-x-0.5", palette.chevron)} aria-hidden />}
+            </Tag>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
 function UniversitySuccessCard() {
   const [year, setYear] = useState<number | null>(null);
   const [data, setData] = useState<UniversitySuccess | null>(null);
@@ -158,7 +223,8 @@ function UniversitySuccessCard() {
       .catch((err) => setError(err instanceof Error ? err.message : "Statistique indisponible."));
   }, [year]);
 
-  const [tab, setTab] = useState<"all" | "conv" | "non">("all");
+  const [view, setView] = useState<"decisions" | "partis">("decisions");
+  const [conv, setConv] = useState<"all" | "conv" | "non">("all");
   const [countryId, setCountryId] = useState("");
   const [gender, setGender] = useState<"" | "MALE" | "FEMALE" | "NONE">("");
   const [search, setSearch] = useState("");
@@ -180,58 +246,70 @@ function UniversitySuccessCard() {
     }
   };
 
-  // Une ligne par université : les comptes par genre sont additionnés après filtrage.
-  const raw = data?.universities || [];
-  const countries = [...new Map(raw.map((r) => [r.countryId, r.countryName])).entries()].sort((a, b) => a[1].localeCompare(b[1], "fr"));
+  // Filtre + fusion des lignes (une par université, les genres additionnés) pour une liste brute.
   const q = search.trim().toLowerCase();
-  const filteredRaw = raw.filter((r) =>
-    (!countryId || r.countryId === countryId) &&
-    (!gender || (gender === "NONE" ? r.gender === "" : r.gender === gender)) &&
-    (!q || r.name.toLowerCase().includes(q))
-  );
-  const merged = new Map<string, { id: string; name: string; countryName: string; conventionnee: boolean; total: number }>();
-  for (const r of filteredRaw) {
-    const row = merged.get(r.id) || { id: r.id, name: r.name, countryName: r.countryName, conventionnee: r.conventionnee, total: 0 };
-    row.total += r.total;
-    merged.set(r.id, row);
-  }
-  const allRows = [...merged.values()].sort((a, b) => b.total - a.total || a.name.localeCompare(b.name, "fr"));
-  const count = (list: typeof allRows) => list.reduce((sum, row) => sum + row.total, 0);
-  const rows = tab === "conv" ? allRows.filter((r) => r.conventionnee) : tab === "non" ? allRows.filter((r) => !r.conventionnee) : allRows;
-  const total = count(rows);
-  const top = rows[0]?.total || 0;
-  const convTotal = count(rows.filter((r) => r.conventionnee));
-  const summary = [
-    { label: rows.length > 1 ? "universités" : "université", value: String(rows.length) },
-    { label: "pays", value: String(new Set(rows.map((r) => r.countryName)).size) },
-    { label: "conventionnées", value: total > 0 ? `${Math.round((convTotal / total) * 100)}%` : "–" }
-  ];
-  const filtersActive = Boolean(countryId || gender || q || tab !== "all");
-  const resetFilters = () => { setTab("all"); setCountryId(""); setGender(""); setSearch(""); };
-  const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || "?";
-  const rankTone = (i: number) => i === 0 ? "bg-amber-100 text-amber-700 ring-1 ring-amber-200" : i === 1 ? "bg-slate-200 text-slate-700" : i === 2 ? "bg-orange-100 text-orange-700" : "bg-slate-100 text-slate-500";
+  const aggregate = (raw: UniversitySuccess["acceptations"]) => {
+    const filtered = raw.filter((r) =>
+      (!countryId || r.countryId === countryId) &&
+      (!gender || (gender === "NONE" ? r.gender === "" : r.gender === gender)) &&
+      (conv === "all" || (conv === "conv" ? r.conventionnee : !r.conventionnee)) &&
+      (!q || r.name.toLowerCase().includes(q))
+    );
+    const m = new Map<string, UniRow>();
+    for (const r of filtered) {
+      const row = m.get(r.id) || { id: r.id, name: r.name, countryId: r.countryId, countryName: r.countryName, conventionnee: r.conventionnee, total: 0 };
+      row.total += r.total;
+      m.set(r.id, row);
+    }
+    return [...m.values()].sort((a, b) => b.total - a.total || a.name.localeCompare(b.name, "fr"));
+  };
+
+  const acceptRows = aggregate(data?.acceptations || []);
+  const refusRows = aggregate(data?.refus || []);
+  const partisRows = aggregate(data?.universities || []);
+  const sum = (list: UniRow[]) => list.reduce((s, r) => s + r.total, 0);
+  const acceptTotal = sum(acceptRows);
+  const refusTotal = sum(refusRows);
+  const decided = acceptTotal + refusTotal;
+  const acceptRate = decided > 0 ? Math.round((acceptTotal / decided) * 100) : null;
+  const partisTotal = sum(partisRows);
+
+  // Pays disponibles : union des trois jeux de données.
+  const countries = [...new Map([...(data?.acceptations || []), ...(data?.refus || []), ...(data?.universities || [])].map((r) => [r.countryId, r.countryName])).entries()].sort((a, b) => a[1].localeCompare(b[1], "fr"));
+  const filtersActive = Boolean(countryId || gender || q || conv !== "all");
+  const resetFilters = () => { setConv("all"); setCountryId(""); setGender(""); setSearch(""); };
 
   return (
-    <Card icon={GraduationCap} title="Étudiants acceptés par université" tone="bg-emerald-100 text-emerald-600" delay={0.2} className="col-span-full">
-      {/* En-tête : total, chiffres clés, année */}
+    <Card icon={GraduationCap} title="Décisions des universités" tone="bg-emerald-100 text-emerald-600" delay={0.2} className="col-span-full">
+      {/* En-tête : chiffres clés + année */}
       <div className="flex flex-wrap items-end justify-between gap-4">
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-500 px-5 py-3 text-white shadow-md shadow-emerald-500/20">
-            <p className="font-display text-3xl font-extrabold leading-none"><CountUp value={total} /></p>
-            <p className="mt-1 text-[11px] font-semibold text-white/90">étudiant{total > 1 ? "s" : ""} partis</p>
+        {view === "decisions" ? (
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-500 px-5 py-3 text-white shadow-md shadow-emerald-500/20">
+              <p className="font-display text-3xl font-extrabold leading-none"><CountUp value={acceptTotal} /></p>
+              <p className="mt-1 text-[11px] font-semibold text-white/90">candidature{acceptTotal > 1 ? "s" : ""} acceptée{acceptTotal > 1 ? "s" : ""}</p>
+            </div>
+            <div className="rounded-2xl bg-gradient-to-br from-rose-500 to-red-500 px-5 py-3 text-white shadow-md shadow-rose-500/20">
+              <p className="font-display text-3xl font-extrabold leading-none"><CountUp value={refusTotal} /></p>
+              <p className="mt-1 text-[11px] font-semibold text-white/90">candidature{refusTotal > 1 ? "s" : ""} refusée{refusTotal > 1 ? "s" : ""}</p>
+            </div>
+            <div className="min-w-[96px] rounded-xl border border-line bg-slate-50/70 px-3 py-2">
+              <p className="font-display text-lg font-extrabold leading-none text-dark">{acceptRate === null ? "–" : `${acceptRate}%`}</p>
+              <p className="mt-1 text-[10px] font-semibold uppercase tracking-wide text-muted">taux d'acceptation</p>
+            </div>
+            <p className="max-w-[180px] text-xs leading-snug text-muted">Les universités qui <strong className="text-emerald-600">acceptent</strong> et <strong className="text-rose-500">refusent</strong> le plus.</p>
           </div>
-          <p className="max-w-[170px] text-xs leading-snug text-muted">avec l'université <strong className="text-dark">et</strong> le visa acceptés</p>
-          <div className="flex flex-wrap gap-2">
-            {summary.map((s) => (
-              <div key={s.label} className="min-w-[84px] rounded-xl border border-line bg-slate-50/70 px-3 py-2">
-                <p className="font-display text-lg font-extrabold leading-none text-dark">{s.value}</p>
-                <p className="mt-1 text-[10px] font-semibold uppercase tracking-wide text-muted">{s.label}</p>
-              </div>
-            ))}
+        ) : (
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-500 px-5 py-3 text-white shadow-md shadow-emerald-500/20">
+              <p className="font-display text-3xl font-extrabold leading-none"><CountUp value={partisTotal} /></p>
+              <p className="mt-1 text-[11px] font-semibold text-white/90">étudiant{partisTotal > 1 ? "s" : ""} parti{partisTotal > 1 ? "s" : ""}</p>
+            </div>
+            <p className="max-w-[170px] text-xs leading-snug text-muted">avec l'université <strong className="text-dark">et</strong> le visa acceptés</p>
           </div>
-        </div>
+        )}
         <div className="w-full sm:w-48">
-          <p className="mb-1 text-[11px] font-bold text-muted">Année du visa</p>
+          <p className="mb-1 text-[11px] font-bold text-muted">Année de décision</p>
           <FancySelect
             value={year === null ? "" : String(year)}
             onChange={(v) => setYear(v ? Number(v) : null)}
@@ -240,15 +318,23 @@ function UniversitySuccessCard() {
         </div>
       </div>
 
+      {/* Bascule de vue */}
+      <div className="mt-4 inline-flex max-w-full overflow-x-auto rounded-xl bg-slate-100 p-1">
+        {([["decisions", "Acceptations + Refus"], ["partis", "Partis (univ + visa)"]] as const).map(([key, label]) => (
+          <button key={key} type="button" onClick={() => setView(key)} className={cn("shrink-0 whitespace-nowrap rounded-lg px-3.5 py-1.5 text-xs font-bold transition", view === key ? "bg-white text-brand shadow-sm" : "text-mid hover:text-brand")}>
+            {label}
+          </button>
+        ))}
+      </div>
+
       {/* Filtres */}
-      <div className="mt-5 flex flex-wrap items-center gap-2 rounded-2xl border border-line bg-slate-50/60 p-2">
-        <div className="inline-flex max-w-full overflow-x-auto rounded-xl bg-white p-1 shadow-sm ring-1 ring-line">
-          {([["all", "Toutes", count(allRows)], ["conv", "Conventionnées", count(allRows.filter((r) => r.conventionnee))], ["non", "Non conventionnées", count(allRows.filter((r) => !r.conventionnee))]] as const).map(([key, label, n]) => (
-            <button key={key} type="button" onClick={() => setTab(key)} className={cn("shrink-0 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-bold transition", tab === key ? "bg-brand text-white shadow-sm" : "text-mid hover:bg-brand-light hover:text-brand")}>
-              {label} <span className={cn("ml-0.5 rounded-full px-1.5 py-0.5 text-[10px]", tab === key ? "bg-white/20 text-white" : "bg-slate-100 text-muted")}>{n}</span>
-            </button>
-          ))}
-        </div>
+      <div className="mt-3 flex flex-wrap items-center gap-2 rounded-2xl border border-line bg-slate-50/60 p-2">
+        <FancySelect
+          className="w-full sm:w-44"
+          value={conv}
+          onChange={(v) => setConv(v as typeof conv)}
+          options={[{ value: "all", label: "Toutes" }, { value: "conv", label: "Conventionnées" }, { value: "non", label: "Non conventionnées" }]}
+        />
         <FancySelect
           className="w-full sm:w-44"
           value={countryId}
@@ -279,49 +365,47 @@ function UniversitySuccessCard() {
       </div>
 
       {error && <p className="mt-3 rounded-xl bg-red-50 px-3 py-2 text-xs text-red-600">{error}</p>}
-      {!error && data && rows.length === 0 && (
-        <div className="mt-4 flex flex-col items-center rounded-2xl border border-dashed border-line py-8 text-center">
-          <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-slate-100 text-slate-400"><GraduationCap className="h-5 w-5" /></span>
-          <p className="mt-2 text-sm font-semibold text-dark">Aucun étudiant ne correspond à ces filtres</p>
-          {filtersActive && <button type="button" onClick={resetFilters} className="mt-1 text-xs font-bold text-brand hover:underline">Réinitialiser les filtres</button>}
+
+      {/* Classements */}
+      {!error && data && view === "decisions" && (
+        <div className="mt-4 grid gap-4 lg:grid-cols-2">
+          <div className="rounded-2xl border border-emerald-100 bg-emerald-50/40 p-3">
+            <div className="mb-3 flex items-center gap-2">
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-100 text-emerald-600"><ArrowUpRight className="h-[18px] w-[18px]" /></span>
+              <div>
+                <h4 className="text-[11px] font-bold uppercase tracking-wide text-emerald-700">Acceptent le plus · Top 5</h4>
+                <p className="text-[11px] text-muted">universités à privilégier</p>
+              </div>
+            </div>
+            <UniRanking rows={acceptRows} limit={5} accent="emerald" unit="candidature" />
+          </div>
+          <div className="rounded-2xl border border-rose-100 bg-rose-50/40 p-3">
+            <div className="mb-3 flex items-center gap-2">
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-rose-100 text-rose-600"><ArrowDownRight className="h-[18px] w-[18px]" /></span>
+              <div>
+                <h4 className="text-[11px] font-bold uppercase tracking-wide text-rose-700">Refusent le plus · Top 3</h4>
+                <p className="text-[11px] text-muted">à présenter avec prudence</p>
+              </div>
+            </div>
+            <UniRanking rows={refusRows} limit={3} accent="rose" unit="refus" />
+          </div>
         </div>
       )}
 
-      {/* Classement */}
-      {rows.length > 0 && (
-        <ol className="mt-4 grid gap-3 md:grid-cols-2">
-          {rows.map((row, i) => {
-            const share = total > 0 ? Math.round((row.total / total) * 100) : 0;
-            return (
-              <li key={row.id} className="min-w-0">
-                <button type="button" onClick={() => void openUniversity(row)} title="Voir la liste des étudiants" className="group flex w-full min-w-0 items-center gap-3 rounded-2xl border border-line bg-white p-3 text-left transition hover:-translate-y-0.5 hover:border-emerald-300 hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-500">
-                  <span className={cn("flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[11px] font-extrabold", rankTone(i))}>{i + 1}</span>
-                  <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-50 to-teal-100 font-display text-sm font-extrabold text-emerald-700">{initials(row.name)}</span>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                      <span className="min-w-0 max-w-full truncate text-sm font-bold text-dark" title={row.name}>{row.name}</span>
-                      <span className={cn("inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold", row.conventionnee ? "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200" : "bg-slate-100 text-slate-600")}>
-                        {row.conventionnee && <BadgeCheck className="h-3 w-3" />}
-                        {row.conventionnee ? "Conventionnée" : "Non conventionnée"}
-                      </span>
-                    </div>
-                    <p className="mt-0.5 flex items-center gap-1 text-[11px] text-muted"><MapPin className="h-3 w-3" aria-hidden />{row.countryName}</p>
-                    <div className="mt-2 flex items-center gap-2">
-                      <div className="min-w-0 flex-1"><Bar percent={top > 0 ? (row.total / top) * 100 : 0} className="bg-gradient-to-r from-emerald-400 to-teal-500" /></div>
-                      <span className="shrink-0 text-[10px] font-bold text-emerald-700">{share}%</span>
-                    </div>
-                  </div>
-                  <div className="shrink-0 text-right">
-                    <p className="font-display text-xl font-extrabold leading-none text-dark">{row.total}</p>
-                    <p className="mt-1 text-[10px] font-semibold text-muted">étudiant{row.total > 1 ? "s" : ""}</p>
-                  </div>
-                  <ChevronRight className="h-4 w-4 shrink-0 text-slate-300 transition group-hover:translate-x-0.5 group-hover:text-emerald-500" aria-hidden />
-                </button>
-              </li>
-            );
-          })}
-        </ol>
+      {!error && data && view === "partis" && (
+        partisRows.length === 0 ? (
+          <div className="mt-4 flex flex-col items-center rounded-2xl border border-dashed border-line py-8 text-center">
+            <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-slate-100 text-slate-400"><GraduationCap className="h-5 w-5" /></span>
+            <p className="mt-2 text-sm font-semibold text-dark">Aucun étudiant ne correspond à ces filtres</p>
+            {filtersActive && <button type="button" onClick={resetFilters} className="mt-1 text-xs font-bold text-brand hover:underline">Réinitialiser les filtres</button>}
+          </div>
+        ) : (
+          <div className="mt-4">
+            <UniRanking rows={partisRows} limit={partisRows.length} accent="emerald" unit="étudiant" onRowClick={(row) => void openUniversity(row)} />
+          </div>
+        )
       )}
+
       <StageStudentsDrawer data={drawer} onClose={() => setDrawer(null)} />
     </Card>
   );
