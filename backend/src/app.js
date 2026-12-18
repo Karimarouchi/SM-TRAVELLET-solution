@@ -231,6 +231,8 @@ app.get("/api/students/:id/application-blockers", requireAuth, requireRoles("SAL
 app.get("/api/students/:id", requireAuth, requireRoles("SALES", "ADMIN", "RDV"), studentController.detail);
 app.patch("/api/students/:id/assign", requireAuth, requireRoles("ADMIN"), studentController.assign);
 app.patch("/api/students/:id/profile", requireAuth, requireRoles("SALES", "RDV", "ADMIN"), studentController.staffProfile);
+app.post("/api/students/:id/close", requireAuth, requireRoles("SALES", "ADMIN"), studentController.close);
+app.post("/api/students/:id/reopen", requireAuth, requireRoles("SALES", "ADMIN"), studentController.reopen);
 app.get("/api/students/:id/profile-history", requireAuth, requireRoles("ADMIN"), studentController.profileHistory);
 // Sessions de départ proposées (les 4 prochaines, février / septembre).
 app.get("/api/intakes", requireAuth, (req, res) => res.json({ intakes: require("./services/intakes").upcomingIntakes() }));

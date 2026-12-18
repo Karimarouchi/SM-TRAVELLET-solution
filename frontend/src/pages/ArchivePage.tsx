@@ -7,9 +7,11 @@ import {
   fetchArchiveSettings,
   updateArchiveSettings,
   purgeArchive,
+  reopenStudent,
   getSession,
   type ArchivedEntry,
-  type ArchiveSettings
+  type ArchiveSettings,
+  type ClosedStudent
 } from "@/lib/auth";
 import { useLanguage } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -72,6 +74,8 @@ export default function ArchivePage() {
   const isAdmin = role === "ADMIN";
 
   const [entries, setEntries] = useState<ArchivedEntry[]>([]);
+  const [closedStudents, setClosedStudents] = useState<ClosedStudent[]>([]);
+  const [reopening, setReopening] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
@@ -106,6 +110,7 @@ export default function ArchivePage() {
       }, controller.signal);
       if (controller.signal.aborted) return;
       setEntries(data.entries);
+      setClosedStudents(data.closedStudents || []);
       setPage(1);
       setError("");
     } catch (err) {
@@ -113,6 +118,23 @@ export default function ArchivePage() {
       setError(err instanceof Error ? err.message : "Impossible de charger l'archive.");
     } finally {
       if (!controller.signal.aborted) setLoading(false);
+    }
+  };
+
+  const handleReopen = async (student: ClosedStudent) => {
+    const ok = await confirmDialog(
+      "L'étudiant redevient visible dans les listes et le pipeline, et sa connexion est réactivée.",
+      { title: `Réactiver ${student.prenom} ${student.nom} ?`, confirmLabel: "Réactiver" }
+    );
+    if (!ok) return;
+    setReopening(student.id);
+    try {
+      await reopenStudent(student.id);
+      setClosedStudents((list) => list.filter((s) => s.id !== student.id));
+    } catch (err) {
+      void alertDialog(err instanceof Error ? err.message : "Réactivation impossible.", { tone: "danger" });
+    } finally {
+      setReopening(null);
     }
   };
 
@@ -526,6 +548,42 @@ export default function ArchivePage() {
               </button>
             </div>
           )}
+        </div>
+      )}
+
+      {/* Étudiants clôturés : sortis du processus, visibles seulement ici, réactivables. */}
+      {closedStudents.length > 0 && (
+        <div className="mt-6 overflow-hidden rounded-2xl border border-line bg-white">
+          <div className="border-b border-line px-5 py-4">
+            <p className="font-display text-base font-semibold text-dark">{t("Étudiants clôturés", "Closed students")} ({closedStudents.length})</p>
+            <p className="mt-0.5 text-xs text-muted">{t("Sortis du processus : plus aucune liste ni pipeline. Vous pouvez les réactiver.", "Out of the process: no list or pipeline. You can reactivate them.")}</p>
+          </div>
+          <div className="divide-y divide-line">
+            {closedStudents.map((s) => (
+              <div key={s.id} className="flex flex-wrap items-center gap-3 px-5 py-3.5">
+                <Avatar name={`${s.prenom} ${s.nom}`} src={s.avatarUrl} size="sm" />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-semibold text-dark">{s.prenom} {s.nom}</p>
+                  <p className="truncate text-[11px] text-muted">
+                    {s.email}
+                    {s.closedAt ? ` · clôturé le ${new Date(s.closedAt).toLocaleDateString("fr-FR", { day: "2-digit", month: "short", year: "numeric" })}` : ""}
+                    {s.closedByName ? ` · par ${s.closedByName}` : ""}
+                  </p>
+                  {s.closedReason && <p className="mt-0.5 truncate text-[11px] italic text-muted">« {s.closedReason} »</p>}
+                </div>
+                {(role === "ADMIN" || role === "SALES") && (
+                  <button
+                    type="button"
+                    disabled={reopening === s.id}
+                    onClick={() => handleReopen(s)}
+                    className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-line bg-white px-3 py-2 text-xs font-semibold text-mid transition hover:border-brand hover:text-brand disabled:opacity-50"
+                  >
+                    {reopening === s.id ? t("Réactivation…", "Reactivating…") : t("Réactiver", "Reactivate")}
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
         </div>
       )}
 

@@ -47,7 +47,10 @@ async function listArchive(req, res, next) {
       updatedAt: row.updated_at
     }));
 
-    res.json({ entries: data, total: data.length });
+    // Étudiants clôturés (sortis du processus) : ils vivent uniquement dans l'archive.
+    const closedStudents = await require("../services/studentService").listClosed(auth);
+
+    res.json({ entries: data, total: data.length, closedStudents });
   } catch (err) {
     next(err);
   }

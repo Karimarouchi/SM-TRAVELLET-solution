@@ -31,7 +31,7 @@ async function listForStudent(studentId) {
 
 async function listForRdv(rdvId) {
   const result = await query(
-    `${SELECT} WHERE si.confirmed_at IS NOT NULL AND (si.rdv_id = $1 OR leave_handler(si.rdv_id, si.student_id, 'RDV') = $1)
+    `${SELECT} WHERE si.confirmed_at IS NOT NULL AND sp.closed_at IS NULL AND (si.rdv_id = $1 OR leave_handler(si.rdv_id, si.student_id, 'RDV') = $1)
      ORDER BY (si.status = 'COMPLETED'), si.created_at ASC`,
     [rdvId]
   );
@@ -39,7 +39,7 @@ async function listForRdv(rdvId) {
 }
 
 async function listAllPending() {
-  const result = await query(`${SELECT} WHERE si.status <> 'COMPLETED' ORDER BY si.created_at ASC`);
+  const result = await query(`${SELECT} WHERE si.status <> 'COMPLETED' AND sp.closed_at IS NULL ORDER BY si.created_at ASC`);
   return result.rows;
 }
 
@@ -89,7 +89,7 @@ async function followRdvChange(studentId, countryId, rdvId, changedBy) {
 async function listAwaitingRdvChoice(studentIds = null) {
   if (Array.isArray(studentIds) && !studentIds.length) return [];
   const result = await query(
-    `${SELECT} WHERE si.confirmed_at IS NULL AND si.status <> 'COMPLETED'
+    `${SELECT} WHERE si.confirmed_at IS NULL AND si.status <> 'COMPLETED' AND sp.closed_at IS NULL
      ${Array.isArray(studentIds) ? "AND si.student_id = ANY($1::uuid[])" : ""}
      ORDER BY si.created_at ASC`,
     Array.isArray(studentIds) ? [studentIds] : []
@@ -100,7 +100,7 @@ async function listAwaitingRdvChoice(studentIds = null) {
 // Réunion d'orientation passée depuis plus de 24 h sans université saisie, rappel pas encore envoyé.
 async function listChoiceReminderDue() {
   const result = await query(
-    `${SELECT} WHERE si.status = 'SCHEDULED' AND si.confirmed_at IS NOT NULL AND si.rdv_id IS NOT NULL
+    `${SELECT} WHERE si.status = 'SCHEDULED' AND si.confirmed_at IS NOT NULL AND si.rdv_id IS NOT NULL AND sp.closed_at IS NULL
        AND si.scheduled_at < NOW() - INTERVAL '24 hours' AND si.choice_reminded_at IS NULL`
   );
   return result.rows;

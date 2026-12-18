@@ -13,7 +13,7 @@ async function listStudents(salesId) {
      FROM student_profiles sp
      JOIN users u ON u.id = sp.user_id
      LEFT JOIN users so ON so.id = sp.assigned_sales_id
-     WHERE (sp.assigned_sales_id = $1 OR leave_handler(sp.assigned_sales_id, sp.user_id, 'SALES') = $1) AND u.role = 'STUDENT'
+     WHERE (sp.assigned_sales_id = $1 OR leave_handler(sp.assigned_sales_id, sp.user_id, 'SALES') = $1) AND u.role = 'STUDENT' AND sp.closed_at IS NULL
      ORDER BY u.created_at DESC`,
     [salesId]
   );
@@ -54,6 +54,22 @@ async function activeApplications(salesId) {
   return result.rows;
 }
 
+// Couples étudiant+pays qui ont AU MOINS un document visa réellement déposé et
+// en attente de validation (statut SUBMITTED). Sert à n'afficher l'action
+// « valider les documents visa » que lorsqu'il y a vraiment quelque chose à valider.
+async function submittedVisaDocKeys(salesId) {
+  const result = await query(
+    `SELECT DISTINCT sd.student_id, dr.country_id
+     FROM student_documents sd
+     JOIN document_requirements dr ON dr.id = sd.document_requirement_id
+     JOIN student_profiles sp ON sp.user_id = sd.student_id
+     WHERE (sp.assigned_sales_id = $1 OR leave_handler(sp.assigned_sales_id, sp.user_id, 'SALES') = $1)
+       AND dr.category = 'VISA' AND sd.status = 'SUBMITTED'`,
+    [salesId]
+  );
+  return result.rows;
+}
+
 // Vœux en cours (hors retirés).
 async function choiceCounts(salesId) {
   const result = await query(
@@ -67,4 +83,4 @@ async function choiceCounts(salesId) {
   return result.rows;
 }
 
-module.exports = { listStudents, documentCounts, activeApplications, choiceCounts };
+module.exports = { listStudents, documentCounts, activeApplications, choiceCounts, submittedVisaDocKeys };

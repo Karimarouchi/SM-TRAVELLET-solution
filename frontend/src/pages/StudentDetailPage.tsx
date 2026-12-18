@@ -34,6 +34,7 @@ import { cn } from "@/lib/utils";
 import ApplicationTimeline from "@/components/admin/ApplicationTimeline";
 import StudentDestinationForm from "@/components/admin/StudentDestinationForm";
 import StudentIntakeForm from "@/components/admin/StudentIntakeForm";
+import CloseStudentButton from "@/components/admin/CloseStudentButton";
 import StudentEditModal from "@/components/admin/StudentEditModal";
 import StudentProfileHistory from "@/components/admin/StudentProfileHistory";
 import UniversityChoicesPanel from "@/components/UniversityChoicesPanel";
@@ -439,8 +440,6 @@ export default function StudentDetailPage() {
               <h1 className="truncate font-voyage text-3xl font-medium tracking-[-0.01em] sm:text-4xl">{fullName}</h1>
               <p className="mt-1 flex items-center gap-1.5 truncate text-sm text-white/85"><Mail className="h-3.5 w-3.5 shrink-0" /> {user.email}</p>
               <div className="mt-2.5 flex flex-wrap items-center gap-2">
-                {/* MARQUEUR TEST DÉPLOIEMENT — à retirer après vérification du push/pull */}
-                <span className="inline-flex items-center rounded-full bg-emerald-400 px-3 py-1 text-[11px] font-bold text-emerald-950">✅ TEST DÉPLOIEMENT 18/12 · v2</span>
                 <span className="rounded-full bg-white px-1 py-0.5"><StageBadge stage={stage} /></span>
                 {profile.coverOwnerName && (
                   <span className="inline-flex items-center rounded-full bg-orange-100 px-3 py-1 text-[11px] font-semibold text-orange-700">Remplacement de {profile.coverOwnerName} pendant son congé</span>
@@ -458,6 +457,9 @@ export default function StudentDetailPage() {
             <Link to={`/mail?compose=1&to=${encodeURIComponent(user.email)}&name=${encodeURIComponent(fullName)}`} className="inline-flex items-center gap-1.5 rounded-xl bg-white/15 px-4 py-2 text-xs font-semibold text-white ring-1 ring-white/25 transition hover:bg-white/25">
               <Mail className="h-3.5 w-3.5" aria-hidden /> {t("Écrire un mail", "Write an email")}
             </Link>
+            {id && (role === "SALES" || role === "ADMIN") && (
+              <CloseStudentButton studentId={id} studentName={fullName} onClosed={() => navigate(role === "ADMIN" ? "/admin/users" : "/conseiller")} />
+            )}
           </div>
         </div>
 

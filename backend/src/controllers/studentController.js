@@ -128,4 +128,20 @@ async function profileHistory(req, res) {
   }
 }
 
-module.exports = { departure, departureItem, departureDate, receipt, welcomeSeen, staffProfile, profileHistory, me, detail, onboarding, identity, avatar, list, assign, blockers, destination };
+async function close(req, res) {
+  try {
+    res.json(await studentService.closeStudent(req.auth, req.params.id, req.body?.reason));
+  } catch (error) {
+    handle(res, error);
+  }
+}
+
+async function reopen(req, res) {
+  try {
+    res.json(await studentService.reopenStudent(req.auth, req.params.id));
+  } catch (error) {
+    handle(res, error);
+  }
+}
+
+module.exports = { departure, departureItem, departureDate, receipt, welcomeSeen, staffProfile, profileHistory, me, detail, onboarding, identity, avatar, list, assign, blockers, destination, close, reopen };

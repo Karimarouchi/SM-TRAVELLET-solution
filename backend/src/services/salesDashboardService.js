@@ -130,7 +130,7 @@ async function awaitingRdvChoices(studentIds) {
 
 async function getOverview(auth) {
   const salesId = auth.sub;
-  const [rows, docRows, appRows, choiceRows, plans, stalled, blockedKeys, registrationKeys] = await Promise.all([
+  const [rows, docRows, appRows, choiceRows, plans, stalled, blockedKeys, registrationKeys, visaDocRows] = await Promise.all([
     repo.listStudents(salesId),
     repo.documentCounts(salesId),
     repo.activeApplications(salesId),
@@ -138,8 +138,11 @@ async function getOverview(auth) {
     paymentService.listPlans({ handledBy: auth }),
     settings.getStalledAlertConfig(),
     paymentService.blockedVisaKeys(),
-    paymentService.blockedRegistrationKeys()
+    paymentService.blockedRegistrationKeys(),
+    repo.submittedVisaDocKeys(salesId)
   ]);
+  // Étudiant+pays ayant un document visa réellement déposé et en attente de validation.
+  const submittedVisaKeys = new Set(visaDocRows.map((r) => `${r.student_id}:${r.country_id}`));
 
   const docsBy = new Map(docRows.map((r) => [r.student_id, { toReview: Number(r.to_review), rejected: Number(r.rejected), validated: Number(r.validated) }]));
   const appsBy = new Map();
@@ -196,7 +199,8 @@ async function getOverview(auth) {
       targetIntake: row.target_intake || "",
       gender: row.gender || "",
       awaitingRdv: awaitingRdvBy.get(row.id) || null,
-      awaitingVisaDocs: apps.filter((a) => a.status === "ACCEPTED" && (!a.visa_status || (a.visa_status === "PREPARATION" && !a.visa_docs_validated_at)) && !blockedKeys.has(`${a.student_id}:${a.country_id}`)),
+      // On n'affiche « valider les documents visa » que s'il existe vraiment un document visa déposé et en attente (statut SUBMITTED).
+      awaitingVisaDocs: apps.filter((a) => a.status === "ACCEPTED" && (!a.visa_status || (a.visa_status === "PREPARATION" && !a.visa_docs_validated_at)) && !blockedKeys.has(`${a.student_id}:${a.country_id}`) && submittedVisaKeys.has(`${a.student_id}:${a.country_id}`)),
       registrationChase: apps.filter((a) => a.status === "READY_TO_APPLY" && registrationKeys.has(`${a.student_id}:${a.country_id}`) && paymentChaseDue(a)),
       paymentChase: apps.filter((a) => a.status === "ACCEPTED" && !a.visa_status && blockedKeys.has(`${a.student_id}:${a.country_id}`) && paymentChaseDue(a))
     });

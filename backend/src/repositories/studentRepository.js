@@ -196,7 +196,7 @@ async function listForSales(salesUserId, { page = 1, pageSize = 50, search = "" 
      FROM student_profiles sp
      JOIN users u ON u.id = sp.user_id
      LEFT JOIN users so ON so.id = sp.assigned_sales_id
-     WHERE (sp.assigned_sales_id = $1 OR leave_handler(sp.assigned_sales_id, sp.user_id, 'SALES') = $1) ${clause}
+     WHERE (sp.assigned_sales_id = $1 OR leave_handler(sp.assigned_sales_id, sp.user_id, 'SALES') = $1) AND sp.closed_at IS NULL ${clause}
      ORDER BY u.created_at DESC
      LIMIT $2 OFFSET $${3 + params.length}`,
     [salesUserId, pageSize, ...params, offset]
@@ -216,7 +216,7 @@ async function listAll({ page = 1, pageSize = 50, search = "" } = {}) {
             COUNT(*) OVER()::int AS total_count
      FROM users u
      LEFT JOIN student_profiles sp ON sp.user_id = u.id
-     WHERE u.role = 'STUDENT' ${clause}
+     WHERE u.role = 'STUDENT' AND sp.closed_at IS NULL ${clause}
      ORDER BY u.created_at DESC
      LIMIT $1 OFFSET $${2 + params.length}`,
     [pageSize, ...params, offset]
@@ -240,7 +240,7 @@ async function listAllOverview() {
      FROM users u
      LEFT JOIN student_profiles sp ON sp.user_id = u.id
      LEFT JOIN users sal ON sal.id = sp.assigned_sales_id
-     WHERE u.role = 'STUDENT'
+     WHERE u.role = 'STUDENT' AND sp.closed_at IS NULL
      ORDER BY u.created_at DESC`
   );
   return result.rows;
@@ -258,6 +258,7 @@ async function findStalledNoApplication() {
      LEFT JOIN users sal ON sal.id = sp.assigned_sales_id
      LEFT JOIN university_applications ua ON ua.student_id = u.id AND ua.status != 'CLOSED'
      WHERE u.role = 'STUDENT'
+       AND sp.closed_at IS NULL
        AND sp.onboarding_completed = TRUE
        AND ua.id IS NULL`
   );
@@ -310,7 +311,54 @@ async function setPhone(userId, phone) {
   await query("UPDATE student_profiles SET phone = $2, updated_at = NOW() WHERE user_id = $1", [userId, phone]);
 }
 
+// Clôture / réactivation d'un étudiant (il sort du processus → archive).
+async function closeStudent(userId, closedBy, reason) {
+  const result = await query(
+    "UPDATE student_profiles SET closed_at = NOW(), closed_by = $2, closed_reason = $3, updated_at = NOW() WHERE user_id = $1 RETURNING *",
+    [userId, closedBy || null, reason || null]
+  );
+  return result.rows[0] || null;
+}
+
+async function reopenStudent(userId) {
+  const result = await query(
+    "UPDATE student_profiles SET closed_at = NULL, closed_by = NULL, closed_reason = NULL, updated_at = NOW() WHERE user_id = $1 RETURNING *",
+    [userId]
+  );
+  return result.rows[0] || null;
+}
+
+// Étudiants clôturés, visibles dans l'archive (Sales : les siens ; RDV : ceux qu'il suit ; Admin : tous).
+async function listClosed(auth) {
+  const params = [];
+  let scope = "TRUE";
+  if (auth.role === "SALES") {
+    params.push(auth.sub);
+    scope = `(sp.assigned_sales_id = $1 OR leave_handler(sp.assigned_sales_id, sp.user_id, 'SALES') = $1)`;
+  } else if (auth.role === "RDV") {
+    params.push(auth.sub);
+    scope = `EXISTS (SELECT 1 FROM university_applications ua WHERE ua.student_id = u.id AND (ua.assigned_rdv_id = $1 OR leave_handler(ua.assigned_rdv_id, ua.student_id, 'RDV') = $1))`;
+  }
+  const result = await query(
+    `SELECT u.id, u.prenom, u.nom, u.email, u.avatar_url,
+            sp.closed_at, sp.closed_reason, sp.phone, sp.nationality, sp.residence_country,
+            sp.assigned_sales_id, sal.prenom AS sales_prenom, sal.nom AS sales_nom,
+            cb.prenom AS closed_by_prenom, cb.nom AS closed_by_nom
+     FROM users u
+     JOIN student_profiles sp ON sp.user_id = u.id
+     LEFT JOIN users sal ON sal.id = sp.assigned_sales_id
+     LEFT JOIN users cb ON cb.id = sp.closed_by
+     WHERE u.role = 'STUDENT' AND sp.closed_at IS NOT NULL AND ${scope}
+     ORDER BY sp.closed_at DESC`,
+    params
+  );
+  return result.rows;
+}
+
 module.exports = {
+  closeStudent,
+  reopenStudent,
+  listClosed,
   ensureProfile,
   findByUserId,
   setPhone,

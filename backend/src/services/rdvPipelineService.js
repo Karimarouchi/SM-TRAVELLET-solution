@@ -15,7 +15,7 @@ async function studentRows(ids) {
      FROM users u
      LEFT JOIN student_profiles sp ON sp.user_id = u.id
      LEFT JOIN users sal ON sal.id = sp.assigned_sales_id
-     WHERE u.id = ANY($1::uuid[])
+     WHERE u.id = ANY($1::uuid[]) AND sp.closed_at IS NULL
      ORDER BY u.prenom, u.nom`,
     [ids]
   );

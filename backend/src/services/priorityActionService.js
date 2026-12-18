@@ -26,9 +26,10 @@ async function listCandidates() {
             u.prenom AS student_prenom, u.nom AS student_nom, c.name AS country_name, cu.name AS university_name
      FROM university_applications ua
      JOIN users u ON u.id = ua.student_id
+     JOIN student_profiles sp ON sp.user_id = ua.student_id
      JOIN countries c ON c.id = ua.country_id
      JOIN country_universities cu ON cu.id = ua.university_id
-     WHERE ua.status <> 'CLOSED'
+     WHERE ua.status <> 'CLOSED' AND sp.closed_at IS NULL
        AND (ua.interview_date IS NOT NULL OR ua.visa_embassy_appointment_at IS NOT NULL OR ua.visa_prep_meeting_at IS NOT NULL OR ua.staff_meet_at IS NOT NULL)`
   );
   return result.rows;

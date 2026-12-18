@@ -579,13 +579,41 @@ export type ArchivedEntry = {
   updatedAt: string;
 };
 
+// Étudiant clôturé (sorti du processus), visible uniquement dans l'archive.
+export type ClosedStudent = {
+  id: string;
+  prenom: string;
+  nom: string;
+  email: string;
+  avatarUrl: string;
+  phone: string;
+  nationality: string;
+  residenceCountry: string;
+  closedAt: string | null;
+  closedReason: string;
+  salesName: string | null;
+  closedByName: string | null;
+};
+
 export async function fetchArchive(params?: { salesId?: string; countryId?: string; search?: string }, signal?: AbortSignal) {
   const qs = new URLSearchParams();
   if (params?.salesId) qs.set("salesId", params.salesId);
   if (params?.countryId) qs.set("countryId", params.countryId);
   if (params?.search) qs.set("search", params.search);
   const suffix = qs.toString() ? `?${qs.toString()}` : "";
-  return request<{ entries: ArchivedEntry[]; total: number }>(`/api/archive${suffix}`, { signal });
+  return request<{ entries: ArchivedEntry[]; total: number; closedStudents?: ClosedStudent[] }>(`/api/archive${suffix}`, { signal });
+}
+
+// Clôturer un étudiant (il sort du processus → archive) / le réactiver.
+export async function closeStudent(studentId: string, reason?: string) {
+  return request<{ studentId: string; closed: boolean }>(`/api/students/${studentId}/close`, {
+    method: "POST",
+    body: JSON.stringify({ reason: reason || "" })
+  });
+}
+
+export async function reopenStudent(studentId: string) {
+  return request<{ studentId: string; closed: boolean }>(`/api/students/${studentId}/reopen`, { method: "POST" });
 }
 
 export type ArchiveSettings = { enabled: boolean; days: number };

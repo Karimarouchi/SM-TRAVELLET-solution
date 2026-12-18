@@ -794,4 +794,64 @@ async function profileHistory(auth, studentId) {
   return profileChanges.listForStudent(studentId);
 }
 
-module.exports = { getMine, getDetail, saveOnboarding, updateIdentity, saveAvatar, listStudents, assignSales, assertCanView, setStudyDestination, staffUpdateProfile, profileHistory };
+// Clôture : l'étudiant sort complètement du processus (plus aucune liste ni pipeline),
+// part à l'archive, et sa connexion est désactivée. Conseiller (du dossier) + Admin.
+async function assertCanClose(auth, studentId) {
+  const roles = authRoles(auth);
+  if (!roles.some((role) => ["ADMIN", "SALES"].includes(role))) {
+    const error = new Error("Seuls l'administrateur et le conseiller peuvent clôturer un étudiant.");
+    error.status = 403;
+    throw error;
+  }
+  const profile = await students.ensureProfile(studentId);
+  if (!(await canViewStudent(auth, studentId, profile.assigned_sales_id))) {
+    const error = new Error("Vous n’avez pas accès à ce dossier.");
+    error.status = 403;
+    throw error;
+  }
+  const user = await users.findById(studentId);
+  if (!user || user.role !== "STUDENT") {
+    const error = new Error("Étudiant introuvable.");
+    error.status = 404;
+    throw error;
+  }
+  return profile;
+}
+
+async function closeStudent(auth, studentId, reason) {
+  await assertCanClose(auth, studentId);
+  await students.closeStudent(studentId, auth.sub, String(reason || "").trim().slice(0, 500) || null);
+  await users.setActive(studentId, false); // désactive la connexion de l'étudiant
+  return { studentId, closed: true };
+}
+
+async function reopenStudent(auth, studentId) {
+  await assertCanClose(auth, studentId);
+  await students.reopenStudent(studentId);
+  await users.setActive(studentId, true); // réactive la connexion
+  return { studentId, closed: false };
+}
+
+async function listClosed(auth) {
+  if (!authRoles(auth).some((role) => ["ADMIN", "SALES", "RDV"].includes(role))) {
+    const error = new Error("Accès refusé.");
+    error.status = 403;
+    throw error;
+  }
+  return students.listClosed(auth).map((row) => ({
+    id: row.id,
+    prenom: row.prenom,
+    nom: row.nom,
+    email: row.email,
+    avatarUrl: row.avatar_url || "",
+    phone: row.phone || "",
+    nationality: row.nationality || "",
+    residenceCountry: row.residence_country || "",
+    closedAt: row.closed_at ? new Date(row.closed_at).toISOString() : null,
+    closedReason: row.closed_reason || "",
+    salesName: row.sales_prenom ? `${row.sales_prenom} ${row.sales_nom || ""}`.trim() : null,
+    closedByName: row.closed_by_prenom ? `${row.closed_by_prenom} ${row.closed_by_nom || ""}`.trim() : null
+  }));
+}
+
+module.exports = { getMine, getDetail, saveOnboarding, updateIdentity, saveAvatar, listStudents, assignSales, assertCanView, setStudyDestination, staffUpdateProfile, profileHistory, closeStudent, reopenStudent, listClosed };
