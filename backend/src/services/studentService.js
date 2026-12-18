@@ -838,7 +838,8 @@ async function listClosed(auth) {
     error.status = 403;
     throw error;
   }
-  return students.listClosed(auth).map((row) => ({
+  const rows = await students.listClosed(auth);
+  return rows.map((row) => ({
     id: row.id,
     prenom: row.prenom,
     nom: row.nom,
