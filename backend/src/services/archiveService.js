@@ -14,20 +14,33 @@ async function runPurge(days = 0) {
   logger.info(`[ARCHIVE PURGE] Démarrage de la purge des documents (délai: ${days} jours)...`);
 
   try {
-    // 1. Trouver les étudiants éligibles à la purge.
-    // Un dossier est "archivé" si : 
-    // - sp.dossier_stage = 'COMPLETED' (complété jusqu'au bout, visa inclus)
-    // - OU ua.status IN ('CLOSED', 'REJECTED')
-    // Et la date de décision (ou updated_at) est > days.
-    
-    // Pour simplifier et être exhaustif, on recherche les candidatures qui remplissent ces conditions,
-    // puis on récupère les student_ids associés.
+    // 1. Trouver les étudiants éligibles à la purge (mêmes règles que l'archive).
+    // Un étudiant est "sorti du processus" (donc purgeable) si :
+    // - sp.dossier_stage = 'COMPLETED' (complété jusqu'au bout, visa inclus), OU
+    // - son compte est clôturé (sp.closed_at IS NOT NULL), OU
+    // - il a au moins une candidature morte ET AUCUNE candidature vivante
+    //   (vivante = statut hors CLOSED/REJECTED/POSTPONED).
+    // Un étudiant ENCORE ACTIF (une candidature en cours) n'est jamais purgé,
+    // même s'il a par ailleurs une candidature refusée/clôturée.
+    // Le délai (days) s'applique à la date d'archivage : clôture du compte, sinon
+    // dernière activité de candidature.
     const eligibleStudentsQuery = `
-      SELECT DISTINCT ua.student_id
-      FROM university_applications ua
-      LEFT JOIN student_profiles sp ON sp.user_id = ua.student_id
-      WHERE (sp.dossier_stage = 'COMPLETED' OR ua.status IN ('CLOSED', 'REJECTED'))
-        AND COALESCE(ua.decision_at, ua.updated_at) <= NOW() - ($1::int * INTERVAL '1 day')
+      SELECT u.id AS student_id
+      FROM users u
+      JOIN student_profiles sp ON sp.user_id = u.id
+      WHERE u.role = 'STUDENT'
+        AND (
+          sp.dossier_stage = 'COMPLETED'
+          OR sp.closed_at IS NOT NULL
+          OR (
+            EXISTS (SELECT 1 FROM university_applications dead WHERE dead.student_id = u.id AND dead.status IN ('CLOSED', 'REJECTED'))
+            AND NOT EXISTS (SELECT 1 FROM university_applications live WHERE live.student_id = u.id AND live.status NOT IN ('CLOSED', 'REJECTED', 'POSTPONED'))
+          )
+        )
+        AND COALESCE(
+              sp.closed_at,
+              (SELECT MAX(COALESCE(ua2.decision_at, ua2.updated_at)) FROM university_applications ua2 WHERE ua2.student_id = u.id)
+            ) <= NOW() - ($1::int * INTERVAL '1 day')
     `;
 
     const { rows: eligibleStudents } = await query(eligibleStudentsQuery, [Math.max(0, Number.parseInt(days, 10) || 0)]);

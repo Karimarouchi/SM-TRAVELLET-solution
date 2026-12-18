@@ -191,15 +191,30 @@ async function listArchived(auth, filters = {}) {
     conditions.push(`(ua.assigned_rdv_id = $${params.length} OR leave_handler(ua.assigned_rdv_id, ua.student_id, 'RDV') = $${params.length})`);
   }
 
-  // Archived = COMPLETED dossier, CLOSED/REJECTED application, or POSTPONED one: reporté depuis plus
-  // de 24 h et dont la date de nouvelle tentative est à plus d'un mois (il ressort un mois avant).
+  // Les étudiants clôturés (compte sorti du processus) ont leur propre section ; on ne
+  // les mélange pas avec les candidatures archivées.
+  conditions.push(`sp.closed_at IS NULL`);
+
+  // Un étudiant ENCORE ACTIF (au moins une candidature vivante) ne va PAS à l'archive pour
+  // une candidature refusée/clôturée isolée. Il n'est archivé que si son dossier est complété,
+  // OU si toutes ses candidatures sont mortes (aucune active en cours).
+  // « vivante » = statut hors (CLOSED, REJECTED, POSTPONED).
   conditions.push(`(
     sp.dossier_stage = 'COMPLETED'
-    OR ua.status IN ('CLOSED', 'REJECTED')
     OR (
-      ua.status = 'POSTPONED'
-      AND ua.postponed_at < NOW() - INTERVAL '24 hours'
-      AND (ua.retry_on IS NULL OR ua.retry_on > (CURRENT_DATE + INTERVAL '1 month')::date)
+      (
+        ua.status IN ('CLOSED', 'REJECTED')
+        OR (
+          ua.status = 'POSTPONED'
+          AND ua.postponed_at < NOW() - INTERVAL '24 hours'
+          AND (ua.retry_on IS NULL OR ua.retry_on > (CURRENT_DATE + INTERVAL '1 month')::date)
+        )
+      )
+      AND NOT EXISTS (
+        SELECT 1 FROM university_applications live
+        WHERE live.student_id = ua.student_id
+          AND live.status NOT IN ('CLOSED', 'REJECTED', 'POSTPONED')
+      )
     )
   )`);
 
