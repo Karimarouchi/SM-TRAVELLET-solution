@@ -1,23 +1,20 @@
 const { query } = require("../../db");
 
-// Lit la ligne unique de configuration du thème (toujours présente après la migration 105).
-async function get() {
-  const { rows } = await query(
-    `SELECT theme_key, enabled, starts_on, ends_on, message, updated_at FROM site_theme WHERE id = TRUE`
-  );
-  return rows[0] || null;
+// Réglages par thème (activé + message). Les dates sont calculées dans le service.
+async function all() {
+  const { rows } = await query(`SELECT theme_key, enabled, message FROM site_theme_prefs`);
+  const map = {};
+  for (const r of rows) map[r.theme_key] = { enabled: r.enabled, message: r.message };
+  return map;
 }
 
-// Écrit la configuration (ligne unique). starts_on / ends_on / message peuvent être NULL.
-async function set({ themeKey, enabled, startsOn, endsOn, message }) {
-  const { rows } = await query(
-    `UPDATE site_theme
-        SET theme_key = $1, enabled = $2, starts_on = $3, ends_on = $4, message = $5, updated_at = NOW()
-      WHERE id = TRUE
-      RETURNING theme_key, enabled, starts_on, ends_on, message, updated_at`,
-    [themeKey, enabled, startsOn || null, endsOn || null, message || null]
+async function set(themeKey, enabled, message) {
+  await query(
+    `INSERT INTO site_theme_prefs (theme_key, enabled, message, updated_at)
+     VALUES ($1, $2, $3, NOW())
+     ON CONFLICT (theme_key) DO UPDATE SET enabled = $2, message = $3, updated_at = NOW()`,
+    [themeKey, enabled, message || null]
   );
-  return rows[0];
 }
 
-module.exports = { get, set };
+module.exports = { all, set };

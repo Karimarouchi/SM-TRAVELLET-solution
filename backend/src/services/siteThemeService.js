@@ -1,100 +1,143 @@
 const repo = require("../repositories/siteThemeRepository");
 
-// Catalogue des thèmes saisonniers. Extensible : il suffit de passer available=true
-// (et d'ajouter le CSS correspondant dans la vitrine index.html) pour en livrer un nouveau.
-const THEME_CATALOG = [
-  { key: "fin-annee", label: "Fête de fin d'année", available: true, defaultMessage: "🎄 Joyeuses fêtes — toute l'équipe SM Edu Travel vous accompagne ❄️" },
-  { key: "ramadan", label: "Ramadan", available: true, defaultMessage: "🌙 Ramadan Moubarak — que ce mois vous soit doux et béni ✨" },
-  { key: "rentree", label: "Rentrée universitaire", available: true, defaultMessage: "🎓 Bonne rentrée — votre avenir à l'étranger commence ici ✨" },
-  { key: "aid", label: "Aïd", available: false, defaultMessage: "Aïd Moubarak ✨" }
+// ── Thèmes saisonniers récurrents, calendrier codé en dur ──────────────────────
+// Deux types de récurrence :
+//  • greg  : dates grégoriennes fixes qui reviennent chaque année (ex. 20 déc → 2 jan).
+//  • hijri : fête musulmane ancrée sur une occurrence 2027 et qui AVANCE d'environ
+//            11 jours chaque année (le calendrier lunaire est ~11 j plus court).
+// Remarque : le décalage fixe de 11 j est une approximation (la vraie avance est de
+// 10 à 12 j). Sur de nombreuses années, un petit ajustement des ancres peut être utile.
+const THEMES = [
+  {
+    key: "fin-annee", label: "Fête de fin d'année", available: true,
+    recurrence: "greg", sched: { start: [12, 20], end: [1, 2] },
+    defaultMessage: "🎄 Joyeuses fêtes — toute l'équipe SM Edu Travel vous accompagne ❄️"
+  },
+  {
+    key: "ramadan", label: "Ramadan", available: true,
+    recurrence: "hijri", sched: { start: "2027-02-07", end: "2027-03-08" },
+    defaultMessage: "🌙 Ramadan Moubarak — que ce mois vous soit doux et béni ✨"
+  },
+  {
+    key: "aid-fitr", label: "Aïd el-Fitr", available: true,
+    recurrence: "hijri", sched: { start: "2027-03-09", end: "2027-03-11" },
+    defaultMessage: "🌙 Aïd el-Fitr Moubarak — joyeuses fêtes à vous et vos proches ✨"
+  },
+  {
+    key: "aid-kebir", label: "Aïd el-Adha (Aïd el-Kébir)", available: true,
+    recurrence: "hijri", sched: { start: "2027-05-16", end: "2027-05-18" },
+    defaultMessage: "🕌 Aïd el-Adha Moubarak — belle fête à vous et vos proches ✨"
+  },
+  {
+    key: "rentree", label: "Rentrée universitaire", available: true,
+    recurrence: "greg", sched: { start: [9, 1], end: [9, 30] },
+    defaultMessage: "🎓 Bonne rentrée — votre avenir à l'étranger commence ici ✨"
+  }
 ];
 
-const themeOf = (key) => THEME_CATALOG.find((t) => t.key === key) || null;
+const themeOf = (key) => THEMES.find((t) => t.key === key) || null;
 
-// Date du jour au format YYYY-MM-DD (comparaison simple, sans fuseau).
-function todayStr() {
-  const now = new Date();
-  const p = (n) => String(n).padStart(2, "0");
-  return `${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())}`;
-}
+// ── Dates (en UTC pour éviter les surprises de fuseau) ─────────────────────────
+const DAY = 86400000;
+const utc = (y, m, d) => Date.UTC(y, m - 1, d);
+const parseISO = (s) => { const [y, m, d] = s.split("-").map(Number); return utc(y, m, d); };
+const fmt = (ms) => {
+  const dt = new Date(ms); const p = (n) => String(n).padStart(2, "0");
+  return `${dt.getUTCFullYear()}-${p(dt.getUTCMonth() + 1)}-${p(dt.getUTCDate())}`;
+};
+function todayMs() { const n = new Date(); return utc(n.getFullYear(), n.getMonth() + 1, n.getDate()); }
 
-// Une colonne DATE pg revient en objet Date (ou string) : on normalise en YYYY-MM-DD, ou null.
-function dateStr(value) {
-  if (!value) return null;
-  if (value instanceof Date) {
-    const p = (n) => String(n).padStart(2, "0");
-    return `${value.getFullYear()}-${p(value.getMonth() + 1)}-${p(value.getDate())}`;
+// Fenêtres candidates pour un thème grégorien (gère le passage d'année, ex. déc → jan).
+function gregCandidates(sched, ty) {
+  const [sm, sd] = sched.start, [em, ed] = sched.end;
+  const out = [];
+  for (const y of [ty - 1, ty, ty + 1]) {
+    const endYear = em < sm ? y + 1 : y;
+    out.push({ start: utc(y, sm, sd), end: utc(endYear, em, ed) });
   }
-  return String(value).slice(0, 10);
+  return out;
 }
 
-// Le thème est actif s'il est activé ET (pas de période définie OU aujourd'hui dans la période).
-function isActive(row) {
-  if (!row || !row.enabled) return false;
-  const theme = themeOf(row.theme_key);
-  if (!theme || !theme.available) return false;
-  const today = todayStr();
-  const start = dateStr(row.starts_on);
-  const end = dateStr(row.ends_on);
-  if (start && today < start) return false;
-  if (end && today > end) return false;
-  return true;
+// Fenêtres candidates pour un thème lunaire : chaque occurrence est ~354 jours après la
+// précédente (année lunaire), soit ~11 j plus tôt chaque année grégorienne. k = années depuis 2027.
+const LUNAR_YEAR = 354;
+function hijriCandidates(sched) {
+  const s = parseISO(sched.start), e = parseISO(sched.end);
+  const out = [];
+  for (let k = -25; k <= 40; k++) out.push({ start: s + k * LUNAR_YEAR * DAY, end: e + k * LUNAR_YEAR * DAY });
+  return out;
 }
 
-// Vue publique (vitrine) : uniquement ce qui est nécessaire pour afficher la déco.
+// Choisit la fenêtre en cours (contient aujourd'hui), sinon la prochaine, sinon la dernière passée.
+function selectWindow(cands, t) {
+  const cur = cands.find((w) => t >= w.start && t <= w.end);
+  if (cur) return { start: cur.start, end: cur.end, activeNow: true };
+  const up = cands.filter((w) => w.start > t).sort((a, b) => a.start - b.start)[0];
+  if (up) return { start: up.start, end: up.end, activeNow: false };
+  const past = cands.filter((w) => w.end < t).sort((a, b) => b.end - a.end)[0];
+  return past ? { start: past.start, end: past.end, activeNow: false } : null;
+}
+
+function windowFor(theme, t) {
+  const ty = new Date(t).getUTCFullYear();
+  const cands = theme.recurrence === "greg" ? gregCandidates(theme.sched, ty) : hijriCandidates(theme.sched);
+  return selectWindow(cands, t);
+}
+
+// Thème affiché aujourd'hui : parmi les thèmes activés et actifs, celui dont la fenêtre
+// a commencé le plus récemment (ainsi l'Aïd prend le relais sur la fin du Ramadan).
+function pickActive(prefs, t) {
+  let best = null;
+  for (const th of THEMES) {
+    const p = prefs[th.key];
+    if (!p || !p.enabled || !th.available) continue;
+    const w = windowFor(th, t);
+    if (w && w.activeNow && (!best || w.start > best.w.start)) best = { th, w, p };
+  }
+  return best;
+}
+
+// ── Vues ───────────────────────────────────────────────────────────────────────
+
+// Vitrine (public) : le thème à afficher aujourd'hui (forme inchangée pour les clients).
 async function getPublic() {
-  const row = await repo.get();
-  if (!isActive(row)) return { active: false, themeKey: null, message: null };
-  const theme = themeOf(row.theme_key);
-  return {
-    active: true,
-    themeKey: row.theme_key,
-    message: (row.message && row.message.trim()) || theme.defaultMessage || null
-  };
+  const prefs = await repo.all();
+  const best = pickActive(prefs, todayMs());
+  if (!best) return { active: false, themeKey: null, message: null };
+  const message = (best.p.message && best.p.message.trim()) || best.th.defaultMessage;
+  return { active: true, themeKey: best.th.key, message };
 }
 
-// Vue admin : la config complète + l'état calculé + le catalogue des thèmes.
+const recurrenceLabel = (th) => th.recurrence === "hijri" ? "Chaque année (~11 j plus tôt)" : "Chaque année (dates fixes)";
+
+// Admin : la liste des thèmes avec leur réglage, la prochaine occurrence calculée et l'état.
 async function getAdmin() {
-  const row = await repo.get();
-  return {
-    themeKey: row ? row.theme_key : "fin-annee",
-    enabled: row ? row.enabled : false,
-    startsOn: dateStr(row && row.starts_on),
-    endsOn: dateStr(row && row.ends_on),
-    message: (row && row.message) || "",
-    updatedAt: row ? row.updated_at : null,
-    activeNow: isActive(row),
-    themes: THEME_CATALOG.map((t) => ({ key: t.key, label: t.label, available: t.available, defaultMessage: t.defaultMessage || "" }))
-  };
+  const prefs = await repo.all();
+  const t = todayMs();
+  const active = pickActive(prefs, t);
+  const themes = THEMES.map((th) => {
+    const p = prefs[th.key] || { enabled: false, message: "" };
+    const w = windowFor(th, t);
+    return {
+      key: th.key, label: th.label, available: th.available,
+      enabled: Boolean(p.enabled), message: p.message || "", defaultMessage: th.defaultMessage,
+      recurrence: recurrenceLabel(th),
+      window: w ? { start: fmt(w.start), end: fmt(w.end), activeNow: Boolean(p.enabled && w.activeNow) } : null
+    };
+  });
+  return { activeKey: active ? active.th.key : null, themes };
 }
 
-// Enregistre la config. Valide le thème (doit exister et être disponible si on l'active) et les dates.
+// Admin : active/désactive un thème et enregistre son message.
 async function update(payload) {
-  const themeKey = String(payload.themeKey || "").trim();
-  const theme = themeOf(themeKey);
-  if (!theme) { const e = new Error("Thème inconnu."); e.status = 400; throw e; }
+  const key = String(payload.themeKey || "").trim();
+  const th = themeOf(key);
+  if (!th) { const e = new Error("Thème inconnu."); e.status = 400; throw e; }
   const enabled = Boolean(payload.enabled);
-  if (enabled && !theme.available) { const e = new Error("Ce thème n'est pas encore disponible."); e.status = 400; throw e; }
-
-  const isoDate = /^\d{4}-\d{2}-\d{2}$/;
-  const startsOn = payload.startsOn ? String(payload.startsOn).slice(0, 10) : null;
-  const endsOn = payload.endsOn ? String(payload.endsOn).slice(0, 10) : null;
-  if (startsOn && !isoDate.test(startsOn)) { const e = new Error("Date de début invalide."); e.status = 400; throw e; }
-  if (endsOn && !isoDate.test(endsOn)) { const e = new Error("Date de fin invalide."); e.status = 400; throw e; }
-  if (startsOn && endsOn && endsOn < startsOn) { const e = new Error("La date de fin doit être après la date de début."); e.status = 400; throw e; }
-
-  const message = payload.message != null ? String(payload.message).slice(0, 300) : null;
-  const row = await repo.set({ themeKey, enabled, startsOn, endsOn, message });
-  return {
-    themeKey: row.theme_key,
-    enabled: row.enabled,
-    startsOn: dateStr(row.starts_on),
-    endsOn: dateStr(row.ends_on),
-    message: row.message || "",
-    updatedAt: row.updated_at,
-    activeNow: isActive(row),
-    themes: THEME_CATALOG.map((t) => ({ key: t.key, label: t.label, available: t.available, defaultMessage: t.defaultMessage || "" }))
-  };
+  if (enabled && !th.available) { const e = new Error("Ce thème n'est pas encore disponible."); e.status = 400; throw e; }
+  const message = payload.message != null ? String(payload.message).slice(0, 300) : "";
+  await repo.set(key, enabled, message);
+  return getAdmin();
 }
 
 module.exports = { getPublic, getAdmin, update };

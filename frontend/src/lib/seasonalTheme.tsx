@@ -5,8 +5,8 @@ import { useEffect, useState, type ReactElement } from "react";
 // ── Thème saisonnier de la vitrine, partagé par le CRM (logo décoré sur login/signup + navbar) ──
 // La source de vérité est l'endpoint public /api/public/site-theme (piloté depuis l'admin).
 
-export type SeasonalKey = "fin-annee" | "ramadan" | "rentree";
-const KEYS: SeasonalKey[] = ["fin-annee", "ramadan", "rentree"];
+export type SeasonalKey = "fin-annee" | "ramadan" | "aid-fitr" | "aid-kebir" | "rentree";
+const KEYS: SeasonalKey[] = ["fin-annee", "ramadan", "aid-fitr", "aid-kebir", "rentree"];
 
 export type SeasonalState = { active: boolean; themeKey: SeasonalKey | null; message: string };
 const INACTIVE: SeasonalState = { active: false, themeKey: null, message: "" };
@@ -101,9 +101,32 @@ function GradCap() {
   );
 }
 
+// Lanterne (fanous) dorée pour les Aïd.
+function Lantern() {
+  return (
+    <svg viewBox="0 0 40 50" width="100%" height="100%" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <linearGradient id="lanternGold" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#fde68a" />
+          <stop offset="1" stopColor="#c6881a" />
+        </linearGradient>
+      </defs>
+      <path d="M18 2 h4 v4 h-4 Z" fill="#b45309" />
+      <path d="M13 11 l3 -4 h8 l3 4 Z" fill="#d4a017" />
+      <rect x="10" y="11" width="20" height="27" rx="7" fill="url(#lanternGold)" />
+      <rect x="14" y="15" width="12" height="19" rx="4" fill="#7c2d12" opacity=".4" />
+      <path d="M17 24 q3 -5 6 0 q-3 5 -6 0 Z" fill="#fde68a" />
+      <path d="M13 38 l3 5 h8 l3 -5 Z" fill="#d4a017" />
+      <circle cx="20" cy="45" r="2.4" fill="#f59e0b" />
+    </svg>
+  );
+}
+
 const ORNAMENTS: Record<SeasonalKey, () => ReactElement> = {
   "fin-annee": SantaHat,
   ramadan: Crescent,
+  "aid-fitr": Lantern,
+  "aid-kebir": Lantern,
   rentree: GradCap
 };
 
@@ -111,6 +134,8 @@ const ORNAMENTS: Record<SeasonalKey, () => ReactElement> = {
 export const SEASONAL_META: Record<SeasonalKey, { label: string; effect: "snow" | "stars" | "confetti"; bannerGradient: string }> = {
   "fin-annee": { label: "Fête de fin d'année", effect: "snow", bannerGradient: "linear-gradient(90deg,#b91c1c 0%,#dc2626 45%,#047857 100%)" },
   ramadan: { label: "Ramadan", effect: "stars", bannerGradient: "linear-gradient(90deg,#4c1d95 0%,#6d28d9 45%,#b45309 100%)" },
+  "aid-fitr": { label: "Aïd el-Fitr", effect: "confetti", bannerGradient: "linear-gradient(90deg,#047857 0%,#059669 45%,#d4a017 100%)" },
+  "aid-kebir": { label: "Aïd el-Adha", effect: "confetti", bannerGradient: "linear-gradient(90deg,#0f766e 0%,#0d9488 45%,#b45309 100%)" },
   rentree: { label: "Rentrée universitaire", effect: "confetti", bannerGradient: "linear-gradient(90deg,#1d4ed8 0%,#6d28d9 50%,#d97706 100%)" }
 };
 

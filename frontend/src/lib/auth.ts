@@ -1218,18 +1218,19 @@ export async function uploadProgrammeImage(image: string): Promise<{ imageUrl: s
 // ==========================================
 // THÈME SAISONNIER DE LA VITRINE (déco de fête)
 // ==========================================
-export type SiteThemeOption = { key: string; label: string; available: boolean; defaultMessage: string };
-export type SiteThemeConfig = {
-  themeKey: string;
+export type SiteThemeItem = {
+  key: string;
+  label: string;
+  available: boolean;
   enabled: boolean;
-  startsOn: string | null;
-  endsOn: string | null;
   message: string;
-  updatedAt: string | null;
-  activeNow: boolean;
-  themes: SiteThemeOption[];
+  defaultMessage: string;
+  recurrence: string;
+  // Prochaine occurrence (ou en cours) calculée côté serveur ; dates ISO YYYY-MM-DD.
+  window: { start: string; end: string; activeNow: boolean } | null;
 };
-export type SiteThemeUpdate = { themeKey: string; enabled: boolean; startsOn: string | null; endsOn: string | null; message: string };
+export type SiteThemeConfig = { activeKey: string | null; themes: SiteThemeItem[] };
+export type SiteThemeUpdate = { themeKey: string; enabled: boolean; message: string };
 
 export async function fetchSiteTheme(): Promise<SiteThemeConfig> {
   return request<SiteThemeConfig>("/api/admin/site-theme");
