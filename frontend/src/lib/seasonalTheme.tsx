@@ -1,15 +1,40 @@
 import { API_URL } from "@/lib/auth";
 import { cn } from "@/lib/utils";
-import { useEffect, useState, type ReactElement } from "react";
+import { useEffect, useMemo, useState, type CSSProperties, type ReactElement } from "react";
 
-// ── Thème saisonnier de la vitrine, partagé par le CRM (logo décoré sur login/signup + navbar) ──
+// ── Thème saisonnier de la vitrine, partagé par le CRM (logo décoré + effet animé sur login/étudiant) ──
 // La source de vérité est l'endpoint public /api/public/site-theme (piloté depuis l'admin).
 
 export type SeasonalKey = "fin-annee" | "ramadan" | "aid-fitr" | "aid-kebir" | "rentree";
 const KEYS: SeasonalKey[] = ["fin-annee", "ramadan", "aid-fitr", "aid-kebir", "rentree"];
+const isKey = (v: string): v is SeasonalKey => (KEYS as string[]).includes(v);
 
 export type SeasonalState = { active: boolean; themeKey: SeasonalKey | null; message: string };
 const INACTIVE: SeasonalState = { active: false, themeKey: null, message: "" };
+
+// ── Aperçu : permet de voir un thème tout de suite (sans attendre sa date). ──
+// Déclenché par ?season=<clé> dans l'URL (ou "off"), puis mémorisé le temps de la session.
+const PREVIEW_STORAGE = "seasonPreview";
+export function setSeasonPreview(key: SeasonalKey | null) {
+  try { if (key) sessionStorage.setItem(PREVIEW_STORAGE, key); else sessionStorage.removeItem(PREVIEW_STORAGE); } catch { /* ignore */ }
+}
+export function getSeasonPreview(): SeasonalKey | null {
+  try { const v = sessionStorage.getItem(PREVIEW_STORAGE); return v && isKey(v) ? v : null; } catch { return null; }
+}
+function readPreviewFromUrl() {
+  const hash = window.location.hash;
+  const q = hash.indexOf("?");
+  if (q === -1) return;
+  const v = new URLSearchParams(hash.slice(q + 1)).get("season");
+  if (!v) return;
+  if (v === "off") setSeasonPreview(null);
+  else if (isKey(v)) setSeasonPreview(v);
+}
+function previewState(): SeasonalState | null {
+  readPreviewFromUrl();
+  const key = getSeasonPreview();
+  return key ? { active: true, themeKey: key, message: "" } : null;
+}
 
 // Cache au niveau module : une seule requête pour toute l'app.
 let cache: SeasonalState | null = null;
@@ -21,7 +46,7 @@ function load(): Promise<SeasonalState> {
     inflight = fetch(`${API_URL}/api/public/site-theme`)
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
-        cache = d && d.active && KEYS.includes(d.themeKey)
+        cache = d && d.active && isKey(d.themeKey)
           ? { active: true, themeKey: d.themeKey as SeasonalKey, message: d.message || "" }
           : INACTIVE;
         return cache;
@@ -35,8 +60,10 @@ function load(): Promise<SeasonalState> {
 }
 
 export function useSeasonalTheme(): SeasonalState {
-  const [state, setState] = useState<SeasonalState>(cache || INACTIVE);
+  const [state, setState] = useState<SeasonalState>(() => previewState() || cache || INACTIVE);
   useEffect(() => {
+    const preview = previewState();
+    if (preview) { setState(preview); return; }
     let on = true;
     load().then((s) => { if (on) setState(s); });
     return () => { on = false; };
@@ -167,4 +194,40 @@ export function LogoOrnament({ size = 22, className }: { size?: number; classNam
       <Ornament />
     </span>
   );
+}
+
+// Particules de l'effet de fond, selon le thème (neige, étoiles, confettis).
+const SNOW_GLYPHS = ["❄", "❅", "❆", "•"];
+const STAR_GLYPHS = ["✦", "✧", "✵", "·"];
+const CONFETTI_COLORS = ["#f59e0b", "#6d28d9", "#2563eb", "#10b981", "#ef4444", "#d4a017"];
+
+/**
+ * Effet de saison plein écran (neige / étoiles / confettis), visible sur les pages du CRM
+ * quand un thème est actif. Monté une seule fois (App). Rien si aucun thème actif.
+ */
+export function SeasonalEffect() {
+  const { active, themeKey } = useSeasonalTheme();
+  const effect = themeKey ? SEASONAL_META[themeKey].effect : "snow";
+  const particles = useMemo(() => {
+    const n = effect === "confetti" ? 24 : 18;
+    return Array.from({ length: n }, (_, i) => {
+      const style: CSSProperties = {
+        left: `${Math.random() * 100}%`,
+        animationDuration: `${(effect === "stars" ? 7 : 6) + Math.random() * 8}s`,
+        animationDelay: `${-Math.random() * 12}s`,
+        opacity: Number((0.4 + Math.random() * 0.5).toFixed(2))
+      };
+      (style as Record<string, string>)["--dx"] = `${Math.round(Math.random() * 60 - 30)}px`;
+      if (effect === "confetti") {
+        style.background = CONFETTI_COLORS[i % CONFETTI_COLORS.length];
+        return <span key={i} className="p" style={style} />;
+      }
+      style.fontSize = `${8 + Math.random() * 12}px`;
+      const glyphs = effect === "stars" ? STAR_GLYPHS : SNOW_GLYPHS;
+      return <span key={i} className="p" style={style}>{glyphs[i % glyphs.length]}</span>;
+    });
+  }, [effect, themeKey]);
+
+  if (!active || !themeKey) return null;
+  return <div aria-hidden className={cn("seasonal-fx", `fx-${effect}`)}>{particles}</div>;
 }

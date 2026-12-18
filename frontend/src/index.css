@@ -127,3 +127,51 @@ html[data-area="clients"]::view-transition-new(admin-area) {
 @media (prefers-reduced-motion: reduce) {
   .seasonal-ornament { animation: none; transform: rotate(-6deg); }
 }
+
+/* ── Effet de saison plein écran (neige / étoiles / confettis) ── */
+.seasonal-fx {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  pointer-events: none;
+  overflow: hidden;
+}
+.seasonal-fx .p {
+  position: absolute;
+  top: -8%;
+  will-change: transform, opacity;
+  animation-name: sfx-fall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+/* Neige : flocons blancs qui tombent en douceur */
+.seasonal-fx.fx-snow .p {
+  color: #ffffff;
+  text-shadow: 0 1px 3px rgb(15 23 42 / 0.25);
+  line-height: 1;
+}
+/* Étoiles : scintillement doré qui descend lentement (Ramadan / Aïd) */
+.seasonal-fx.fx-stars .p {
+  color: #f6d675;
+  text-shadow: 0 0 6px rgb(246 214 117 / 0.7);
+  animation-name: sfx-twinkle-fall;
+  line-height: 1;
+}
+/* Confettis : petits rectangles colorés (rentrée) */
+.seasonal-fx.fx-confetti .p {
+  width: 7px;
+  height: 11px;
+  border-radius: 1.5px;
+}
+@keyframes sfx-fall {
+  0% { transform: translate3d(0, -10vh, 0) rotate(0deg); }
+  100% { transform: translate3d(var(--dx, 0px), 112vh, 0) rotate(240deg); }
+}
+@keyframes sfx-twinkle-fall {
+  0% { transform: translate3d(0, -10vh, 0) scale(0.7); opacity: 0.2; }
+  50% { opacity: 1; }
+  100% { transform: translate3d(var(--dx, 0px), 112vh, 0) scale(1); opacity: 0.2; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .seasonal-fx { display: none; }
+}

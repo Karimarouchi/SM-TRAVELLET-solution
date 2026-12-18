@@ -1,10 +1,10 @@
 import { alertDialog } from "@/components/ui/dialog-host";
 import { SkeletonStats } from "@/components/ui/skeleton";
 import { fetchSiteTheme, saveSiteTheme, type SiteThemeItem } from "@/lib/auth";
-import { SEASONAL_META, SeasonalOrnament, type SeasonalKey } from "@/lib/seasonalTheme";
+import { SEASONAL_META, SeasonalOrnament, getSeasonPreview, setSeasonPreview, type SeasonalKey } from "@/lib/seasonalTheme";
 import { VITRINE_URL } from "@/lib/site";
 import { cn } from "@/lib/utils";
-import { ArrowLeft, CalendarDays, CheckCircle2, ExternalLink, PartyPopper } from "lucide-react";
+import { ArrowLeft, CalendarDays, CheckCircle2, ExternalLink, Eye, EyeOff, PartyPopper } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
@@ -91,6 +91,12 @@ export default function AdminEventsPage() {
   const setField = (key: string, patch: Partial<SiteThemeItem>) =>
     setThemes((prev) => prev.map((t) => (t.key === key ? { ...t, ...patch } : t)));
 
+  // Aperçu : force l'affichage d'un thème tout de suite (sans attendre sa date), partout dans le CRM.
+  // On recharge la page pour que l'ornement du logo + l'effet animé se montent avec le thème choisi.
+  const previewKey = getSeasonPreview();
+  const startPreview = (key: SeasonalKey) => { setSeasonPreview(key); window.location.reload(); };
+  const stopPreview = () => { setSeasonPreview(null); window.location.reload(); };
+
   return (
     <main className="mx-auto max-w-[1000px] px-4 pb-16 sm:px-6">
       {/* Hero */}
@@ -132,6 +138,22 @@ export default function AdminEventsPage() {
         </div>
       )}
 
+      {previewKey && (
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+          <span className="flex items-center gap-2">
+            <Eye className="h-4 w-4 shrink-0" />
+            Mode aperçu activé : <strong>{SEASONAL_META[previewKey]?.label ?? previewKey}</strong> s'affiche partout (logo + animation), même hors période.
+          </span>
+          <button
+            type="button"
+            onClick={stopPreview}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-amber-600 px-3 py-1.5 text-xs font-bold text-white shadow transition hover:bg-amber-700"
+          >
+            <EyeOff className="h-3.5 w-3.5" /> Arrêter l'aperçu
+          </button>
+        </div>
+      )}
+
       {loading ? (
         <SkeletonStats className="mt-6" />
       ) : (
@@ -170,18 +192,34 @@ export default function AdminEventsPage() {
                     </div>
                   </div>
 
-                  {/* Interrupteur */}
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={th.enabled}
-                    disabled={busy || !th.available}
-                    onClick={() => toggle(th)}
-                    title={th.available ? (th.enabled ? "Désactiver" : "Activer") : "Bientôt disponible"}
-                    className={cn("relative h-7 w-12 shrink-0 rounded-full transition disabled:opacity-50", th.enabled ? "bg-emerald-500" : "bg-slate-300")}
-                  >
-                    <span className={cn("absolute top-1 h-5 w-5 rounded-full bg-white shadow transition-all", th.enabled ? "left-6" : "left-1")} />
-                  </button>
+                  {/* Aperçu + Interrupteur */}
+                  <div className="flex shrink-0 items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => (previewKey === key ? stopPreview() : startPreview(key))}
+                      title={previewKey === key ? "Arrêter l'aperçu" : "Voir ce thème tout de suite (logo + animation)"}
+                      className={cn(
+                        "inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition",
+                        previewKey === key
+                          ? "bg-amber-100 text-amber-700 hover:bg-amber-200"
+                          : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                      )}
+                    >
+                      {previewKey === key ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                      {previewKey === key ? "Aperçu actif" : "Aperçu"}
+                    </button>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={th.enabled}
+                      disabled={busy || !th.available}
+                      onClick={() => toggle(th)}
+                      title={th.available ? (th.enabled ? "Désactiver" : "Activer") : "Bientôt disponible"}
+                      className={cn("relative h-7 w-12 shrink-0 rounded-full transition disabled:opacity-50", th.enabled ? "bg-emerald-500" : "bg-slate-300")}
+                    >
+                      <span className={cn("absolute top-1 h-5 w-5 rounded-full bg-white shadow transition-all", th.enabled ? "left-6" : "left-1")} />
+                    </button>
+                  </div>
                 </div>
 
                 {/* Aperçu bandeau */}

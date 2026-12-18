@@ -13,6 +13,7 @@ import ForgotPasswordPage from "@/pages/ForgotPasswordPage";
 import AdminPage from "@/pages/AdminPage";
 import AdminSalesPage from "@/pages/AdminSalesPage";
 import { DialogHost } from "@/components/ui/dialog-host";
+import { SeasonalEffect } from "@/lib/seasonalTheme";
 import AdminFinancePage from "@/pages/AdminFinancePage";
 import AdminUsersPage from "@/pages/AdminUsersPage";
 import AdminSettingsPage from "@/pages/AdminSettingsPage";
@@ -48,6 +49,7 @@ export default function App() {
     <HashRouter>
       <IdleLogout />
       <DialogHost />
+      <SeasonalEffect />
       <Routes>
         <Route path="/" element={<Navigate to="/login" replace />} />
         <Route path="/login" element={<AuthSwitch defaultMode="login" />} />
