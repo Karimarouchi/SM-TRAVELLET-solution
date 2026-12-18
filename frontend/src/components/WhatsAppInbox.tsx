@@ -62,7 +62,7 @@ import {
 } from "lucide-react";
 import { KeyboardEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 
 const MAX_LENGTH = 4096;
 const LIST_POLL_MS = 10_000;
@@ -350,6 +350,7 @@ export default function WhatsAppInbox({ segment }: { segment: WhatsAppSegment })
   const lastInboundIdRef = useRef<string | null | undefined>(undefined);
   const preserveScrollRef = useRef<number | null>(null);
 
+  const navigate = useNavigate();
   // Lien direct (?open=<id>, depuis le Dashboard) : ouvre cette conversation une
   // fois la liste chargée, puis nettoie l'adresse.
   const [searchParams, setSearchParams] = useSearchParams();
@@ -365,14 +366,45 @@ export default function WhatsAppInbox({ segment }: { segment: WhatsAppSegment })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [requestedId, listLoaded, conversations.length]);
 
+  // Lien direct par numéro (?openPhone=<chiffres>, depuis un bouton WhatsApp d'une
+  // fiche ou d'une liste) : ouvre la conversation de ce contact. Si elle vit dans
+  // l'autre messagerie (inscrits ↔ prospects), on y bascule automatiquement. Si
+  // aucune conversation n'existe, on reste sur la messagerie (ouverte quand même).
+  const requestedPhone = searchParams.get("openPhone");
+  useEffect(() => {
+    if (!requestedPhone || !listLoaded) return;
+    const want = requestedPhone.replace(/\D/g, "");
+    const matches = (a: string, b: string) =>
+      a === b || (a.length >= 8 && b.length >= 8 && (a.endsWith(b.slice(-8)) || b.endsWith(a.slice(-8))));
+    const target = want.length >= 6
+      ? conversations.find((item) => matches(item.phone.replace(/\D/g, ""), want))
+      : undefined;
+    if (target && segmentOf(target) !== segment) {
+      const path = WHATSAPP_SEGMENTS.find((s) => s.id === segmentOf(target))?.path;
+      if (path) {
+        navigate(`/whatsapp/${path}?openPhone=${want}`, { replace: true });
+        return;
+      }
+    }
+    if (target) {
+      setActiveId(target.id);
+      setMobileChat(true);
+    }
+    setSearchParams({}, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [requestedPhone, listLoaded, conversations.length, segment]);
+
   // La conversation ouverte doit appartenir à la messagerie affichée.
   const active = conversations.find((item) => item.id === activeId && segmentOf(item) === segment) || null;
 
-  // Changer de messagerie referme la conversation ouverte.
+  // Changer de messagerie referme la conversation ouverte — sauf si un lien direct
+  // (?open / ?openPhone) est en cours de résolution : il ouvrira la bonne conversation.
   useEffect(() => {
+    if (searchParams.get("open") || searchParams.get("openPhone")) return;
     setActiveId(null);
     setMobileChat(false);
     setFilter("all");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [segment]);
 
   const loadList = useCallback(async () => {

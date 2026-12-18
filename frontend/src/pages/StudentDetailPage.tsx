@@ -33,6 +33,7 @@ import { useLanguage } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import ApplicationTimeline from "@/components/admin/ApplicationTimeline";
 import StudentDestinationForm from "@/components/admin/StudentDestinationForm";
+import StudentIntakeForm from "@/components/admin/StudentIntakeForm";
 import StudentEditModal from "@/components/admin/StudentEditModal";
 import StudentProfileHistory from "@/components/admin/StudentProfileHistory";
 import UniversityChoicesPanel from "@/components/UniversityChoicesPanel";
@@ -449,7 +450,7 @@ export default function StudentDetailPage() {
             </div>
           </div>
           <div className="flex flex-wrap gap-2">
-            {phoneDigits && <ContactButton href={`https://wa.me/${phoneDigits}`} icon={MessageCircle} label="WhatsApp" tone="bg-emerald-500 text-white hover:bg-emerald-600" />}
+            {phoneDigits && <ContactButton href={`#/whatsapp/inscrits?openPhone=${phoneDigits}`} icon={MessageCircle} label="WhatsApp" tone="bg-emerald-500 text-white hover:bg-emerald-600" />}
             {phoneDigits && <ContactButton href={`tel:+${phoneDigits}`} icon={Phone} label={t("Appeler", "Call")} tone="bg-white/15 text-white ring-1 ring-white/25 hover:bg-white/25" />}
             {/* Écrire depuis la boîte mail de l'agence (équipe SM) ; le lien mailto reste le repli pour l'ouvrir dans un autre logiciel. */}
             <Link to={`/mail?compose=1&to=${encodeURIComponent(user.email)}&name=${encodeURIComponent(fullName)}`} className="inline-flex items-center gap-1.5 rounded-xl bg-white/15 px-4 py-2 text-xs font-semibold text-white ring-1 ring-white/25 transition hover:bg-white/25">
@@ -709,6 +710,10 @@ export default function StudentDetailPage() {
                     <InfoRow label={t("Niveau", "Level")} value={profile.targetLevel} />
                     {id && (role === "SALES" || role === "RDV" || role === "ADMIN") && (
                       <StudentDestinationForm studentId={id} profile={profile} onSaved={(next) => { setProfile(next); reloadPayments(); }} />
+                    )}
+                    <InfoRow label={t("Session de départ", "Departure intake")} value={profile.targetIntake || t("Non renseignée", "Not set")} />
+                    {id && (role === "SALES" || role === "RDV" || role === "ADMIN") && (
+                      <StudentIntakeForm studentId={id} profile={profile} onSaved={(next) => setProfile(next)} />
                     )}
                     <InfoRow label={t("Formation", "Program")} value={profile.targetField} />
                     <InfoRow label={t("Budget annuel", "Annual budget")} value={profile.annualBudget ? `${Number(profile.annualBudget)} €` : ""} />

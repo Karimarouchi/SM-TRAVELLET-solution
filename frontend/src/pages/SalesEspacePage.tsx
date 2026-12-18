@@ -35,7 +35,7 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { FancySelect } from "@/components/ui/fancy-select";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 
 type Filter = "all" | "attention" | "docs" | "payment" | "in_progress" | PipelineStageKey;
 type Sort = "priority" | "recent" | "name";
@@ -90,9 +90,12 @@ function matchesFilter(student: SalesOverviewStudent, filter: Filter): boolean {
   }
 }
 
+// Ouvre la conversation du contact DANS la messagerie interne (pas wa.me).
+// On vise la messagerie « Inscrits » par défaut ; si le contact est un prospect,
+// la messagerie bascule toute seule vers « Non inscrits ».
 function whatsappHref(phone: string) {
   const digits = phone.replace(/\D/g, "");
-  return digits ? `https://wa.me/${digits}` : "";
+  return digits ? `/whatsapp/inscrits?openPhone=${digits}` : "";
 }
 
 function fullName(student: SalesOverviewStudent) {
@@ -269,6 +272,7 @@ function FollowUpPicker({ onPick }: { onPick: (date: string) => void }) {
 // puis revient le lendemain de la date de relance (3 jours par défaut) si la situation n'est pas réglée.
 function ActionRow({ student, item, intakes, onDone }: { student: SalesOverviewStudent; item: SalesAttentionItem; intakes: string[]; onDone: () => void }) {
   const { t } = useLanguage();
+  const navigate = useNavigate();
   const [titleFr, titleEn] = ACTION_TITLES[item.key] || [item.text, item.text];
   const wa = whatsappHref(student.phone);
   const chase = item.action === "payment-contact" && item.applicationId;
@@ -299,8 +303,8 @@ function ActionRow({ student, item, intakes, onDone }: { student: SalesOverviewS
         {canContact && wa && (
           <button
             type="button"
-            onClick={() => { window.open(wa, "_blank", "noopener"); markContacted(); }}
-            title={t("Ouvre WhatsApp et retire l'action ; elle revient si rien n'est réglé", "Opens WhatsApp and hides the action; it returns if nothing is settled")}
+            onClick={() => { markContacted(); navigate(wa); }}
+            title={t("Ouvre la conversation WhatsApp et retire l'action ; elle revient si rien n'est réglé", "Opens the WhatsApp conversation and hides the action; it returns if nothing is settled")}
             className="inline-flex items-center gap-1 rounded-lg border border-line bg-white px-2.5 py-2 text-xs font-semibold text-mid transition-colors hover:border-emerald-600 hover:text-emerald-700"
           >
             <MessageCircle className="h-3.5 w-3.5 text-emerald-600" aria-hidden /> WhatsApp
@@ -380,9 +384,9 @@ function RowActions({ student, compact = false }: { student: SalesOverviewStuden
   return (
     <span className="flex shrink-0 items-center gap-1.5">
       {wa && (
-        <a href={wa} target="_blank" rel="noopener noreferrer" aria-label={`WhatsApp ${fullName(student)}`} title="WhatsApp" className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600 transition hover:bg-emerald-600 hover:text-white">
+        <Link to={wa} aria-label={`WhatsApp ${fullName(student)}`} title="WhatsApp" className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600 transition hover:bg-emerald-600 hover:text-white">
           <MessageCircle className="h-4 w-4" aria-hidden />
-        </a>
+        </Link>
       )}
       <Link to={`/conseiller/etudiants/${student.id}`} className={cn("inline-flex items-center gap-1.5 rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-brand-hover", compact && "px-2.5")}>
         {t("Ouvrir", "Open")} <ArrowRight className="h-3.5 w-3.5" aria-hidden />
