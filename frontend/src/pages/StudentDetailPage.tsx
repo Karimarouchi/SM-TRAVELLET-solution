@@ -439,6 +439,8 @@ export default function StudentDetailPage() {
               <h1 className="truncate font-voyage text-3xl font-medium tracking-[-0.01em] sm:text-4xl">{fullName}</h1>
               <p className="mt-1 flex items-center gap-1.5 truncate text-sm text-white/85"><Mail className="h-3.5 w-3.5 shrink-0" /> {user.email}</p>
               <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                {/* MARQUEUR TEST DÉPLOIEMENT — à retirer après vérification du push/pull */}
+                <span className="inline-flex items-center rounded-full bg-emerald-400 px-3 py-1 text-[11px] font-bold text-emerald-950">✅ TEST DÉPLOIEMENT 18/12 · v2</span>
                 <span className="rounded-full bg-white px-1 py-0.5"><StageBadge stage={stage} /></span>
                 {profile.coverOwnerName && (
                   <span className="inline-flex items-center rounded-full bg-orange-100 px-3 py-1 text-[11px] font-semibold text-orange-700">Remplacement de {profile.coverOwnerName} pendant son congé</span>
