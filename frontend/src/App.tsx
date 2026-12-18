@@ -21,6 +21,7 @@ import AdminPipelineStagePage from "@/pages/AdminPipelineStagePage";
 import AdminProgrammesPage from "@/pages/AdminProgrammesPage";
 import AdminVisaDocumentsPage from "@/pages/AdminVisaDocumentsPage";
 import AdminAvisPage from "@/pages/AdminAvisPage";
+import AdminEventsPage from "@/pages/AdminEventsPage";
 import RhHomePage from "@/pages/rh/RhHomePage";
 import RhEmployeesPage from "@/pages/rh/RhEmployeesPage";
 import RhSettingsPage from "@/pages/rh/RhSettingsPage";
@@ -70,6 +71,7 @@ export default function App() {
           <Route path="/admin/programmes" element={<AdminProgrammesPage />} />
           <Route path="/admin/visa-documents" element={<AdminVisaDocumentsPage />} />
           <Route path="/admin/avis" element={<AdminAvisPage />} />
+          <Route path="/admin/evenements" element={<AdminEventsPage />} />
           <Route path="/admin/rh" element={<RhHomePage />} />
           <Route path="/admin/rh/employes" element={<RhEmployeesPage />} />
           <Route path="/admin/rh/conges" element={<RhLeavePage />} />

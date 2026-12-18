@@ -43,7 +43,7 @@ export function pageOfPath(path: string): ManagerPage | ManagerPage[] | null {
   if (path.startsWith("/admin/finance")) return "finance";
   if (path.startsWith("/admin/users") || path.startsWith("/admin/sales")) return "users";
   if (path.startsWith("/admin/settings")) return "settings";
-  if (path.startsWith("/admin/programmes") || path.startsWith("/admin/avis") || path.startsWith("/admin/visa-documents")) return "vitrine";
+  if (path.startsWith("/admin/programmes") || path.startsWith("/admin/avis") || path.startsWith("/admin/visa-documents") || path.startsWith("/admin/evenements")) return "vitrine";
   if (path.startsWith("/admin/equipe")) return ["dashboard", "users"];
   if (path === "/admin" || path.startsWith("/admin/pipeline")) return "dashboard";
   if (path.startsWith("/archive")) return "archive";

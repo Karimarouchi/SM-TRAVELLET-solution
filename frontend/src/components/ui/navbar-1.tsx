@@ -14,6 +14,7 @@ import { canSeeAnyRh, canSeePage, firstRhPath } from "@/lib/managerAccess";
 import { fetchMailUnread, fetchMyMailsUnread } from "@/lib/mail";
 import { useLanguage } from "@/lib/i18n";
 import { VITRINE_URL } from "@/lib/site";
+import { LogoOrnament } from "@/lib/seasonalTheme";
 import { cn } from "@/lib/utils";
 import NotificationBell from "@/components/NotificationBell";
 import SoundToggle from "@/components/SoundToggle";
@@ -111,7 +112,8 @@ function linksForRole(role: string | undefined, permissions: string[], t: (fr: s
             label: t("Vitrine", "Website"),
             children: [
               { label: t("Programmes", "Programs"), href: "/admin/programmes" },
-              { label: t("Avis & Témoignages", "Reviews & Testimonials"), href: "/admin/avis" }
+              { label: t("Avis & Témoignages", "Reviews & Testimonials"), href: "/admin/avis" },
+              { label: t("Événements", "Events"), href: "/admin/evenements" }
             ]
           }]
         : []),
@@ -285,7 +287,10 @@ const Navbar1 = () => {
               whileHover={{ rotate: 4, scale: 1.04 }}
               transition={{ duration: 0.3 }}
             >
-              <img src={`${import.meta.env.BASE_URL}images/logo-color.png?v=2`} alt="SM Edu Travel" className="h-8 w-auto" />
+              <span className="relative inline-block">
+                <LogoOrnament size={22} className="left-[-8px] top-[-13px]" />
+                <img src={`${import.meta.env.BASE_URL}images/logo-color.png?v=2`} alt="SM Edu Travel" className="h-8 w-auto" />
+              </span>
             </motion.a>
           )}
         </div>

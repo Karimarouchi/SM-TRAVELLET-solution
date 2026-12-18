@@ -1216,6 +1216,33 @@ export async function uploadProgrammeImage(image: string): Promise<{ imageUrl: s
 }
 
 // ==========================================
+// THÈME SAISONNIER DE LA VITRINE (déco de fête)
+// ==========================================
+export type SiteThemeOption = { key: string; label: string; available: boolean; defaultMessage: string };
+export type SiteThemeConfig = {
+  themeKey: string;
+  enabled: boolean;
+  startsOn: string | null;
+  endsOn: string | null;
+  message: string;
+  updatedAt: string | null;
+  activeNow: boolean;
+  themes: SiteThemeOption[];
+};
+export type SiteThemeUpdate = { themeKey: string; enabled: boolean; startsOn: string | null; endsOn: string | null; message: string };
+
+export async function fetchSiteTheme(): Promise<SiteThemeConfig> {
+  return request<SiteThemeConfig>("/api/admin/site-theme");
+}
+
+export async function saveSiteTheme(payload: SiteThemeUpdate): Promise<SiteThemeConfig> {
+  return request<SiteThemeConfig>("/api/admin/site-theme", {
+    method: "PUT",
+    body: JSON.stringify(payload)
+  });
+}
+
+// ==========================================
 // COUNTRIES & DOCUMENT REQUIREMENTS
 // ==========================================
 export type Country = {

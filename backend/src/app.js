@@ -17,6 +17,7 @@ const whatsappController = require("./controllers/whatsappController");
 const googleController = require("./controllers/googleController");
 const programmeController = require("./controllers/programmeController");
 const avisController = require("./controllers/avisController");
+const siteThemeController = require("./controllers/siteThemeController");
 const countryController = require("./controllers/countryController");
 const documentRequirementController = require("./controllers/documentRequirementController");
 const studentDocumentController = require("./controllers/studentDocumentController");
@@ -102,6 +103,9 @@ app.get("/api/public/avis", avisController.getPublicAvis);
 // Public countries route for site vitrine / formulaires
 app.get("/api/public/countries", countryController.listPublic);
 app.get("/api/public/universities", countryUniversityController.listPublic);
+
+// Public : thème saisonnier de la vitrine (déco de fête).
+app.get("/api/public/site-theme", siteThemeController.getPublic);
 
 // Google Calendar (liens Meet automatiques) : le retour OAuth est public
 // (c'est le navigateur de l'admin qui revient de Google), protégé par le
@@ -545,6 +549,10 @@ app.post("/api/admin/avis", requireAuth, requirePermission("MANAGE_AVIS"), avisC
 app.put("/api/admin/avis/:id", requireAuth, requirePermission("MANAGE_AVIS"), avisController.updateAvis);
 app.patch("/api/admin/avis/:id/status", requireAuth, requirePermission("MANAGE_AVIS"), avisController.updateAvisStatus);
 app.delete("/api/admin/avis/:id", requireAuth, requirePermission("MANAGE_AVIS"), avisController.deleteAvis);
+
+// Admin : thème saisonnier de la vitrine — même permission que la gestion des programmes.
+app.get("/api/admin/site-theme", requireAuth, requirePermission("MANAGE_PROGRAMMES"), siteThemeController.getAdmin);
+app.put("/api/admin/site-theme", requireAuth, requirePermission("MANAGE_PROGRAMMES"), siteThemeController.update);
 
 app.get("/api/notifications", requireAuth, notificationController.list);
 app.get("/api/notifications/unread-count", requireAuth, notificationController.unreadCount);

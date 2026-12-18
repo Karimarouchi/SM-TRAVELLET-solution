@@ -1755,6 +1755,78 @@
       }
     }
 
+    /* ═══ Thèmes saisonniers de la vitrine (déco légère, pilotée depuis l'admin) ═══ */
+    :root { --season-h: 0px; }
+
+    /* Bandeau festif animé */
+    #seasonBanner {
+      position: fixed; top: 0; left: 0; right: 0; z-index: 70; overflow: hidden;
+      display: flex; align-items: center; justify-content: center; gap: .6rem;
+      padding: 8px 46px; font-size: .84rem; font-weight: 700; letter-spacing: .01em; color: #fff; text-align: center;
+      background-size: 220% 100%; animation: season-pan 9s ease-in-out infinite;
+      box-shadow: 0 3px 18px rgba(0, 0, 0, .22);
+    }
+    #seasonBanner::before {
+      content: ""; position: absolute; top: 0; bottom: 0; left: -45%; width: 42%;
+      background: linear-gradient(100deg, transparent, rgba(255, 255, 255, .38), transparent);
+      transform: skewX(-18deg); animation: season-sheen 4.8s ease-in-out infinite; pointer-events: none;
+    }
+    #seasonBanner .msg { position: relative; z-index: 1; max-width: 86vw; }
+    #seasonBanner .tw { position: relative; z-index: 1; font-size: .98rem; line-height: 1; animation: season-twinkle 2.4s ease-in-out infinite; }
+    #seasonBanner .tw.b { animation-delay: 1.2s; }
+    #seasonClose {
+      position: absolute; right: 12px; top: 50%; transform: translateY(-50%); z-index: 2;
+      width: 22px; height: 22px; border: none; border-radius: 50%; cursor: pointer;
+      background: rgba(255, 255, 255, .22); color: #fff; font-size: .9rem; line-height: 1;
+      display: flex; align-items: center; justify-content: center; transition: background .2s ease;
+    }
+    #seasonClose:hover { background: rgba(255, 255, 255, .4); }
+
+    /* Dégradés par thème */
+    .season-fin-annee #seasonBanner { background-image: linear-gradient(90deg, #b91c1c, #dc2626, #047857, #dc2626, #b91c1c); }
+    .season-ramadan   #seasonBanner { background-image: linear-gradient(90deg, #4c1d95, #6d28d9, #b45309, #6d28d9, #4c1d95); }
+    .season-rentree   #seasonBanner { background-image: linear-gradient(90deg, #1d4ed8, #6d28d9, #d97706, #6d28d9, #1d4ed8); }
+
+    /* La navbar descend sous le bandeau, en douceur */
+    .has-season #navbar { top: var(--season-h, 36px); transition: top .4s cubic-bezier(.32, .72, 0, 1); }
+
+    @keyframes season-pan { 0%, 100% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } }
+    @keyframes season-sheen { 0% { left: -45%; } 55%, 100% { left: 120%; } }
+    @keyframes season-twinkle { 0%, 100% { opacity: .6; transform: scale(.9); } 50% { opacity: 1; transform: scale(1.15); } }
+
+    /* Couche d'effet (particules) */
+    #seasonFx { position: fixed; inset: 0; z-index: 41; pointer-events: none; overflow: hidden; }
+    #seasonFx .p { position: absolute; top: -6%; will-change: transform, opacity; }
+    .fx-snow .p { color: rgba(226, 232, 240, .95); text-shadow: 0 1px 3px rgba(15, 23, 42, .35); animation: fx-fall linear infinite; }
+    .fx-confetti .p { width: 9px; height: 9px; border-radius: 1.5px; animation: fx-fall linear infinite; }
+    .fx-stars .p { color: #fcd34d; text-shadow: 0 0 6px rgba(252, 211, 77, .7); top: auto; bottom: -6%; animation: fx-rise linear infinite; }
+
+    @keyframes fx-fall {
+      0% { transform: translate3d(0, -10px, 0) rotate(0); opacity: 0; }
+      8% { opacity: 1; } 92% { opacity: 1; }
+      100% { transform: translate3d(var(--dx, 16px), 108vh, 0) rotate(360deg); opacity: .15; }
+    }
+    @keyframes fx-rise {
+      0% { transform: translate3d(0, 0, 0) scale(.6); opacity: 0; }
+      12% { opacity: 1; } 85% { opacity: 1; }
+      100% { transform: translate3d(var(--dx, 14px), -112vh, 0) scale(1); opacity: 0; }
+    }
+
+    /* Ornement SVG posé sur le logo de la navbar */
+    .season-ornament {
+      position: absolute; left: -9px; top: -13px; width: 24px; height: 24px; z-index: 5; pointer-events: none;
+      filter: drop-shadow(0 2px 3px rgba(15, 23, 42, .3)); transform-origin: 60% 90%;
+      animation: season-sway 3.6s cubic-bezier(.37, 0, .63, 1) infinite;
+    }
+    .season-ornament svg { display: block; width: 100%; height: 100%; }
+    @keyframes season-sway { 0%, 100% { transform: rotate(-7deg); } 50% { transform: rotate(5deg); } }
+
+    @media (prefers-reduced-motion: reduce) {
+      #seasonFx { display: none; }
+      #seasonBanner, #seasonBanner::before, #seasonBanner .tw, .season-ornament { animation: none; }
+      .season-ornament { transform: rotate(-6deg); }
+    }
+
   </style>
 </head>
 
@@ -4447,6 +4519,100 @@
       
       // Stub initDestModals to avoid errors if called elsewhere
       window.initDestModals = function() {};
+  </script>
+
+  <!-- ═══ Thème saisonnier de la vitrine (déco de fête, piloté depuis l'admin) ═══ -->
+  <script>
+    (function () {
+      // Même logique d'origine d'API que les programmes/avis.
+      var API_ORIGIN = (location.hostname === 'localhost' || location.hostname === '127.0.0.1') ? 'http://localhost:3001' : '';
+      function esc(s) {
+        return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
+          return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+        });
+      }
+
+      // Ornements SVG, identiques à ceux du CRM (bonnet, croissant, toque).
+      var ORNAMENTS = {
+        'fin-annee': '<svg viewBox="0 0 50 46" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="sHatRed" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f04248"/><stop offset="1" stop-color="#c20e1a"/></linearGradient></defs><path d="M9 33 Q11 9 31 9 Q45 10 41 27 Q28 31 9 33 Z" fill="url(#sHatRed)"/><path d="M9 33 Q20 22 41 27 Q28 31 9 33 Z" fill="#000" opacity=".12"/><ellipse cx="10.5" cy="34.5" rx="11" ry="5.3" fill="#fff"/><circle cx="42" cy="22" r="5.6" fill="#fff"/></svg>',
+        'ramadan': '<svg viewBox="0 0 50 50" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="sMoon" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fde68a"/><stop offset="1" stop-color="#d4a017"/></linearGradient></defs><path d="M31 7 A18 18 0 1 0 31 43 A14.5 14.5 0 1 1 31 7 Z" fill="url(#sMoon)"/><path d="M43 9 l1.7 4.1 4.3 .4 -3.3 2.8 1 4.2 -3.7 -2.3 -3.7 2.3 1 -4.2 -3.3 -2.8 4.3 -.4 Z" fill="#fde68a"/></svg>',
+        'rentree': '<svg viewBox="0 0 52 44" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="sCap" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#334155"/><stop offset="1" stop-color="#0f172a"/></linearGradient></defs><path d="M13 20 L13 29 Q26 37 39 29 L39 20 Z" fill="url(#sCap)"/><polygon points="26,8 49,18 26,28 3,18" fill="#1e293b"/><polygon points="26,8 49,18 26,22 3,18" fill="#334155" opacity=".55"/><path d="M49 18 L49 30" stroke="#d4a017" stroke-width="1.6" stroke-linecap="round"/><circle cx="49" cy="32" r="3" fill="#f59e0b"/></svg>'
+      };
+
+      // Registre des thèmes : classe du corps, effet, icônes du bandeau, palette.
+      var SEASONS = {
+        'fin-annee': { cls: 'season-fin-annee', fx: 'snow', tw: '❄️', fallback: '🎄 Joyeuses fêtes', glyphs: ['❄', '❅', '❆', '•'] },
+        'ramadan': { cls: 'season-ramadan', fx: 'stars', tw: '🌙', fallback: '🌙 Ramadan Moubarak', glyphs: ['✦', '✧', '✵', '·'] },
+        'rentree': { cls: 'season-rentree', fx: 'confetti', tw: '🎓', fallback: '🎓 Bonne rentrée', colors: ['#f59e0b', '#6d28d9', '#2563eb', '#10b981', '#ef4444'] }
+      };
+
+      function buildFx(season) {
+        var fx = document.createElement('div');
+        fx.id = 'seasonFx';
+        fx.className = 'fx-' + season.fx;
+        var n = season.fx === 'confetti' ? 26 : 20;
+        for (var i = 0; i < n; i++) {
+          var p = document.createElement('span');
+          p.className = 'p';
+          p.style.left = (Math.random() * 100) + '%';
+          p.style.setProperty('--dx', ((Math.random() * 60) - 30) + 'px');
+          p.style.animationDuration = (season.fx === 'stars' ? (7 + Math.random() * 7) : (6 + Math.random() * 8)) + 's';
+          p.style.animationDelay = (-Math.random() * 12) + 's';
+          if (season.fx === 'confetti') {
+            p.style.background = season.colors[i % season.colors.length];
+            p.style.opacity = (0.6 + Math.random() * 0.4).toFixed(2);
+          } else {
+            p.textContent = season.glyphs[i % season.glyphs.length];
+            p.style.fontSize = (8 + Math.random() * 12) + 'px';
+            p.style.opacity = (0.4 + Math.random() * 0.5).toFixed(2);
+          }
+          fx.appendChild(p);
+        }
+        return fx;
+      }
+
+      function applySeason(key, message) {
+        var season = SEASONS[key];
+        if (!season || document.body.classList.contains('has-season')) return;
+        document.body.classList.add('has-season', season.cls);
+
+        // Bandeau
+        var banner = document.createElement('div');
+        banner.id = 'seasonBanner';
+        banner.innerHTML =
+          '<span class="tw">' + season.tw + '</span>' +
+          '<span class="msg">' + esc(message || season.fallback) + '</span>' +
+          '<span class="tw b">' + season.tw + '</span>' +
+          '<button id="seasonClose" type="button" aria-label="Fermer">×</button>';
+        document.body.appendChild(banner);
+        try { document.documentElement.style.setProperty('--season-h', banner.offsetHeight + 'px'); } catch (e) {}
+        var closeBtn = document.getElementById('seasonClose');
+        if (closeBtn) closeBtn.addEventListener('click', function () {
+          banner.remove();
+          document.documentElement.style.setProperty('--season-h', '0px');
+        });
+
+        // Effet de particules
+        document.body.appendChild(buildFx(season));
+
+        // Ornement sur le logo de la navbar
+        var logo = document.getElementById('navLogo');
+        if (logo && logo.parentElement && ORNAMENTS[key]) {
+          logo.parentElement.style.position = 'relative';
+          var orn = document.createElement('span');
+          orn.className = 'season-ornament';
+          orn.innerHTML = ORNAMENTS[key];
+          logo.parentElement.appendChild(orn);
+        }
+      }
+
+      fetch(API_ORIGIN + '/api/public/site-theme')
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (d) {
+          if (d && d.active && SEASONS[d.themeKey]) applySeason(d.themeKey, d.message);
+        })
+        .catch(function () { /* silencieux : pas de déco si l'API est indisponible */ });
+    })();
   </script>
 
 </body>

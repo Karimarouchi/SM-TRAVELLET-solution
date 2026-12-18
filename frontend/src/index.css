@@ -112,3 +112,18 @@ html[data-area="clients"]::view-transition-new(admin-area) {
   0%, 100% { opacity: 1; }
   50% { opacity: 0; }
 }
+
+/* ── Ornement de saison posé sur le logo (login/signup + navbar) ── */
+.seasonal-ornament {
+  filter: drop-shadow(0 2px 3px rgb(15 23 42 / 0.28));
+  transform-origin: 60% 90%;
+  animation: seasonal-sway 3.6s cubic-bezier(0.37, 0, 0.63, 1) infinite;
+}
+.seasonal-ornament svg { display: block; }
+@keyframes seasonal-sway {
+  0%, 100% { transform: rotate(-7deg); }
+  50% { transform: rotate(5deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .seasonal-ornament { animation: none; transform: rotate(-6deg); }
+}

@@ -8,6 +8,7 @@ import { FormEvent, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { VITRINE_URL } from "@/lib/site";
 import AdvisorCodeField from "@/components/ui/advisor-code-field";
+import { LogoOrnament } from "@/lib/seasonalTheme";
 import PasswordFloorField, { type FloorPlay } from "@/components/ui/password-floor-field";
 import SignupSubmit, { type SignupPhase } from "@/components/ui/signup-submit";
 import "./auth-switch.css";
@@ -130,10 +131,13 @@ export function AuthSwitch({ defaultMode = "login" }: AuthSwitchProps) {
 
       <a className={cn("as-back", isSignUp && "as-back-dark")} href={VITRINE_URL}>
         <ArrowLeft size={16} />
-        <img
-          src={`${import.meta.env.BASE_URL}images/${isSignUp ? "logo-color.png" : "logo-blanc.png"}?v=2`}
-          alt="SM Edu Travel"
-        />
+        <span className="relative inline-block">
+          <LogoOrnament size={20} className="left-[-7px] top-[-12px]" />
+          <img
+            src={`${import.meta.env.BASE_URL}images/${isSignUp ? "logo-color.png" : "logo-blanc.png"}?v=2`}
+            alt="SM Edu Travel"
+          />
+        </span>
       </a>
 
       <div className={cn("as-container", isSignUp && "as-sign-up-mode")}>
