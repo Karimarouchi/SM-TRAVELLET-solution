@@ -1226,11 +1226,17 @@ export type SiteThemeItem = {
   message: string;
   defaultMessage: string;
   recurrence: string;
+  recurrenceType: "greg" | "hijri";
+  // Date de référence (ancre) modifiable ; ISO YYYY-MM-DD. customAnchor = date personnalisée par l'admin.
+  anchorStart: string;
+  anchorEnd: string;
+  customAnchor: boolean;
   // Prochaine occurrence (ou en cours) calculée côté serveur ; dates ISO YYYY-MM-DD.
   window: { start: string; end: string; activeNow: boolean } | null;
 };
 export type SiteThemeConfig = { activeKey: string | null; themes: SiteThemeItem[] };
-export type SiteThemeUpdate = { themeKey: string; enabled: boolean; message: string };
+// anchorStart/anchorEnd : vides (null) = revenir à la date du code.
+export type SiteThemeUpdate = { themeKey: string; enabled: boolean; message: string; anchorStart: string | null; anchorEnd: string | null };
 
 export async function fetchSiteTheme(): Promise<SiteThemeConfig> {
   return request<SiteThemeConfig>("/api/admin/site-theme");
